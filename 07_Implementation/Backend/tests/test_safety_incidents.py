@@ -4959,6 +4959,29 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert old_id in {row["arrangement_id"] for row in current_register.json()}
     assert all(row["terminal_currency_status"] == "current" for row in current_register.json())
 
+    type_register = client.get(
+        f"{base}/supersession-register",
+        params={"arrangement_type": "marine_transport", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert type_register.status_code == 200, type_register.text
+    assert old_id in {row["arrangement_id"] for row in type_register.json()}
+    assert all(row["arrangement_type"] == "marine_transport" for row in type_register.json())
+
+    type_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"arrangement_type": "marine_transport", "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert type_summary_response.status_code == 200, type_summary_response.text
+    type_summary = type_summary_response.json()
+    assert type_summary["arrangement_count"] == int(type_register.headers["X-Total-Count"])
+    assert type_summary["arrangement_count"] == len(type_register.json())
+    assert type_summary["linked_arrangement_count"] == sum(
+        bool(row["supersession_ids"]) for row in type_register.json()
+    )
+    assert sum(type_summary["integrity_status_counts"].values()) == len(type_register.json())
+
     invalid_currency_filter = client.get(
         f"{base}/supersession-register",
         params={"terminal_currency_status": "available"},

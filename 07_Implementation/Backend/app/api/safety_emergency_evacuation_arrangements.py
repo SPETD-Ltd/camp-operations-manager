@@ -839,6 +839,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
     integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
+    arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -1003,6 +1004,8 @@ def list_emergency_evacuation_arrangement_supersession_register(
         rows = [row for row in rows if row["integrity_status"] == integrity_status]
     if terminal_currency_status is not None:
         rows = [row for row in rows if row["terminal_currency_status"] == terminal_currency_status]
+    if arrangement_type is not None:
+        rows = [row for row in rows if row["arrangement_type"] == arrangement_type]
 
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Page-Limit"] = str(limit)
@@ -1017,6 +1020,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
     integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
+    arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1033,6 +1037,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             verification_status=verification_status,
             integrity_status=integrity_status,
             terminal_currency_status=terminal_currency_status,
+            arrangement_type=arrangement_type,
             limit=500,
             offset=offset,
             db=db,
