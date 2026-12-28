@@ -4985,6 +4985,54 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert sum(summary["verification_status_counts"].values()) == len(register_rows)
     assert sum(summary["terminal_currency_status_counts"].values()) == len(register_rows)
 
+    filtered_register = client.get(
+        f"{base}/supersession-register",
+        params={
+            "verification_status": "retired",
+            "integrity_status": "issues_found",
+            "as_of": now.date().isoformat(),
+            "limit": 500,
+        },
+        headers=api_context["headers"],
+    )
+    assert filtered_register.status_code == 200, filtered_register.text
+    assert filtered_register.json()
+    filtered_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={
+            "verification_status": "retired",
+            "integrity_status": "issues_found",
+            "as_of": now.date().isoformat(),
+        },
+        headers=api_context["headers"],
+    )
+    assert filtered_summary_response.status_code == 200, filtered_summary_response.text
+    filtered_summary = filtered_summary_response.json()
+    assert filtered_summary["arrangement_count"] == len(filtered_register.json())
+    assert filtered_summary["arrangement_count"] == int(filtered_register.headers["X-Total-Count"])
+    assert filtered_summary["supersession_component_count"] == len({
+        tuple(sorted(row["component_arrangement_ids"]))
+        for row in filtered_register.json()
+    })
+    assert filtered_summary["linked_arrangement_count"] == sum(
+        bool(row["supersession_ids"]) for row in filtered_register.json()
+    )
+    assert sum(filtered_summary["integrity_status_counts"].values()) == len(filtered_register.json())
+    assert sum(filtered_summary["verification_status_counts"].values()) == len(filtered_register.json())
+    assert sum(filtered_summary["terminal_currency_status_counts"].values()) == len(filtered_register.json())
+    assert set(filtered_summary["verification_status_counts"]) == {"unverified", "verified", "review_required", "retired"}
+    assert set(filtered_summary["integrity_status_counts"]) == {"not_linked", "consistent", "issues_found"}
+    assert set(filtered_summary["terminal_currency_status_counts"]) == {
+        "unverified", "review_required", "retired", "expired", "review_due", "current", "undated"
+    }
+
+    invalid_summary_filter = client.get(
+        f"{base}/supersession-register-summary",
+        params={"terminal_currency_status": "available"},
+        headers=api_context["headers"],
+    )
+    assert invalid_summary_filter.status_code == 422
+
 
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
