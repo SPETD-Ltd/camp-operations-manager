@@ -1066,3 +1066,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the supersession regression to verify the marine-transport register subset and reconcile the matching summary totals. Updated data-model and interface documentation.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Evacuation supersession arrangement-type filtering (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-type-filter`; base: `feat/safety-evacuation-arrangement-supersession-summary-filters`; draft PR #372 remains open, draft and unmerged.
+- Added exact stored `arrangement_type` filtering to both the company-wide supersession register and summary. Register filtering occurs before pagination and total-count calculation; summary totals cover the complete matching population. Existing status filters and deterministic `as_of` behavior are preserved. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 11.09s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
