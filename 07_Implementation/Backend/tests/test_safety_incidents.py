@@ -4921,6 +4921,25 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert invalid_register_filter.status_code == 422
 
 
+    summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert summary_response.status_code == 200, summary_response.text
+    summary = summary_response.json()
+    assert summary["evaluated_on"] == now.date().isoformat()
+    assert summary["arrangement_count"] == len(register_rows)
+    assert summary["supersession_component_count"] == 2
+    assert summary["linked_arrangement_count"] >= 4
+    assert summary["integrity_status_counts"]["issues_found"] >= 1
+    assert summary["integrity_status_counts"]["not_linked"] >= 1
+    assert summary["verification_status_counts"]["unverified"] >= 1
+    assert sum(summary["integrity_status_counts"].values()) == len(register_rows)
+    assert sum(summary["verification_status_counts"].values()) == len(register_rows)
+    assert sum(summary["terminal_currency_status_counts"].values()) == len(register_rows)
+
+
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
             db.execute(text("""

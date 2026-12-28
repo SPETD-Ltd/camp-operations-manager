@@ -956,3 +956,10 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Most recent green feature: `feat/safety-evacuation-arrangement-supersession-register`, draft PR #367. Focused guarded test passed **1 passed, 57 deselected in 7.41s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration; no CI; no merge. Do not retest.
 - Current feature: `feat/safety-evacuation-arrangement-supersession-register-filters`, draft PR #368, stacked on the green register branch. Adds optional verification-status and integrity-status filters to the company-wide register. Filters combine, apply before pagination, and determine the total-count header; invalid values are rejected. Focused guarded validation pending.
 - Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.
+
+
+## Active development checkpoint — 28 December 2026 (supersession register summary)
+
+- Most recent green feature: `feat/safety-evacuation-arrangement-supersession-register-filters`, draft PR #368. Focused guarded test passed **1 passed, 57 deselected in 8.38s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration; no CI; no merge. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-register-summary`, draft PR #369, stacked on the green register-filter branch. Adds a read-only full-register summary with deterministic evaluation date, total and linked arrangement counts, distinct component count, and counts by integrity, verification and terminal currency classifications. Focused guarded validation pending.
+- Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.
