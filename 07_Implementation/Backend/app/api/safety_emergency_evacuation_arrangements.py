@@ -1014,6 +1014,9 @@ def list_emergency_evacuation_arrangement_supersession_register(
 def get_emergency_evacuation_arrangement_supersession_register_summary(
     company_id: UUID,
     as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
+    verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
+    integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
+    terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1027,9 +1030,9 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             company_id=company_id,
             response=page_response,
             as_of=evaluation_date,
-            verification_status=None,
-            integrity_status=None,
-            terminal_currency_status=None,
+            verification_status=verification_status,
+            integrity_status=integrity_status,
+            terminal_currency_status=terminal_currency_status,
             limit=500,
             offset=offset,
             db=db,
