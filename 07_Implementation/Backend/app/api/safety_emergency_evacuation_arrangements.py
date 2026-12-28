@@ -842,6 +842,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
+    root_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial uniquely resolved root-arrangement-name search."),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -921,6 +922,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
                 if next_link.superseded_at <= link.superseded_at:
                     findings.add("supersession_chronology_invalid")
 
+        root = arrangements_by_id.get(next(iter(roots))) if len(roots) == 1 else None
         terminal = arrangements_by_id.get(next(iter(terminals))) if len(terminals) == 1 else None
         if terminal is None:
             terminal_currency = None
@@ -948,6 +950,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
             "terminal_count": len(terminals),
             "integrity_status": "issues_found" if findings else "consistent",
             "findings": sorted(findings),
+            "root_arrangement_name": root.arrangement_name if root else None,
             "terminal_arrangement_id": terminal.id if terminal else None,
             "terminal_arrangement_name": terminal.arrangement_name if terminal else None,
             "terminal_verification_status": terminal.verification_status if terminal else None,
@@ -969,6 +972,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
                 "terminal_count": 1,
                 "integrity_status": "not_linked",
                 "findings": [],
+                "root_arrangement_name": record.arrangement_name,
                 "terminal_arrangement_id": record.id,
                 "terminal_arrangement_name": record.arrangement_name,
                 "terminal_verification_status": record.verification_status,
@@ -1014,6 +1018,9 @@ def list_emergency_evacuation_arrangement_supersession_register(
     if terminal_arrangement_name is not None:
         terminal_name_query = terminal_arrangement_name.casefold()
         rows = [row for row in rows if row["terminal_arrangement_name"] is not None and terminal_name_query in row["terminal_arrangement_name"].casefold()]
+    if root_arrangement_name is not None:
+        root_name_query = root_arrangement_name.casefold()
+        rows = [row for row in rows if row["root_arrangement_name"] is not None and root_name_query in row["root_arrangement_name"].casefold()]
 
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Page-Limit"] = str(limit)
@@ -1031,6 +1038,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
+    root_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial uniquely resolved root-arrangement-name search."),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1050,6 +1058,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             arrangement_type=arrangement_type,
             arrangement_name=arrangement_name,
             terminal_arrangement_name=terminal_arrangement_name,
+            root_arrangement_name=root_arrangement_name,
             limit=500,
             offset=offset,
             db=db,
