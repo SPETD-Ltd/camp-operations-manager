@@ -1048,3 +1048,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added optional `terminal_currency_status` filtering across all seven administrative currency classifications, using deterministic `as_of` evaluation and combining with verification/integrity filters before pagination and total-count calculation. Invalid values return HTTP 422. No migration required.
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.41s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
+
+
+## 28 December 2026 — Filterable evacuation supersession register summary (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-summary-filters`; base: `feat/safety-evacuation-arrangement-terminal-currency-filter`.
+- Extended `GET /supersession-register-summary` with the same optional verification-status, integrity-status and terminal-currency filters as the register. Filters combine with AND semantics and the summary calculates every count over the complete filtered population, not a page. Unfiltered behavior remains a full-company summary; deterministic `as_of` evaluation is preserved.
+- Regression compares filtered summary totals, distinct components, linked arrangements and status distributions against the matching filtered register, and checks invalid filter rejection. Updated data-model and interface documentation. No migration required.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
