@@ -839,6 +839,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
     integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
+    terminal_verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None, description="Verification status of the resolved terminal arrangement."),
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
@@ -1006,6 +1007,8 @@ def list_emergency_evacuation_arrangement_supersession_register(
         rows = [row for row in rows if row["integrity_status"] == integrity_status]
     if terminal_currency_status is not None:
         rows = [row for row in rows if row["terminal_currency_status"] == terminal_currency_status]
+    if terminal_verification_status is not None:
+        rows = [row for row in rows if row["terminal_verification_status"] == terminal_verification_status]
     if arrangement_type is not None:
         rows = [row for row in rows if row["arrangement_type"] == arrangement_type]
     if arrangement_name is not None:
@@ -1028,6 +1031,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
     integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
+    terminal_verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None, description="Verification status of the resolved terminal arrangement."),
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
@@ -1047,6 +1051,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             verification_status=verification_status,
             integrity_status=integrity_status,
             terminal_currency_status=terminal_currency_status,
+            terminal_verification_status=terminal_verification_status,
             arrangement_type=arrangement_type,
             arrangement_name=arrangement_name,
             terminal_arrangement_name=terminal_arrangement_name,
