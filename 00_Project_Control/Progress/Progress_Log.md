@@ -1185,3 +1185,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 10.38s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Root verification-state filtering, complete-component inclusion, summary reconciliation and invalid/zero-match handling validated. No migration required. No CI run; no merge. Do not retest.
+
+
+## 28 December 2026 — Evacuation supersession root-currency status filter (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-root-currency-status-filter`; base: `feat/safety-evacuation-root-verification-status-filter`.
+- Added `root_currency_status` filtering to the company-wide supersession register and summary. Currency is evaluated against the uniquely resolved root arrangement using the request's `as_of` date and the same administrative states as terminal currency (`unverified`, `review_required`, `retired`, `expired`, `review_due`, `current`, `undated`). Every row in a matching component is included; components without a unique root do not match. Unlinked arrangements use their own administrative currency state as both root and terminal.
+- Added a root-currency distribution to the summary and exposed the value in the response schema. Added regression coverage for matching retired roots, complete-component inclusion, summary reconciliation, zero-match behavior and empty-input rejection. Updated data-model and interface documentation. No migration required.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
