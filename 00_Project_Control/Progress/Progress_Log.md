@@ -1108,3 +1108,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added case-insensitive partial `terminal_arrangement_name` search to the company-wide supersession register and summary. Matching is based on the uniquely resolved terminal record and returns every arrangement row in each matching component; ambiguous/missing terminal identities do not match. Existing filters remain composable, register filtering precedes pagination/counting, and summary totals cover the complete matching population. No migration required.
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.38s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
+
+
+## 28 December 2026 — Evacuation supersession terminal-verification filter (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-terminal-verification-filter`; base: `feat/safety-evacuation-terminal-arrangement-name-search`.
+- Added optional `terminal_verification_status` filtering to the company-wide supersession register and summary. The filter evaluates the resolved terminal record's verification status, independently of each row's own status and terminal currency classification. Existing filters remain composable; register filtering remains before pagination and summary aggregation covers the complete matching population.
+- Added focused regression coverage for verified-terminal filtering, register/summary reconciliation and invalid status rejection. Updated data-model and interface documentation. No migration required.
+- Focused guarded validation pending. No CI run; draft PR only; no merge.
