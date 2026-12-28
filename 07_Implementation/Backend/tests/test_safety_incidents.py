@@ -4920,6 +4920,52 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     )
     assert invalid_register_filter.status_code == 422
 
+    expired_register = client.get(
+        f"{base}/supersession-register",
+        params={
+            "terminal_currency_status": "expired",
+            "as_of": (date.today() + timedelta(days=61)).isoformat(),
+            "limit": 500,
+        },
+        headers=api_context["headers"],
+    )
+    assert expired_register.status_code == 200, expired_register.text
+    assert old_id in {row["arrangement_id"] for row in expired_register.json()}
+    assert all(row["terminal_currency_status"] == "expired" for row in expired_register.json())
+
+    review_due_register = client.get(
+        f"{base}/supersession-register",
+        params={
+            "terminal_currency_status": "review_due",
+            "as_of": (date.today() + timedelta(days=30)).isoformat(),
+            "limit": 500,
+        },
+        headers=api_context["headers"],
+    )
+    assert review_due_register.status_code == 200, review_due_register.text
+    assert old_id in {row["arrangement_id"] for row in review_due_register.json()}
+    assert all(row["terminal_currency_status"] == "review_due" for row in review_due_register.json())
+
+    current_register = client.get(
+        f"{base}/supersession-register",
+        params={
+            "terminal_currency_status": "current",
+            "as_of": now.date().isoformat(),
+            "limit": 500,
+        },
+        headers=api_context["headers"],
+    )
+    assert current_register.status_code == 200, current_register.text
+    assert old_id in {row["arrangement_id"] for row in current_register.json()}
+    assert all(row["terminal_currency_status"] == "current" for row in current_register.json())
+
+    invalid_currency_filter = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_currency_status": "available"},
+        headers=api_context["headers"],
+    )
+    assert invalid_currency_filter.status_code == 422
+
 
     summary_response = client.get(
         f"{base}/supersession-register-summary",
