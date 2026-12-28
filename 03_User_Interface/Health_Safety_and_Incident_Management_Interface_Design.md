@@ -1542,4 +1542,4 @@ The read-only company-wide supersession register can be narrowed by verification
 
 
 ### Supersession register summary
-The company-wide register summary provides full-register counts by integrity, verification/lifecycle status, and terminal administrative currency, plus distinct supersession-component and linked-arrangement totals. It accepts the same optional `as_of` date for deterministic currency evaluation. The summary is not a live availability or dispatch-readiness indicator.
+The company-wide register summary provides counts by integrity, verification/lifecycle status, and terminal administrative currency, plus distinct supersession-component and linked-arrangement totals. It accepts the same optional `as_of` date and optional verification, integrity and terminal-currency filters as the register. When filters are supplied, every total and distribution describes the complete filtered population, not a page. The summary is not a live availability or dispatch-readiness indicator.
