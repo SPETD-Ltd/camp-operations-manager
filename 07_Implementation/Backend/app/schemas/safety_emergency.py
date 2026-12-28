@@ -404,6 +404,7 @@ class SafetyEmergencyEvacuationArrangementSupersessionRegisterRead(BaseModel):
     component_arrangement_ids: list[UUID]
     supersession_ids: list[UUID]
     root_arrangement_ids: list[UUID]
+    root_arrangement_name: str | None
     terminal_arrangement_ids: list[UUID]
     root_count: int
     terminal_count: int

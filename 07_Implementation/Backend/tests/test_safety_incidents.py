@@ -4757,6 +4757,35 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         link["id"], second_link.json()["id"]
     ]
 
+    root_name_register = client.get(
+        f"{base}/supersession-register",
+        params={"root_arrangement_name": by_id[old_id]["arrangement_name"].swapcase(), "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert root_name_register.status_code == 200, root_name_register.text
+    root_name_rows = root_name_register.json()
+    assert {row["arrangement_id"] for row in root_name_rows} >= {old_id, replacement_id, third_id}
+    assert all(row["root_arrangement_name"] == by_id[old_id]["arrangement_name"] for row in root_name_rows)
+    assert root_name_register.headers["X-Total-Count"] == str(len(root_name_rows))
+
+    root_name_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"root_arrangement_name": by_id[old_id]["arrangement_name"].swapcase(), "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert root_name_summary_response.status_code == 200, root_name_summary_response.text
+    root_name_summary = root_name_summary_response.json()
+    assert root_name_summary["arrangement_count"] == len(root_name_rows)
+    assert root_name_summary["supersession_component_count"] == 1
+    assert root_name_summary["linked_arrangement_count"] == len(root_name_rows)
+
+    invalid_root_name_filter = client.get(
+        f"{base}/supersession-register",
+        params={"root_arrangement_name": ""},
+        headers=api_context["headers"],
+    )
+    assert invalid_root_name_filter.status_code == 422
+
     expired_status = client.get(
         f"{base}/{old_id}/supersession-status",
         params={"as_of": (date.today() + timedelta(days=61)).isoformat()},
