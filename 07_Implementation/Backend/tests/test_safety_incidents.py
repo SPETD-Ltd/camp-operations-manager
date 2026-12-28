@@ -4846,6 +4846,43 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert unmatched_terminal_type.json() == []
     assert unmatched_terminal_type.headers["X-Total-Count"] == "0"
 
+    terminal_verification_register = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_verification_status": "verified", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert terminal_verification_register.status_code == 200, terminal_verification_register.text
+    terminal_verification_rows = terminal_verification_register.json()
+    assert {row["arrangement_id"] for row in terminal_verification_rows} >= {old_id, replacement_id, third_id}
+    assert all(row["terminal_verification_status"] == "verified" for row in terminal_verification_rows)
+
+    terminal_verification_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"terminal_verification_status": "verified", "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert terminal_verification_summary_response.status_code == 200, terminal_verification_summary_response.text
+    terminal_verification_summary = terminal_verification_summary_response.json()
+    assert terminal_verification_summary["arrangement_count"] == len(terminal_verification_rows)
+    assert terminal_verification_summary["supersession_component_count"] == 1
+    assert terminal_verification_summary["linked_arrangement_count"] == len(terminal_verification_rows)
+
+    unmatched_terminal_verification = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_verification_status": "unverified"},
+        headers=api_context["headers"],
+    )
+    assert unmatched_terminal_verification.status_code == 200, unmatched_terminal_verification.text
+    assert unmatched_terminal_verification.json() == []
+    assert unmatched_terminal_verification.headers["X-Total-Count"] == "0"
+
+    invalid_terminal_verification_filter = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_verification_status": ""},
+        headers=api_context["headers"],
+    )
+    assert invalid_terminal_verification_filter.status_code == 422
+
     invalid_terminal_type_filter = client.get(
         f"{base}/supersession-register",
         params={"terminal_arrangement_type": ""},
