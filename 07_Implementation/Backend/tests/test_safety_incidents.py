@@ -5006,6 +5006,43 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     )
     assert sum(name_summary["verification_status_counts"].values()) == len(name_register.json())
 
+    terminal_name_register = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_arrangement_name": by_id[third_id]["arrangement_name"].swapcase(), "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert terminal_name_register.status_code == 200, terminal_name_register.text
+    terminal_name_rows = terminal_name_register.json()
+    assert {row["arrangement_id"] for row in terminal_name_rows} >= {old_id, replacement_id, third_id}
+    assert all(
+        row["terminal_arrangement_name"] == by_id[third_id]["arrangement_name"]
+        for row in terminal_name_rows
+    )
+    assert terminal_name_register.headers["X-Total-Count"] == str(len(terminal_name_rows))
+
+    terminal_name_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"terminal_arrangement_name": by_id[third_id]["arrangement_name"].swapcase(), "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert terminal_name_summary_response.status_code == 200, terminal_name_summary_response.text
+    terminal_name_summary = terminal_name_summary_response.json()
+    assert terminal_name_summary["arrangement_count"] == len(terminal_name_rows)
+    assert terminal_name_summary["supersession_component_count"] == len({
+        tuple(sorted(row["component_arrangement_ids"]))
+        for row in terminal_name_rows
+    })
+    assert terminal_name_summary["linked_arrangement_count"] == sum(
+        bool(row["supersession_ids"]) for row in terminal_name_rows
+    )
+
+    invalid_terminal_name_filter = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_arrangement_name": ""},
+        headers=api_context["headers"],
+    )
+    assert invalid_terminal_name_filter.status_code == 422
+
     invalid_currency_filter = client.get(
         f"{base}/supersession-register",
         params={"terminal_currency_status": "available"},

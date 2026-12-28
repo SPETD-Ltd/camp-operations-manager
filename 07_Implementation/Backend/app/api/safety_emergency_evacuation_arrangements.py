@@ -841,6 +841,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
+    terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -1010,6 +1011,9 @@ def list_emergency_evacuation_arrangement_supersession_register(
     if arrangement_name is not None:
         name_query = arrangement_name.casefold()
         rows = [row for row in rows if name_query in row["arrangement_name"].casefold()]
+    if terminal_arrangement_name is not None:
+        terminal_name_query = terminal_arrangement_name.casefold()
+        rows = [row for row in rows if row["terminal_arrangement_name"] is not None and terminal_name_query in row["terminal_arrangement_name"].casefold()]
 
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Page-Limit"] = str(limit)
@@ -1026,6 +1030,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
+    terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1044,6 +1049,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             terminal_currency_status=terminal_currency_status,
             arrangement_type=arrangement_type,
             arrangement_name=arrangement_name,
+            terminal_arrangement_name=terminal_arrangement_name,
             limit=500,
             offset=offset,
             db=db,
