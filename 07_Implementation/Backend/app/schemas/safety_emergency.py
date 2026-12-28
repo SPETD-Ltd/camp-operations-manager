@@ -413,6 +413,7 @@ class SafetyEmergencyEvacuationArrangementSupersessionRegisterRead(BaseModel):
     findings: list[str]
     terminal_arrangement_id: UUID | None
     terminal_arrangement_name: str | None
+    terminal_arrangement_type: str | None
     terminal_verification_status: str | None
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None
 
