@@ -839,6 +839,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
     integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
+    root_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None, description="Administrative currency of the uniquely resolved root arrangement, evaluated on as_of."),
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
@@ -945,6 +946,23 @@ def list_emergency_evacuation_arrangement_supersession_register(
         else:
             terminal_currency = "current"
 
+        if root is None:
+            root_currency = None
+        elif root.verification_status == "retired":
+            root_currency = "retired"
+        elif root.verification_status == "review_required":
+            root_currency = "review_required"
+        elif root.verification_status != "verified":
+            root_currency = "unverified"
+        elif root.valid_until is not None and root.valid_until < evaluation_date:
+            root_currency = "expired"
+        elif root.review_due_date is not None and root.review_due_date <= evaluation_date:
+            root_currency = "review_due"
+        elif root.valid_until is None and root.review_due_date is None:
+            root_currency = "undated"
+        else:
+            root_currency = "current"
+
         component = {
             "component_arrangement_ids": sorted(component_ids, key=str),
             "supersession_ids": sorted(component_links, key=str),
@@ -957,6 +975,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
             "root_arrangement_name": root.arrangement_name if root else None,
             "root_arrangement_type": root.arrangement_type if root else None,
             "root_verification_status": root.verification_status if root else None,
+            "root_currency_status": root_currency,
             "terminal_arrangement_id": terminal.id if terminal else None,
             "terminal_arrangement_name": terminal.arrangement_name if terminal else None,
             "terminal_arrangement_type": terminal.arrangement_type if terminal else None,
@@ -982,6 +1001,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
                 "root_arrangement_name": record.arrangement_name,
                 "root_arrangement_type": record.arrangement_type,
                 "root_verification_status": record.verification_status,
+                "root_currency_status": None,
                 "terminal_arrangement_id": record.id,
                 "terminal_arrangement_name": record.arrangement_name,
                 "terminal_arrangement_type": record.arrangement_type,
@@ -1002,6 +1022,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
                 component["terminal_currency_status"] = "undated"
             else:
                 component["terminal_currency_status"] = "current"
+            component["root_currency_status"] = component["terminal_currency_status"]
         rows.append({
             "arrangement_id": record.id,
             "arrangement_name": record.arrangement_name,
@@ -1020,6 +1041,8 @@ def list_emergency_evacuation_arrangement_supersession_register(
         rows = [row for row in rows if row["integrity_status"] == integrity_status]
     if terminal_currency_status is not None:
         rows = [row for row in rows if row["terminal_currency_status"] == terminal_currency_status]
+    if root_currency_status is not None:
+        rows = [row for row in rows if row["root_currency_status"] == root_currency_status]
     if arrangement_type is not None:
         rows = [row for row in rows if row["arrangement_type"] == arrangement_type]
     if arrangement_name is not None:
@@ -1053,6 +1076,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
     integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None),
+    root_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None = Query(default=None, description="Administrative currency of the uniquely resolved root arrangement, evaluated on as_of."),
     arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored arrangement type."),
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
@@ -1077,6 +1101,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             verification_status=verification_status,
             integrity_status=integrity_status,
             terminal_currency_status=terminal_currency_status,
+            root_currency_status=root_currency_status,
             arrangement_type=arrangement_type,
             arrangement_name=arrangement_name,
             terminal_arrangement_name=terminal_arrangement_name,
@@ -1120,6 +1145,10 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         ),
         "terminal_currency_status_counts": count_by(
             "terminal_currency_status",
+            ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated"),
+        ),
+        "root_currency_status_counts": count_by(
+            "root_currency_status",
             ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated"),
         ),
     }

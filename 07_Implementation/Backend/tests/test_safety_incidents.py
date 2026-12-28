@@ -4920,6 +4920,44 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     )
     assert invalid_root_verification_filter.status_code == 422
 
+    root_currency_register = client.get(
+        f"{base}/supersession-register",
+        params={"root_currency_status": "retired", "as_of": now.date().isoformat(), "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert root_currency_register.status_code == 200, root_currency_register.text
+    root_currency_rows = root_currency_register.json()
+    assert {row["arrangement_id"] for row in root_currency_rows} >= {old_id, replacement_id, third_id}
+    assert all(row["root_currency_status"] == "retired" for row in root_currency_rows)
+
+    root_currency_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"root_currency_status": "retired", "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert root_currency_summary_response.status_code == 200, root_currency_summary_response.text
+    root_currency_summary = root_currency_summary_response.json()
+    assert root_currency_summary["arrangement_count"] == len(root_currency_rows)
+    assert root_currency_summary["supersession_component_count"] == 1
+    assert root_currency_summary["linked_arrangement_count"] == len(root_currency_rows)
+    assert root_currency_summary["root_currency_status_counts"]["retired"] == len(root_currency_rows)
+
+    unmatched_root_currency = client.get(
+        f"{base}/supersession-register",
+        params={"root_currency_status": "current"},
+        headers=api_context["headers"],
+    )
+    assert unmatched_root_currency.status_code == 200, unmatched_root_currency.text
+    assert unmatched_root_currency.json() == []
+    assert unmatched_root_currency.headers["X-Total-Count"] == "0"
+
+    invalid_root_currency_filter = client.get(
+        f"{base}/supersession-register",
+        params={"root_currency_status": ""},
+        headers=api_context["headers"],
+    )
+    assert invalid_root_currency_filter.status_code == 422
+
     invalid_terminal_type_filter = client.get(
         f"{base}/supersession-register",
         params={"terminal_arrangement_type": ""},

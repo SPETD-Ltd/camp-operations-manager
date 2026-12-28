@@ -407,6 +407,7 @@ class SafetyEmergencyEvacuationArrangementSupersessionRegisterRead(BaseModel):
     root_arrangement_name: str | None
     root_arrangement_type: str | None
     root_verification_status: str | None
+    root_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None
     terminal_arrangement_ids: list[UUID]
     root_count: int
     terminal_count: int
