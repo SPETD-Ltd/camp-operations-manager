@@ -4982,6 +4982,30 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     )
     assert sum(type_summary["integrity_status_counts"].values()) == len(type_register.json())
 
+    name_register = client.get(
+        f"{base}/supersession-register",
+        params={"arrangement_name": "pRiOr ArRaNgEmEnT", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert name_register.status_code == 200, name_register.text
+    assert old_id in {row["arrangement_id"] for row in name_register.json()}
+    assert all("prior arrangement" in row["arrangement_name"].casefold() for row in name_register.json())
+    assert name_register.headers["X-Total-Count"] == str(len(name_register.json()))
+
+    name_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"arrangement_name": "pRiOr ArRaNgEmEnT", "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert name_summary_response.status_code == 200, name_summary_response.text
+    name_summary = name_summary_response.json()
+    assert name_summary["arrangement_count"] == int(name_register.headers["X-Total-Count"])
+    assert name_summary["arrangement_count"] == len(name_register.json())
+    assert name_summary["linked_arrangement_count"] == sum(
+        bool(row["supersession_ids"]) for row in name_register.json()
+    )
+    assert sum(name_summary["verification_status_counts"].values()) == len(name_register.json())
+
     invalid_currency_filter = client.get(
         f"{base}/supersession-register",
         params={"terminal_currency_status": "available"},
