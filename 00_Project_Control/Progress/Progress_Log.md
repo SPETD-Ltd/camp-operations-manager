@@ -1134,3 +1134,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added focused regression assertions for root-type matching, complete-component inclusion, summary reconciliation, zero-match behavior and empty-input rejection. Updated data-model and interface documentation. No migration required.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Evacuation supersession root-arrangement type filter (GREEN)
+
+- Branch: `feat/safety-evacuation-root-arrangement-type-filter`; base: `feat/safety-evacuation-root-arrangement-name-search`; draft PR #377 remains open, draft and unmerged.
+- Added exact stored `root_arrangement_type` filtering to the company-wide supersession register and summary. The type is exposed only for a uniquely resolved root; filtering returns every row in a matching component and excludes components without a unique root. Existing filters remain composable; register filtering precedes pagination/counting and summary aggregation covers the complete matching population. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.65s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
