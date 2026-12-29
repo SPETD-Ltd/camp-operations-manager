@@ -1179,6 +1179,22 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             state = arrangement_operational_state(row)
             counts[state] = counts.get(state, 0) + 1
         return dict(sorted(counts.items()))
+
+    def arrangement_endpoint_operational_state_pair(row):
+        def endpoint_state(prefix):
+            return (
+                f"type={row[f'{prefix}_arrangement_type'] or 'unresolved'};"
+                f"verification={row[f'{prefix}_verification_status']};"
+                f"currency={row[f'{prefix}_currency_status']}"
+            )
+        return f"root=({endpoint_state('root')})|terminal=({endpoint_state('terminal')})"
+
+    def count_arrangement_endpoint_operational_state_pairs():
+        counts = {}
+        for row in total_rows:
+            pair = arrangement_endpoint_operational_state_pair(row)
+            counts[pair] = counts.get(pair, 0) + 1
+        return dict(sorted(counts.items()))
     def count_arrangement_component_sizes(field):
         counts = {}
         for row in total_rows:
@@ -1422,6 +1438,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         ),
         "arrangement_type_counts": count_by_present("arrangement_type"),
         "arrangement_operational_state_counts": count_arrangement_operational_states(),
+        "arrangement_endpoint_operational_state_pair_counts": count_arrangement_endpoint_operational_state_pairs(),
         "arrangement_component_arrangement_count_counts": count_arrangement_component_sizes("component_arrangement_ids"),
         "arrangement_component_supersession_count_counts": count_arrangement_component_sizes("supersession_ids"),
         "arrangement_component_root_count_counts": count_arrangement_component_values("root_count"),
