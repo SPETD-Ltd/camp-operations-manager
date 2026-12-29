@@ -1813,3 +1813,7 @@ The supersession register summary reports the joint administrative assurance sta
 ### Arrangement-weighted component size pair distribution
 
 The supersession register summary reports the joint number of arrangements and supersession links in the connected component associated with each selected arrangement. Each selected arrangement contributes once to `arrangement_component_size_pair_counts`, using stable keys `arrangements=<count>|supersessions=<count>`. This preserves the relationship between component arrangement count and link count, rather than requiring users to infer component shape from two separate marginal distributions.
+
+### Arrangement-weighted component topology signature distribution
+
+The supersession register summary reports a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once to `arrangement_component_topology_signature_counts`, using stable keys `arrangements=<count>|supersessions=<count>|roots=<count>|terminals=<count>`. The signature combines component size and link count with the number of root and terminal endpoints, preserving their joint topology rather than presenting independent marginal counts.
