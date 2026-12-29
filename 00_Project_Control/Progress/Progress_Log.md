@@ -1334,3 +1334,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a distinct-component integrity-status distribution to `GET /supersession-register-summary`. Each linked component is counted once, while unlinked single-arrangement components are included as `not_linked`.
 - Added regression assertions and updated the safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
+
+## 29 December 2026 — Evacuation supersession component integrity summary distribution validated (GREEN)
+
+- Branch: `feat/safety-evacuation-component-integrity-summary-counts`; base: `feat/safety-evacuation-component-type-summary-counts`; draft PR #390 remains open, draft and unmerged.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- Result: **1 passed, 57 deselected in 9.39s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Component integrity-status distribution, distinct-component counting and inclusion of unlinked singleton arrangements as `not_linked` validated. No migration required. Draft PR #390 remains open and unmerged. Green checkpoint accepted; no retest required.
