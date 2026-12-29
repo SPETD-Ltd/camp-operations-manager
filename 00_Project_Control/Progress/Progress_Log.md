@@ -1631,3 +1631,13 @@ Validation confirms initial approval and reapproval audit events retain their re
 **Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 14.71s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
 
 **Related reference:** PR #414 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/414.
+
+
+## 30 December 2026 — Evacuation arrangement endpoint arrangement-type pairs validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-endpoint-arrangement-type-pairs`; draft PR #415, based on `feat/safety-evacuation-arrangement-endpoint-currency-status-pairs` (PR #414).
+- Added `arrangement_endpoint_arrangement_type_pair_counts` to the supersession register summary. Each selected arrangement contributes once using the joint root/terminal endpoint arrangement-type pair; unresolved endpoint types are explicit.
+- Added full-register and filtered-register regression reconciliation and updated the safety data model and interface design. No migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.12s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft PR #415 remains open and unmerged. Green checkpoint accepted; no retest required.
