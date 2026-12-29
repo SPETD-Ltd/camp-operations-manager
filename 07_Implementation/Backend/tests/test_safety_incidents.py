@@ -5234,6 +5234,19 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         )
     assert type_summary["arrangement_component_arrangement_count_counts"] == expected_arrangement_component_arrangement_count_counts
     assert type_summary["arrangement_component_supersession_count_counts"] == expected_arrangement_component_supersession_count_counts
+    expected_arrangement_component_root_count_counts = {}
+    expected_arrangement_component_terminal_count_counts = {}
+    for row in type_register.json():
+        root_count = str(row["root_count"])
+        terminal_count = str(row["terminal_count"])
+        expected_arrangement_component_root_count_counts[root_count] = (
+            expected_arrangement_component_root_count_counts.get(root_count, 0) + 1
+        )
+        expected_arrangement_component_terminal_count_counts[terminal_count] = (
+            expected_arrangement_component_terminal_count_counts.get(terminal_count, 0) + 1
+        )
+    assert type_summary["arrangement_component_root_count_counts"] == expected_arrangement_component_root_count_counts
+    assert type_summary["arrangement_component_terminal_count_counts"] == expected_arrangement_component_terminal_count_counts
 
     name_register = client.get(
         f"{base}/supersession-register",

@@ -1172,6 +1172,13 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_arrangement_component_values(field):
+        counts = {}
+        for row in total_rows:
+            value = row[field]
+            counts[value] = counts.get(value, 0) + 1
+        return dict(sorted(counts.items()))
+
     component_metrics = {}
     for row in total_rows:
         component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
@@ -1245,6 +1252,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_type_counts": count_by_present("arrangement_type"),
         "arrangement_component_arrangement_count_counts": count_arrangement_component_sizes("component_arrangement_ids"),
         "arrangement_component_supersession_count_counts": count_arrangement_component_sizes("supersession_ids"),
+        "arrangement_component_root_count_counts": count_arrangement_component_values("root_count"),
+        "arrangement_component_terminal_count_counts": count_arrangement_component_values("terminal_count"),
         "root_verification_status_counts": count_by(
             "root_verification_status", ("unverified", "verified", "review_required", "retired")
         ),
