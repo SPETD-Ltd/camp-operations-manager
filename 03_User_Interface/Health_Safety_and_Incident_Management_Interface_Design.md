@@ -1601,3 +1601,8 @@ Display the joint verification status of each selected arrangement's root and te
 ### Arrangement endpoint currency-status pair distribution
 
 Display the joint administrative currency status of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Label unresolved endpoint currency statuses explicitly. Keep this arrangement-level distribution distinct from distinct-component and arrangement-weighted component endpoint currency-status pair summaries.
+
+
+### Arrangement endpoint arrangement-type pair distribution
+
+Display the joint arrangement type of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Label unresolved endpoint arrangement types explicitly. Keep this arrangement-level distribution distinct from distinct-component and arrangement-weighted component endpoint arrangement-type pair summaries.
