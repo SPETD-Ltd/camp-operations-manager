@@ -1264,6 +1264,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_terminal_count_counts": count_arrangement_component_values("terminal_count"),
         "arrangement_component_root_currency_status_counts": count_arrangement_component_status_values("root_currency_status"),
         "arrangement_component_terminal_currency_status_counts": count_arrangement_component_status_values("terminal_currency_status"),
+        "arrangement_component_root_verification_status_counts": count_arrangement_component_status_values("root_verification_status"),
+        "arrangement_component_terminal_verification_status_counts": count_arrangement_component_status_values("terminal_verification_status"),
         "root_verification_status_counts": count_by(
             "root_verification_status", ("unverified", "verified", "review_required", "retired")
         ),
