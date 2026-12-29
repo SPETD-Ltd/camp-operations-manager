@@ -5300,6 +5300,7 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             "arrangement_count": len(component_key),
             "supersession_count": len(set(row["supersession_ids"])),
             "integrity_status": row["integrity_status"],
+            "integrity_findings": row["findings"],
             "root_count": row["root_count"],
             "terminal_count": row["terminal_count"],
             "root_currency_status": row["root_currency_status"],
@@ -5322,6 +5323,19 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         status = item["integrity_status"]
         expected_component_integrity_counts[status] = expected_component_integrity_counts.get(status, 0) + 1
     assert summary["component_integrity_status_counts"] == expected_component_integrity_counts
+    expected_component_integrity_finding_count_counts = {}
+    expected_component_integrity_finding_code_counts = {}
+    for item in expected_component_metrics.values():
+        finding_count = len(set(item["integrity_findings"]))
+        expected_component_integrity_finding_count_counts[str(finding_count)] = (
+            expected_component_integrity_finding_count_counts.get(str(finding_count), 0) + 1
+        )
+        for finding_code in set(item["integrity_findings"]):
+            expected_component_integrity_finding_code_counts[finding_code] = (
+                expected_component_integrity_finding_code_counts.get(finding_code, 0) + 1
+            )
+    assert summary["component_integrity_finding_count_counts"] == expected_component_integrity_finding_count_counts
+    assert summary["component_integrity_finding_code_counts"] == expected_component_integrity_finding_code_counts
     assert summary["component_root_count_counts"] == {
         str(value): sum(item["root_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["root_count"] for item in expected_component_metrics.values()})
