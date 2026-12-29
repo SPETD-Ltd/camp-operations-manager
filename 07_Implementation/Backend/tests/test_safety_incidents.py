@@ -4866,6 +4866,7 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert terminal_verification_summary["arrangement_count"] == len(terminal_verification_rows)
     assert terminal_verification_summary["supersession_component_count"] == 1
     assert terminal_verification_summary["linked_arrangement_count"] == len(terminal_verification_rows)
+    assert terminal_verification_summary["terminal_verification_status_counts"]["verified"] == len(terminal_verification_rows)
 
     unmatched_terminal_verification = client.get(
         f"{base}/supersession-register",
