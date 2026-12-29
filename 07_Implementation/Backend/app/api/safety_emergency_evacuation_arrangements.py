@@ -1159,7 +1159,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         counts = {}
         for metrics in component_metrics.values():
             value = metrics[field]
-            counts[value] = counts.get(value, 0) + 1
+            if value is not None:
+                counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
 
     return {
