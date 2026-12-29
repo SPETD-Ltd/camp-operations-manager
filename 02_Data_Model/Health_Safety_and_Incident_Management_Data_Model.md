@@ -1744,3 +1744,8 @@ A read-only company-scoped summary endpoint, `GET /supersession-register-summary
 ## Emergency evacuation arrangement-level integrity finding summaries
 
 The supersession register summary reports arrangement-level distributions by the number of unique integrity finding codes and by finding code. Each arrangement contributes once to its finding-count bucket and at most once to each finding-code count. These arrangement-level metrics remain distinct from component-level distributions because a finding on one linked component may be surfaced on multiple arrangement rows. It also reports each arrangement’s own administrative currency status distribution, evaluated independently of the component’s root and terminal currency statuses.
+
+
+### Arrangement-weighted supersession component size summaries
+
+The supersession register summary also reports arrangement-weighted distributions for connected-component arrangement count and supersession-link count. Each selected arrangement row contributes once, weighted by the size of the component to which it belongs. These distributions intentionally differ from the distinct-component size distributions: a component with several arrangements contributes once per arrangement to the arrangement-weighted view, while it contributes once to the component-weighted view. Unlinked arrangements are included in the zero-link and one-arrangement buckets. All values describe the complete filtered register population.

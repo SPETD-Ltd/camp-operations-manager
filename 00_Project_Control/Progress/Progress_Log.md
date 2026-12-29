@@ -1405,3 +1405,20 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.71s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Validated the complete-population `arrangement_type_counts` distribution against each selected arrangement row, distinct from component root/terminal type distributions. No migration required. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Evacuation arrangement-weighted component size summaries (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-verification-summary-counts`; base: `feat/safety-evacuation-arrangement-type-summary-counts`.
+- Extended `GET /supersession-register-summary` with `arrangement_component_arrangement_count_counts` and `arrangement_component_supersession_count_counts`. Each selected arrangement contributes once according to the size of its connected component, including unlinked arrangements in the one-arrangement and zero-link buckets.
+- Kept arrangement-weighted distributions distinct from existing distinct-component distributions, which count each component once.
+- Added regression reconciliation against filtered arrangement register rows and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation arrangement-weighted component size summaries validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-verification-summary-counts`; base: `feat/safety-evacuation-arrangement-type-summary-counts`; draft PR #396 remains open, draft and unmerged.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.83s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Validated both arrangement-weighted component arrangement-count and supersession-link-count distributions against the complete selected arrangement register. Unlinked arrangements are included in the one-arrangement and zero-link buckets. No migration required. Green checkpoint accepted; no retest required.
