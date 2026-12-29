@@ -1808,3 +1808,8 @@ The supersession register summary reports the joint arrangement type of each sel
 ### Arrangement endpoint assurance-state pair distribution
 
 The supersession register summary reports the joint administrative assurance state of each selected arrangement's root and terminal endpoints. Each endpoint state combines its recorded verification status and administrative currency status; each selected arrangement contributes once to the root/terminal pair. Missing or ambiguous endpoint values are represented explicitly as `unresolved`. This view makes combinations such as verified-but-expired or review-required-and-current visible without conflating verification status with currency status, and remains distinct from the separate single-dimension pair distributions and the broader operational-state pair distribution.
+
+
+### Arrangement-weighted component size pair distribution
+
+The supersession register summary reports the joint number of arrangements and supersession links in the connected component associated with each selected arrangement. Each selected arrangement contributes once to `arrangement_component_size_pair_counts`, using stable keys `arrangements=<count>|supersessions=<count>`. This preserves the relationship between component arrangement count and link count, rather than requiring users to infer component shape from two separate marginal distributions.
