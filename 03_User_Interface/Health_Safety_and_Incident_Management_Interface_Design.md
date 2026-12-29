@@ -1611,3 +1611,8 @@ Display the joint arrangement type of each selected arrangement's root and termi
 ### Arrangement endpoint assurance-state pair distribution
 
 Display the joint administrative assurance state of each selected arrangement's root and terminal endpoints. Each endpoint state combines recorded verification status and administrative currency status. Each selected arrangement contributes once. Label unresolved endpoint values explicitly, and keep this focused assurance view distinct from the separate verification-status and currency-status pair distributions and the broader operational-state pair summary. This is administrative recordkeeping, not live provider availability or dispatch readiness.
+
+
+### Arrangement-weighted component size pair summary
+
+Display the joint number of arrangements and supersession links in the connected component associated with each selected arrangement. Each selected arrangement contributes once. Use stable arrangement-count and supersession-count pair labels so component size and link density remain visible together, separately from the two marginal size distributions.
