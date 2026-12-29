@@ -1265,3 +1265,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added regression assertions reconciling both distributions against the complete selected register population and updated the safety data model and interface design.
 - No migration required. Focused guarded local validation pending.
 - No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation supersession component endpoint-count summary distributions (validated)
+
+- Branch: `feat/safety-evacuation-component-linked-arrangement-summary-counts`; stacked on `feat/safety-evacuation-component-size-summary-counts`; draft PR opened.
+- Guarded focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.83s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Validation covers distinct-component root-count and terminal-count distributions in the supersession register summary.
+- No migration required. No CI run; draft PR only; no merge.
