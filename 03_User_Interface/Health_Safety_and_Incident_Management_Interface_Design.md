@@ -1547,3 +1547,8 @@ The company-wide register summary provides counts by integrity, arrangement veri
 ### Emergency evacuation arrangement-level integrity finding summaries
 
 In the supersession register summary, display the distribution of arrangement rows by unique integrity finding count and counts by finding code. Keep these arrangement-level values distinct from component-level counts, since a finding associated with a linked component can appear on more than one arrangement row. Also display a distribution of each arrangement’s own administrative currency status, independently of the linked component’s root and terminal currency statuses.
+
+
+### Arrangement-weighted supersession component size summaries
+
+Alongside distinct-component size distributions, show arrangement-weighted distributions for the number of arrangements and supersession links in each arrangement's connected component. Make the weighting explicit: every arrangement row contributes once, so larger components contribute proportionally more than smaller components. Keep these values visually distinct from the component-weighted distributions, where each component contributes once. Include unlinked arrangements in the one-arrangement and zero-link buckets.
