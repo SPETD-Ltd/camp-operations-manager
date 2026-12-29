@@ -1202,6 +1202,15 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             pair = f"root={row['root_count']}|terminal={row['terminal_count']}"
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
+
+    def count_arrangement_endpoint_verification_status_pairs():
+        counts = {}
+        for row in total_rows:
+            root_status = row["root_verification_status"] or "unresolved"
+            terminal_status = row["terminal_verification_status"] or "unresolved"
+            pair = f"root={root_status}|terminal={terminal_status}"
+            counts[pair] = counts.get(pair, 0) + 1
+        return dict(sorted(counts.items()))
     def count_arrangement_component_sizes(field):
         counts = {}
         for row in total_rows:
@@ -1447,6 +1456,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_operational_state_counts": count_arrangement_operational_states(),
         "arrangement_endpoint_operational_state_pair_counts": count_arrangement_endpoint_operational_state_pairs(),
         "arrangement_endpoint_count_pair_counts": count_arrangement_endpoint_count_pairs(),
+        "arrangement_endpoint_verification_status_pair_counts": count_arrangement_endpoint_verification_status_pairs(),
         "arrangement_component_arrangement_count_counts": count_arrangement_component_sizes("component_arrangement_ids"),
         "arrangement_component_supersession_count_counts": count_arrangement_component_sizes("supersession_ids"),
         "arrangement_component_root_count_counts": count_arrangement_component_values("root_count"),
