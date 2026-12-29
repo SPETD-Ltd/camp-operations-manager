@@ -1577,3 +1577,8 @@ Show the combined operational state of each component's root and terminal arrang
 ### Supersession component endpoint count-pair summaries
 
 Display the joint root-count and terminal-count combination for each supersession component, separately from the individual root-count and terminal-count distributions. Provide both a distinct-component view, where each component contributes once, and an arrangement-weighted view, where each selected arrangement contributes once according to its component. Use stable root/terminal pair labels so users can identify components with unusual endpoint topology, including multiple roots or terminals.
+
+
+### Supersession component size-pair summaries
+
+Display the joint arrangement-count and supersession-link-count combination for each supersession component, separately from the individual component-size and link-count distributions. Provide both a distinct-component view, where each component contributes once, and an arrangement-weighted view, where each selected arrangement contributes once according to its component. Include unlinked single-arrangement components and use stable pair labels so users can distinguish component size from link density.
