@@ -5657,6 +5657,11 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     for pair in component_endpoint_count_pairs.values():
         expected_component_endpoint_count_pairs[pair] = expected_component_endpoint_count_pairs.get(pair, 0) + 1
     assert filtered_summary["component_endpoint_count_pair_counts"] == dict(sorted(expected_component_endpoint_count_pairs.items()))
+    expected_filtered_arrangement_endpoint_count_pairs = {}
+    for row in filtered_register.json():
+        pair = f"root={row['root_count']}|terminal={row['terminal_count']}"
+        expected_filtered_arrangement_endpoint_count_pairs[pair] = expected_filtered_arrangement_endpoint_count_pairs.get(pair, 0) + 1
+    assert filtered_summary["arrangement_endpoint_count_pair_counts"] == dict(sorted(expected_filtered_arrangement_endpoint_count_pairs.items()))
     assert filtered_summary["arrangement_component_endpoint_count_pair_counts"] == dict(sorted(expected_arrangement_component_endpoint_count_pairs.items()))
 
     assert set(filtered_summary["verification_status_counts"]) == {"unverified", "verified", "review_required", "retired"}
