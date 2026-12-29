@@ -1618,3 +1618,16 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 9.37s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft PR #412 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 30 December 2026 — Evacuation arrangement endpoint currency-status pair distributions
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- PR #414 adds `arrangement_endpoint_currency_status_pair_counts` to the evacuation supersession register summary. Each selected arrangement contributes once using the joint root/terminal endpoint administrative currency-status pair.
+- Unresolved endpoint currency statuses are labelled explicitly. The arrangement-level distribution remains distinct from distinct-component and arrangement-weighted component endpoint currency-status pair distributions.
+- Full-register and filtered-register regression reconciliation is included. The safety data model and interface design were updated. No migration required.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 14.71s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
+
+**Related reference:** PR #414 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/414.
