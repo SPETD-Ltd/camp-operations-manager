@@ -1620,3 +1620,8 @@ Display the joint number of arrangements and supersession links in the connected
 ### Arrangement-weighted component topology signature summary
 
 Display a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once. Use stable arrangement-count, supersession-count, root-count and terminal-count labels so component size, link count and endpoint shape remain visible together rather than as disconnected marginal distributions.
+
+
+### Component endpoint assurance-state pair summaries
+
+Display the joint administrative assurance state of connected components' root and terminal endpoints in two separate distributions: count each distinct component once, and count each selected arrangement once using its component's endpoint states. Each endpoint state combines recorded verification status and administrative currency status. Label missing or ambiguous values explicitly as unresolved so assurance combinations remain visible without conflating component frequency with arrangement-weighted exposure.
