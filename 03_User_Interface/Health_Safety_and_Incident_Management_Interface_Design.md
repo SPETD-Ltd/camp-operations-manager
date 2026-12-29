@@ -1606,3 +1606,8 @@ Display the joint administrative currency status of each selected arrangement's 
 ### Arrangement endpoint arrangement-type pair distribution
 
 Display the joint arrangement type of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Label unresolved endpoint arrangement types explicitly. Keep this arrangement-level distribution distinct from distinct-component and arrangement-weighted component endpoint arrangement-type pair summaries.
+
+
+### Arrangement endpoint assurance-state pair distribution
+
+Display the joint administrative assurance state of each selected arrangement's root and terminal endpoints. Each endpoint state combines recorded verification status and administrative currency status. Each selected arrangement contributes once. Label unresolved endpoint values explicitly, and keep this focused assurance view distinct from the separate verification-status and currency-status pair distributions and the broader operational-state pair summary. This is administrative recordkeeping, not live provider availability or dispatch readiness.
