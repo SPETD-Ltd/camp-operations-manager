@@ -5285,6 +5285,14 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert sum(summary["integrity_status_counts"].values()) == len(register_rows)
     assert sum(summary["verification_status_counts"].values()) == len(register_rows)
     assert sum(summary["terminal_currency_status_counts"].values()) == len(register_rows)
+    assert summary["root_arrangement_type_counts"] == {
+        value: sum(row["root_arrangement_type"] == value for row in register_rows)
+        for value in sorted({row["root_arrangement_type"] for row in register_rows if row["root_arrangement_type"] is not None})
+    }
+    assert summary["terminal_arrangement_type_counts"] == {
+        value: sum(row["terminal_arrangement_type"] == value for row in register_rows)
+        for value in sorted({row["terminal_arrangement_type"] for row in register_rows if row["terminal_arrangement_type"] is not None})
+    }
 
     filtered_register = client.get(
         f"{base}/supersession-register",
