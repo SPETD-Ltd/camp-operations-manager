@@ -1374,3 +1374,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 57 deselected in 8.86s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Arrangement-level integrity finding-count and finding-code distributions validated separately from distinct-component distributions. No migration required. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Evacuation arrangement-level currency summary distribution (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-currency-summary-counts`; base: `feat/safety-evacuation-arrangement-finding-summary-counts`.
+- Extended the supersession register rows with each arrangement’s own administrative currency status and added `arrangement_currency_status_counts` to the complete-population summary. This remains distinct from root/terminal currency because a linked component may contain arrangements with different individual currency states.
+- Added regression coverage reconciling the distribution against each selected arrangement row and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
