@@ -5521,6 +5521,26 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             "root_arrangement_type": row["root_arrangement_type"],
             "terminal_arrangement_type": row["terminal_arrangement_type"],
         }
+    expected_component_assurance_pairs = {}
+    expected_arrangement_component_assurance_pairs = {}
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        root_state = (
+            f"verification={row['root_verification_status'] or 'unresolved'};"
+            f"currency={row['root_currency_status'] or 'unresolved'}"
+        )
+        terminal_state = (
+            f"verification={row['terminal_verification_status'] or 'unresolved'};"
+            f"currency={row['terminal_currency_status'] or 'unresolved'}"
+        )
+        pair = f"root=({root_state})|terminal=({terminal_state})"
+        expected_component_assurance_pairs[component_key] = pair
+        expected_arrangement_component_assurance_pairs[pair] = expected_arrangement_component_assurance_pairs.get(pair, 0) + 1
+    distinct_component_assurance_counts = {}
+    for pair in expected_component_assurance_pairs.values():
+        distinct_component_assurance_counts[pair] = distinct_component_assurance_counts.get(pair, 0) + 1
+    assert summary["component_endpoint_assurance_state_pair_counts"] == dict(sorted(distinct_component_assurance_counts.items()))
+    assert summary["arrangement_component_endpoint_assurance_state_pair_counts"] == dict(sorted(expected_arrangement_component_assurance_pairs.items()))
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["arrangement_count"] for item in expected_component_metrics.values()})
