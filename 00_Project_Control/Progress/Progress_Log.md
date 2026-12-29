@@ -1442,3 +1442,24 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Validated arrangement-weighted root-count and terminal-count distributions against the complete filtered arrangement register. Each selected arrangement row contributes once according to its connected component's endpoint counts; these remain distinct from component-weighted distributions.
 - No migration required. No CI run. PR #397 remains draft, open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Arrangement-weighted evacuation endpoint currency distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-weighted-endpoint-currency-counts`; base: `feat/safety-evacuation-arrangement-verification-status-summary-counts`.
+- Extended `GET /supersession-register-summary` with `arrangement_component_root_currency_status_counts` and `arrangement_component_terminal_currency_status_counts`.
+- Each selected arrangement row contributes once according to its connected component's resolved root and terminal administrative currency status. Unresolved endpoints are omitted; the arrangement-weighted distributions remain distinct from the existing distinct-component distributions.
+- Added regression reconciliation against filtered arrangement register rows and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Arrangement-weighted evacuation endpoint currency distributions
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- Added `arrangement_component_root_currency_status_counts` and `arrangement_component_terminal_currency_status_counts` to `GET /supersession-register-summary`.
+- Each selected arrangement row contributes once according to its connected component's resolved root and terminal administrative currency status. Unresolved endpoints are omitted; these arrangement-weighted distributions remain distinct from the existing distinct-component distributions.
+- Added regression reconciliation against filtered arrangement register rows and updated the safety data model and interface design.
+- No migration required.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 10.53s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
