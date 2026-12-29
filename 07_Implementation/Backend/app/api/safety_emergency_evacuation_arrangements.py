@@ -985,6 +985,21 @@ def list_emergency_evacuation_arrangement_supersession_register(
         for related_id in component_ids:
             components[related_id] = component
 
+    def arrangement_currency_status(record):
+        if record.verification_status == "retired":
+            return "retired"
+        if record.verification_status == "review_required":
+            return "review_required"
+        if record.verification_status != "verified":
+            return "unverified"
+        if record.valid_until is not None and record.valid_until < evaluation_date:
+            return "expired"
+        if record.review_due_date is not None and record.review_due_date <= evaluation_date:
+            return "review_due"
+        if record.valid_until is None and record.review_due_date is None:
+            return "undated"
+        return "current"
+
     rows = []
     for record in arrangements:
         component = components.get(record.id)
@@ -1028,6 +1043,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
             "arrangement_name": record.arrangement_name,
             "arrangement_type": record.arrangement_type,
             "verification_status": record.verification_status,
+            "arrangement_currency_status": arrangement_currency_status(record),
             "verified_at": record.verified_at,
             "valid_until": record.valid_until,
             "review_due_date": record.review_due_date,
@@ -1216,6 +1232,9 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "integrity_finding_code_counts": count_arrangement_integrity_finding_codes(),
         "verification_status_counts": count_by(
             "verification_status", ("unverified", "verified", "review_required", "retired")
+        ),
+        "arrangement_currency_status_counts": count_by(
+            "arrangement_currency_status", ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated")
         ),
         "root_verification_status_counts": count_by(
             "root_verification_status", ("unverified", "verified", "review_required", "retired")

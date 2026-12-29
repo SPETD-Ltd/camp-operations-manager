@@ -5208,6 +5208,14 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             expected_type_finding_code_counts[finding_code] = expected_type_finding_code_counts.get(finding_code, 0) + 1
     assert type_summary["integrity_finding_count_counts"] == expected_type_finding_count_counts
     assert type_summary["integrity_finding_code_counts"] == expected_type_finding_code_counts
+    expected_arrangement_currency_counts = {
+        status: 0
+        for status in ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated")
+    }
+    for row in type_register.json():
+        currency_status = row["arrangement_currency_status"]
+        expected_arrangement_currency_counts[currency_status] = expected_arrangement_currency_counts.get(currency_status, 0) + 1
+    assert type_summary["arrangement_currency_status_counts"] == expected_arrangement_currency_counts
 
     name_register = client.get(
         f"{base}/supersession-register",
