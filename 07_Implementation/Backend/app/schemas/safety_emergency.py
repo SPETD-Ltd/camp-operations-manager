@@ -397,6 +397,7 @@ class SafetyEmergencyEvacuationArrangementSupersessionRegisterRead(BaseModel):
     arrangement_name: str
     arrangement_type: str
     verification_status: str
+    arrangement_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"]
     verified_at: datetime | None
     valid_until: date | None
     review_due_date: date | None
