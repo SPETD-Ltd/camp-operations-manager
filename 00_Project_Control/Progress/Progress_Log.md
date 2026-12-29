@@ -1579,3 +1579,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 9.92s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft PR #408 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Supersession component size-pair distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-size-pair-counts`; stacked on `feat/safety-evacuation-component-endpoint-count-pairs` (draft PR #408).
+- Extended `GET /supersession-register-summary` with `component_size_pair_counts` and `arrangement_component_size_pair_counts`, preserving the joint arrangement-count/supersession-link-count relationship for distinct-component and arrangement-weighted views.
+- Added regression reconciliation against the filtered arrangement register and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
