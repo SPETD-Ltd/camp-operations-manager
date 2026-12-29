@@ -1255,3 +1255,22 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 9.39s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Component arrangement-count and supersession-link-count distributions, distinct-component counting and complete-population reconciliation validated. No migration required. No CI run; no merge. Do not retest.
+
+
+
+## 29 December 2026 — Evacuation supersession component endpoint-count summary distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-linked-arrangement-summary-counts`; base: `feat/safety-evacuation-component-size-summary-counts` (stacked draft PR to follow).
+- Extended `GET /supersession-register-summary` with `component_root_count_counts` and `component_terminal_count_counts`. Each distinct component is counted once, preserving visibility of malformed components with multiple roots or terminals; unlinked singleton arrangements remain represented as one-root/one-terminal components.
+- Added regression assertions reconciling both distributions against the complete selected register population and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending.
+- No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation supersession component endpoint-count summary distributions (validated)
+
+- Branch: `feat/safety-evacuation-component-linked-arrangement-summary-counts`; stacked on `feat/safety-evacuation-component-size-summary-counts`; draft PR opened.
+- Guarded focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.83s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Validation covers distinct-component root-count and terminal-count distributions in the supersession register summary.
+- No migration required. No CI run; draft PR only; no merge.
