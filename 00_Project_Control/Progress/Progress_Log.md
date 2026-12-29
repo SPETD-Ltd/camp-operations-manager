@@ -1602,3 +1602,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added `arrangement_endpoint_operational_state_pair_counts` to `GET /supersession-register-summary`. Each selected arrangement contributes once to a joint root/terminal state pair; each endpoint state combines arrangement type, verification status and administrative currency status. Missing endpoint types are explicit as `unresolved`.
 - Added full-register regression reconciliation and updated safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
+## 29 December 2026 — Evacuation arrangement endpoint operational-state pairs validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-endpoint-operational-state-pairs`; draft PR #411, based on `feat/safety-evacuation-arrangement-operational-state-counts` (PR #409).
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 14.28s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft PR #411 remains open and unmerged. Green checkpoint accepted; no retest required.
