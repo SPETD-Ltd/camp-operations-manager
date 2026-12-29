@@ -1779,3 +1779,8 @@ The supersession register summary reports the joint root-count and terminal-coun
 ### Arrangement operational-state distribution
 
 The supersession register summary reports each arrangement's combined operational state, joining its own arrangement type, verification status and administrative currency status. Each selected arrangement contributes once to `arrangement_operational_state_counts`. Missing arrangement types are represented explicitly as `unresolved`; verification and currency statuses retain their calculated values. This arrangement-level distribution complements the separate marginal type, verification and currency distributions and the component endpoint operational-state pair summaries.
+
+
+### Arrangement endpoint operational-state pair distribution
+
+The supersession register summary reports the joint root/terminal operational states for each selected arrangement. Each arrangement contributes once. Each endpoint state combines its arrangement type, verification status and administrative currency status; missing endpoint arrangement types are represented as `unresolved`. The joint pair preserves endpoint relationships at the arrangement level and remains distinct from distinct-component and arrangement-weighted component endpoint distributions.

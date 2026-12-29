@@ -5412,6 +5412,18 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         )
         expected_arrangement_operational_states[state] = expected_arrangement_operational_states.get(state, 0) + 1
     assert summary["arrangement_operational_state_counts"] == dict(sorted(expected_arrangement_operational_states.items()))
+
+    expected_arrangement_endpoint_operational_state_pairs = {}
+    for row in register_rows:
+        def endpoint_state(prefix):
+            return (
+                f"type={row[f'{prefix}_arrangement_type'] or 'unresolved'};"
+                f"verification={row[f'{prefix}_verification_status']};"
+                f"currency={row[f'{prefix}_currency_status']}"
+            )
+        pair = f"root=({endpoint_state('root')})|terminal=({endpoint_state('terminal')})"
+        expected_arrangement_endpoint_operational_state_pairs[pair] = expected_arrangement_endpoint_operational_state_pairs.get(pair, 0) + 1
+    assert summary["arrangement_endpoint_operational_state_pair_counts"] == dict(sorted(expected_arrangement_endpoint_operational_state_pairs.items()))
     assert summary["supersession_component_count"] == 2
     assert summary["linked_arrangement_count"] >= 4
     assert summary["integrity_status_counts"]["issues_found"] >= 1

@@ -1582,3 +1582,8 @@ Display the joint root-count and terminal-count combination for each supersessio
 ### Arrangement operational-state distribution
 
 Display a distribution of each evacuation arrangement's combined operational state, joining its arrangement type, verification status and administrative currency status. Each selected arrangement contributes once. Label a missing arrangement type as unresolved, and retain the arrangement-level view separately from component endpoint operational-state pair summaries.
+
+
+### Arrangement endpoint operational-state pair distribution
+
+Present the joint root/terminal operational states for selected arrangements. Each arrangement contributes once. Each endpoint state combines arrangement type, verification status and administrative currency status, with missing endpoint types shown as unresolved. Keep this arrangement-level distribution distinct from component-weighted and arrangement-weighted component endpoint summaries.
