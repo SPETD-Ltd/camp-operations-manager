@@ -5430,6 +5430,14 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         pair = f"root={row['root_count']}|terminal={row['terminal_count']}"
         expected_arrangement_endpoint_count_pairs[pair] = expected_arrangement_endpoint_count_pairs.get(pair, 0) + 1
     assert summary["arrangement_endpoint_count_pair_counts"] == dict(sorted(expected_arrangement_endpoint_count_pairs.items()))
+
+    expected_arrangement_endpoint_verification_status_pairs = {}
+    for row in register_rows:
+        root_status = row["root_verification_status"] or "unresolved"
+        terminal_status = row["terminal_verification_status"] or "unresolved"
+        pair = f"root={root_status}|terminal={terminal_status}"
+        expected_arrangement_endpoint_verification_status_pairs[pair] = expected_arrangement_endpoint_verification_status_pairs.get(pair, 0) + 1
+    assert summary["arrangement_endpoint_verification_status_pair_counts"] == dict(sorted(expected_arrangement_endpoint_verification_status_pairs.items()))
     assert summary["supersession_component_count"] == 2
     assert summary["linked_arrangement_count"] >= 4
     assert summary["integrity_status_counts"]["issues_found"] >= 1
@@ -5662,6 +5670,13 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         pair = f"root={row['root_count']}|terminal={row['terminal_count']}"
         expected_filtered_arrangement_endpoint_count_pairs[pair] = expected_filtered_arrangement_endpoint_count_pairs.get(pair, 0) + 1
     assert filtered_summary["arrangement_endpoint_count_pair_counts"] == dict(sorted(expected_filtered_arrangement_endpoint_count_pairs.items()))
+    expected_filtered_arrangement_endpoint_verification_pairs = {}
+    for row in filtered_register.json():
+        root_status = row["root_verification_status"] or "unresolved"
+        terminal_status = row["terminal_verification_status"] or "unresolved"
+        pair = f"root={root_status}|terminal={terminal_status}"
+        expected_filtered_arrangement_endpoint_verification_pairs[pair] = expected_filtered_arrangement_endpoint_verification_pairs.get(pair, 0) + 1
+    assert filtered_summary["arrangement_endpoint_verification_status_pair_counts"] == dict(sorted(expected_filtered_arrangement_endpoint_verification_pairs.items()))
     assert filtered_summary["arrangement_component_endpoint_count_pair_counts"] == dict(sorted(expected_arrangement_component_endpoint_count_pairs.items()))
 
     assert set(filtered_summary["verification_status_counts"]) == {"unverified", "verified", "review_required", "retired"}
