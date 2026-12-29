@@ -1769,3 +1769,8 @@ The supersession register summary reports the joint arrangement-type pair for ea
 ### Supersession component endpoint operational-state pair distributions
 
 The supersession register summary reports the joint operational state of each component's root and terminal endpoints. Each endpoint state combines arrangement type, verification status and administrative currency status; each distinct component contributes once to `component_endpoint_operational_state_pair_counts`, while each selected arrangement row contributes once to `arrangement_component_endpoint_operational_state_pair_counts`. Missing endpoint attributes are represented explicitly as `unresolved`. Stable pair keys preserve the full root/terminal relationship and complement, rather than replace, the individual marginal and single-dimension pair distributions.
+
+
+### Supersession component endpoint count-pair distributions
+
+The supersession register summary reports the joint root-count and terminal-count pair for each connected component. Each distinct component contributes once to `component_endpoint_count_pair_counts`; each selected arrangement row contributes once to `arrangement_component_endpoint_count_pair_counts` according to its component. Stable keys use `root=<count>|terminal=<count>`. These joint distributions expose component topology, including components with multiple roots or terminals, without losing the relationship between the two endpoint counts. They complement the separate marginal root-count and terminal-count distributions.
