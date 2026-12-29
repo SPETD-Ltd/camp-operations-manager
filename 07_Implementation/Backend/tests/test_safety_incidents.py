@@ -5552,6 +5552,29 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert filtered_summary["arrangement_component_endpoint_verification_status_pair_counts"] == dict(
         sorted(expected_arrangement_component_verification_pairs.items())
     )
+    expected_component_currency_pairs = {}
+    expected_arrangement_component_currency_pairs = {}
+    component_currency_pairs = {}
+    for row in filtered_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        pair = (
+            f"root={row['root_currency_status'] or 'unresolved'}"
+            f"|terminal={row['terminal_currency_status'] or 'unresolved'}"
+        )
+        component_currency_pairs[component_key] = pair
+        expected_arrangement_component_currency_pairs[pair] = (
+            expected_arrangement_component_currency_pairs.get(pair, 0) + 1
+        )
+    for pair in component_currency_pairs.values():
+        expected_component_currency_pairs[pair] = (
+            expected_component_currency_pairs.get(pair, 0) + 1
+        )
+    assert filtered_summary["component_endpoint_currency_status_pair_counts"] == dict(
+        sorted(expected_component_currency_pairs.items())
+    )
+    assert filtered_summary["arrangement_component_endpoint_currency_status_pair_counts"] == dict(
+        sorted(expected_arrangement_component_currency_pairs.items())
+    )
     assert set(filtered_summary["verification_status_counts"]) == {"unverified", "verified", "review_required", "retired"}
     assert set(filtered_summary["integrity_status_counts"]) == {"not_linked", "consistent", "issues_found"}
     assert set(filtered_summary["terminal_currency_status_counts"]) == {
