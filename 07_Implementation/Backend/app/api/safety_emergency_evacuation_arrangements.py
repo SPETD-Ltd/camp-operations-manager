@@ -1128,6 +1128,14 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
                 counts[value] += 1
         return counts
 
+    def count_by_present(field):
+        counts = {}
+        for row in total_rows:
+            value = row[field]
+            if value is not None:
+                counts[value] = counts.get(value, 0) + 1
+        return dict(sorted(counts.items()))
+
     components = {
         tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
         for row in total_rows
@@ -1149,6 +1157,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "terminal_verification_status_counts": count_by(
             "terminal_verification_status", ("unverified", "verified", "review_required", "retired")
         ),
+        "root_arrangement_type_counts": count_by_present("root_arrangement_type"),
+        "terminal_arrangement_type_counts": count_by_present("terminal_arrangement_type"),
         "terminal_currency_status_counts": count_by(
             "terminal_currency_status",
             ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated"),
