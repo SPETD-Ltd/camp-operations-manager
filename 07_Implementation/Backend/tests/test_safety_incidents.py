@@ -5216,6 +5216,11 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         currency_status = row["arrangement_currency_status"]
         expected_arrangement_currency_counts[currency_status] = expected_arrangement_currency_counts.get(currency_status, 0) + 1
     assert type_summary["arrangement_currency_status_counts"] == expected_arrangement_currency_counts
+    expected_arrangement_type_counts = {}
+    for row in type_register.json():
+        arrangement_type = row["arrangement_type"]
+        expected_arrangement_type_counts[arrangement_type] = expected_arrangement_type_counts.get(arrangement_type, 0) + 1
+    assert type_summary["arrangement_type_counts"] == expected_arrangement_type_counts
 
     name_register = client.get(
         f"{base}/supersession-register",
