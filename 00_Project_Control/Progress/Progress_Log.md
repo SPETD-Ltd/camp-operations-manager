@@ -3132,3 +3132,16 @@ A final authorization hardening pass was added after the initial handover comple
 **Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.26s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. No CI run.
 
 **Related reference:** PR #405 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/405.
+
+
+## 29 December 2026 — Evacuation arrangement endpoint verification-status pair distributions
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- PR #413 adds `arrangement_endpoint_verification_status_pair_counts` to the evacuation supersession register summary. Each selected arrangement contributes once using its joint root/terminal endpoint verification-status pair.
+- Unresolved endpoint statuses are labelled explicitly. This arrangement-level distribution remains distinct from distinct-component and arrangement-weighted component endpoint verification-status pair distributions.
+- Full-register and filtered-register regression reconciliation is included. The safety data model and interface design were updated. No migration required.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.40s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
+
+**Related reference:** PR #413 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/413.
