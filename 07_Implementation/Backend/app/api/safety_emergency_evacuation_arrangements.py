@@ -1153,6 +1153,22 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "terminal_arrangement_type": row["terminal_arrangement_type"],
         }
 
+    component_verification_statuses = ("unverified", "verified", "review_required", "retired")
+    for row in total_rows:
+        component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+        status_counts = component_metrics[component_key].setdefault(
+            "arrangement_verification_status_counts",
+            {status: 0 for status in component_verification_statuses},
+        )
+        status_counts[row["verification_status"]] += 1
+
+    def count_component_arrangement_status_by(status):
+        counts = {}
+        for metrics in component_metrics.values():
+            value = metrics["arrangement_verification_status_counts"][status]
+            counts[str(value)] = counts.get(str(value), 0) + 1
+        return dict(sorted(counts.items(), key=lambda item: int(item[0])))
+
     def count_components_by(field):
         counts = {}
         for metrics in component_metrics.values():
@@ -1175,6 +1191,10 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_arrangement_count_counts": count_components_by("arrangement_count"),
         "component_supersession_count_counts": count_components_by("supersession_count"),
         "component_integrity_status_counts": count_component_status_by("integrity_status"),
+        "component_unverified_arrangement_count_counts": count_component_arrangement_status_by("unverified"),
+        "component_verified_arrangement_count_counts": count_component_arrangement_status_by("verified"),
+        "component_review_required_arrangement_count_counts": count_component_arrangement_status_by("review_required"),
+        "component_retired_arrangement_count_counts": count_component_arrangement_status_by("retired"),
         "component_root_count_counts": count_components_by("root_count"),
         "component_terminal_count_counts": count_components_by("terminal_count"),
         "component_root_currency_status_counts": count_component_status_by("root_currency_status"),
