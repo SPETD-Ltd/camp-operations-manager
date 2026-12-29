@@ -5299,6 +5299,8 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         expected_component_metrics[component_key] = {
             "arrangement_count": len(component_key),
             "supersession_count": len(set(row["supersession_ids"])),
+            "root_count": row["root_count"],
+            "terminal_count": row["terminal_count"],
         }
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
@@ -5307,6 +5309,14 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert summary["component_supersession_count_counts"] == {
         str(value): sum(item["supersession_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["supersession_count"] for item in expected_component_metrics.values()})
+    }
+    assert summary["component_root_count_counts"] == {
+        str(value): sum(item["root_count"] == value for item in expected_component_metrics.values())
+        for value in sorted({item["root_count"] for item in expected_component_metrics.values()})
+    }
+    assert summary["component_terminal_count_counts"] == {
+        str(value): sum(item["terminal_count"] == value for item in expected_component_metrics.values())
+        for value in sorted({item["terminal_count"] for item in expected_component_metrics.values()})
     }
 
     filtered_register = client.get(
