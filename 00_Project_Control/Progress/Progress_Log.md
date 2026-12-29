@@ -1506,3 +1506,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 57 deselected in 9.49s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #402 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Arrangement-weighted component integrity-finding distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-weighted-component-integrity-finding-distributions`; base: `feat/safety-evacuation-arrangement-weighted-component-integrity-status-counts`.
+- Extend `GET /supersession-register-summary` with arrangement-weighted component integrity-finding-count and finding-code distributions. Each selected arrangement row contributes once according to the unique finding count and unique finding codes of its connected component, including zero-finding components.
+- Keep these metrics distinct from distinct-component finding distributions and arrangement-level finding distributions.
+- Add regression reconciliation against the filtered arrangement register and update the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
