@@ -1442,3 +1442,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Validated arrangement-weighted root-count and terminal-count distributions against the complete filtered arrangement register. Each selected arrangement row contributes once according to its connected component's endpoint counts; these remain distinct from component-weighted distributions.
 - No migration required. No CI run. PR #397 remains draft, open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Arrangement-weighted evacuation endpoint verification-status summaries (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-weighted-endpoint-verification-counts`; base: `feat/safety-evacuation-arrangement-verification-status-summary-counts`.
+- Extending `GET /supersession-register-summary` with arrangement-weighted root-endpoint and terminal-endpoint verification-status distributions. Each selected arrangement row contributes once according to its connected component endpoint status; missing statuses are omitted.
+- Added focused regression reconciliation against the filtered arrangement register and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
