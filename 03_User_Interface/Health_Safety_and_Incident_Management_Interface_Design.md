@@ -1616,3 +1616,7 @@ Display the joint administrative assurance state of each selected arrangement's 
 ### Arrangement-weighted component size pair summary
 
 Display the joint number of arrangements and supersession links in the connected component associated with each selected arrangement. Each selected arrangement contributes once. Use stable arrangement-count and supersession-count pair labels so component size and link density remain visible together, separately from the two marginal size distributions.
+
+### Arrangement-weighted component topology signature summary
+
+Display a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once. Use stable arrangement-count, supersession-count, root-count and terminal-count labels so component size, link count and endpoint shape remain visible together rather than as disconnected marginal distributions.
