@@ -1236,6 +1236,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_currency_status_counts": count_by(
             "arrangement_currency_status", ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated")
         ),
+        "arrangement_type_counts": count_by_present("arrangement_type"),
         "root_verification_status_counts": count_by(
             "root_verification_status", ("unverified", "verified", "review_required", "retired")
         ),
