@@ -1390,3 +1390,10 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.69s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Validated each arrangement's independently calculated administrative currency status and the complete-population `arrangement_currency_status_counts` distribution, including zero-count statuses. No migration required. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Evacuation arrangement-level type summary distribution (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-type-summary-counts`; base: `feat/safety-evacuation-arrangement-currency-summary-counts`.
+- Added `arrangement_type_counts` to `GET /supersession-register-summary`, counting each selected arrangement row by its own arrangement type. This is separate from root and terminal endpoint type distributions and composes with the complete selected filter population.
+- Added regression reconciliation against the filtered supersession register. No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
