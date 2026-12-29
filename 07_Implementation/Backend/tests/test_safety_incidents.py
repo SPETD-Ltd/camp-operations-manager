@@ -5305,6 +5305,8 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             "terminal_currency_status": row["terminal_currency_status"],
             "root_verification_status": row["root_verification_status"],
             "terminal_verification_status": row["terminal_verification_status"],
+            "root_arrangement_type": row["root_arrangement_type"],
+            "terminal_arrangement_type": row["terminal_arrangement_type"],
         }
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
@@ -5336,6 +5338,14 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             status = item[field]
             if status is not None:
                 expected_counts[status] = expected_counts.get(status, 0) + 1
+        assert summary[summary_field] == expected_counts
+
+    for field, summary_field in (("root_arrangement_type", "component_root_arrangement_type_counts"), ("terminal_arrangement_type", "component_terminal_arrangement_type_counts")):
+        expected_counts = {}
+        for item in expected_component_metrics.values():
+            value = item[field]
+            if value is not None:
+                expected_counts[value] = expected_counts.get(value, 0) + 1
         assert summary[summary_field] == expected_counts
 
     filtered_register = client.get(
