@@ -1543,3 +1543,13 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 9.35s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft PR #404 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Supersession component endpoint arrangement-type pair distributions validated (GREEN)
+
+- Branch: `feat/safety-evacuation-component-endpoint-arrangement-type-pairs`; draft PR #406, based on `feat/safety-evacuation-component-endpoint-currency-pair-counts`.
+- Added distinct-component and arrangement-weighted joint root/terminal arrangement-type pair distributions to `GET /supersession-register-summary`. Unresolved endpoints are represented explicitly, and stable pair keys preserve endpoint relationships.
+- Added regression reconciliation against the filtered arrangement register and updated the safety data model and interface design.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.98s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft PR #406 remains open and unmerged. Green checkpoint accepted; no retest required.
