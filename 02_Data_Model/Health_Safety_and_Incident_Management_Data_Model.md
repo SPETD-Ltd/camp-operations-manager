@@ -1803,3 +1803,8 @@ The supersession register summary reports the joint administrative currency stat
 ### Arrangement endpoint arrangement-type pair distribution
 
 The supersession register summary reports the joint arrangement type of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Missing or ambiguous endpoint arrangement types are labelled `unresolved`. This arrangement-level pair distribution preserves the relationship between endpoint arrangement types and remains distinct from distinct-component and arrangement-weighted component endpoint arrangement-type pairs.
+
+
+### Arrangement endpoint assurance-state pair distribution
+
+The supersession register summary reports the joint administrative assurance state of each selected arrangement's root and terminal endpoints. Each endpoint state combines its recorded verification status and administrative currency status; each selected arrangement contributes once to the root/terminal pair. Missing or ambiguous endpoint values are represented explicitly as `unresolved`. This view makes combinations such as verified-but-expired or review-required-and-current visible without conflating verification status with currency status, and remains distinct from the separate single-dimension pair distributions and the broader operational-state pair distribution.
