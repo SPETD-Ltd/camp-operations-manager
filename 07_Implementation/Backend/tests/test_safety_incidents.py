@@ -5305,6 +5305,26 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             )
     assert type_summary["arrangement_component_integrity_status_counts"] == expected_arrangement_component_integrity_status_counts
 
+    expected_arrangement_component_integrity_finding_count_counts = {}
+    expected_arrangement_component_integrity_finding_code_counts = {}
+    component_findings_by_arrangement_ids = {}
+    for row in type_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        component_findings_by_arrangement_ids[component_key] = set(row["findings"])
+    for row in type_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        finding_codes = component_findings_by_arrangement_ids[component_key]
+        finding_count = str(len(finding_codes))
+        expected_arrangement_component_integrity_finding_count_counts[finding_count] = (
+            expected_arrangement_component_integrity_finding_count_counts.get(finding_count, 0) + 1
+        )
+        for finding_code in finding_codes:
+            expected_arrangement_component_integrity_finding_code_counts[finding_code] = (
+                expected_arrangement_component_integrity_finding_code_counts.get(finding_code, 0) + 1
+            )
+    assert type_summary["arrangement_component_integrity_finding_count_counts"] == expected_arrangement_component_integrity_finding_count_counts
+    assert type_summary["arrangement_component_integrity_finding_code_counts"] == expected_arrangement_component_integrity_finding_code_counts
+
     name_register = client.get(
         f"{base}/supersession-register",
         params={"arrangement_name": "pRiOr ArRaNgEmEnT", "limit": 500},
