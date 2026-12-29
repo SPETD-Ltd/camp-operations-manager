@@ -1524,3 +1524,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 57 deselected in 9.22s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft PR #403 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Supersession component endpoint verification-status pair distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-endpoint-verification-pair-counts`; base: `feat/safety-evacuation-arrangement-weighted-component-integrity-finding-distributions`.
+- Extended `GET /supersession-register-summary` with `component_endpoint_verification_status_pair_counts` and `arrangement_component_endpoint_verification_status_pair_counts`.
+- The first distribution counts each distinct component once; the second counts each selected arrangement once according to its component's root/terminal verification-status pair. Unresolved endpoints are explicit, and stable pair keys preserve the joint relationship rather than only marginal totals.
+- Added regression reconciliation against the filtered arrangement register and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
