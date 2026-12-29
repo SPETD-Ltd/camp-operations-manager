@@ -1515,3 +1515,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Keep these metrics distinct from distinct-component finding distributions and arrangement-level finding distributions.
 - Add regression reconciliation against the filtered arrangement register and update the safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
+## 29 December 2026 — Arrangement-weighted component integrity-finding distributions validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-weighted-component-integrity-finding-distributions`; draft PR #403, based on `feat/safety-evacuation-arrangement-weighted-component-integrity-status-counts`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- Result: **1 passed, 57 deselected in 9.22s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft PR #403 remains open and unmerged. Green checkpoint accepted; no retest required.
