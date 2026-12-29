@@ -1480,3 +1480,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added `arrangement_component_root_verification_status_counts` and `arrangement_component_terminal_verification_status_counts` to `GET /supersession-register-summary`. Each selected arrangement row contributes once according to its connected component's resolved root and terminal verification status; unresolved endpoints are omitted. These arrangement-weighted distributions remain distinct from the distinct-component distributions.
 - Added regression reconciliation against filtered arrangement register rows and updated the safety data model and interface design. No migration required.
 - **Validation:** `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 10.40s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run. Draft only; no merge.
+
+
+## 29 December 2026 — Arrangement-weighted evacuation endpoint type distributions validated
+
+- Branch: `feat/safety-evacuation-arrangement-weighted-endpoint-type-counts`; draft PR #401, based on `feat/safety-evacuation-arrangement-weighted-endpoint-verification-status-counts`.
+- Added `arrangement_component_root_arrangement_type_counts` and `arrangement_component_terminal_arrangement_type_counts` to `GET /supersession-register-summary`. Each selected arrangement row contributes once according to its connected component's resolved root and terminal arrangement type; unresolved endpoints are omitted. These arrangement-weighted distributions remain distinct from the distinct-component distributions.
+- Added regression reconciliation against the filtered arrangement register and updated the safety data model and interface design. No migration required.
+- **Validation:** `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.31s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run. Draft only; no merge.
