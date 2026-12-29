@@ -1165,6 +1165,20 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             if value is not None:
                 counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
+
+    def arrangement_operational_state(row):
+        return (
+            f"type={row['arrangement_type'] or 'unresolved'};"
+            f"verification={row['verification_status']};"
+            f"currency={row['arrangement_currency_status']}"
+        )
+
+    def count_arrangement_operational_states():
+        counts = {}
+        for row in total_rows:
+            state = arrangement_operational_state(row)
+            counts[state] = counts.get(state, 0) + 1
+        return dict(sorted(counts.items()))
     def count_arrangement_component_sizes(field):
         counts = {}
         for row in total_rows:
@@ -1407,6 +1421,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "arrangement_currency_status", ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated")
         ),
         "arrangement_type_counts": count_by_present("arrangement_type"),
+        "arrangement_operational_state_counts": count_arrangement_operational_states(),
         "arrangement_component_arrangement_count_counts": count_arrangement_component_sizes("component_arrangement_ids"),
         "arrangement_component_supersession_count_counts": count_arrangement_component_sizes("supersession_ids"),
         "arrangement_component_root_count_counts": count_arrangement_component_values("root_count"),

@@ -1577,3 +1577,8 @@ Show the combined operational state of each component's root and terminal arrang
 ### Supersession component endpoint count-pair summaries
 
 Display the joint root-count and terminal-count combination for each supersession component, separately from the individual root-count and terminal-count distributions. Provide both a distinct-component view, where each component contributes once, and an arrangement-weighted view, where each selected arrangement contributes once according to its component. Use stable root/terminal pair labels so users can identify components with unusual endpoint topology, including multiple roots or terminals.
+
+
+### Arrangement operational-state distribution
+
+Display a distribution of each evacuation arrangement's combined operational state, joining its arrangement type, verification status and administrative currency status. Each selected arrangement contributes once. Label a missing arrangement type as unresolved, and retain the arrangement-level view separately from component endpoint operational-state pair summaries.

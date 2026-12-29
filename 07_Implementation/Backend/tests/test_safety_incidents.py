@@ -5403,6 +5403,15 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     summary = summary_response.json()
     assert summary["evaluated_on"] == now.date().isoformat()
     assert summary["arrangement_count"] == len(register_rows)
+    expected_arrangement_operational_states = {}
+    for row in register_rows:
+        state = (
+            f"type={row['arrangement_type'] or 'unresolved'};"
+            f"verification={row['verification_status']};"
+            f"currency={row['arrangement_currency_status']}"
+        )
+        expected_arrangement_operational_states[state] = expected_arrangement_operational_states.get(state, 0) + 1
+    assert summary["arrangement_operational_state_counts"] == dict(sorted(expected_arrangement_operational_states.items()))
     assert summary["supersession_component_count"] == 2
     assert summary["linked_arrangement_count"] >= 4
     assert summary["integrity_status_counts"]["issues_found"] >= 1
@@ -5519,6 +5528,15 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     filtered_summary = filtered_summary_response.json()
     assert filtered_summary["arrangement_count"] == len(filtered_register.json())
     assert filtered_summary["arrangement_count"] == int(filtered_register.headers["X-Total-Count"])
+    expected_filtered_arrangement_operational_states = {}
+    for row in filtered_register.json():
+        state = (
+            f"type={row['arrangement_type'] or 'unresolved'};"
+            f"verification={row['verification_status']};"
+            f"currency={row['arrangement_currency_status']}"
+        )
+        expected_filtered_arrangement_operational_states[state] = expected_filtered_arrangement_operational_states.get(state, 0) + 1
+    assert filtered_summary["arrangement_operational_state_counts"] == dict(sorted(expected_filtered_arrangement_operational_states.items()))
     assert filtered_summary["supersession_component_count"] == len({
         tuple(sorted(row["component_arrangement_ids"]))
         for row in filtered_register.json()
