@@ -5299,6 +5299,7 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         expected_component_metrics[component_key] = {
             "arrangement_count": len(component_key),
             "supersession_count": len(set(row["supersession_ids"])),
+            "integrity_status": row["integrity_status"],
             "root_count": row["root_count"],
             "terminal_count": row["terminal_count"],
             "root_currency_status": row["root_currency_status"],
@@ -5316,6 +5317,11 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         str(value): sum(item["supersession_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["supersession_count"] for item in expected_component_metrics.values()})
     }
+    expected_component_integrity_counts = {}
+    for item in expected_component_metrics.values():
+        status = item["integrity_status"]
+        expected_component_integrity_counts[status] = expected_component_integrity_counts.get(status, 0) + 1
+    assert summary["component_integrity_status_counts"] == expected_component_integrity_counts
     assert summary["component_root_count_counts"] == {
         str(value): sum(item["root_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["root_count"] for item in expected_component_metrics.values()})
