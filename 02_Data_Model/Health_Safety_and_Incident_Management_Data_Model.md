@@ -1759,3 +1759,8 @@ The supersession register summary reports the joint verification-status pair for
 ### Supersession component endpoint currency-status pair distributions
 
 The supersession register summary reports the joint administrative currency-status pair for each component's uniquely resolved root and terminal endpoints. Each distinct component contributes once to `component_endpoint_currency_status_pair_counts`; each selected arrangement row contributes once to `arrangement_component_endpoint_currency_status_pair_counts`. Unresolved endpoints are represented explicitly as `unresolved`. Pair keys use the stable form `root=<status>|terminal=<status>`. These joint distributions preserve the relationship between endpoint currency states and remain distinct from the separate marginal root and terminal currency-status distributions.
+
+
+### Supersession component endpoint arrangement-type pair distributions
+
+The supersession register summary reports the joint arrangement-type pair for each component's uniquely resolved root and terminal endpoints. Each distinct component contributes once to `component_endpoint_arrangement_type_pair_counts`; each selected arrangement row contributes once to `arrangement_component_endpoint_arrangement_type_pair_counts`. Unresolved endpoints are represented explicitly as `unresolved`. Pair keys use the stable form `root=<type>|terminal=<type>`. These joint distributions preserve endpoint relationships and remain distinct from separate marginal root and terminal arrangement-type distributions.
