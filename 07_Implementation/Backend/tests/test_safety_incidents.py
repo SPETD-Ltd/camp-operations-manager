@@ -5301,6 +5301,8 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
             "supersession_count": len(set(row["supersession_ids"])),
             "root_count": row["root_count"],
             "terminal_count": row["terminal_count"],
+            "root_currency_status": row["root_currency_status"],
+            "terminal_currency_status": row["terminal_currency_status"],
         }
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
@@ -5318,6 +5320,13 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         str(value): sum(item["terminal_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["terminal_count"] for item in expected_component_metrics.values()})
     }
+    for field, summary_field in (("root_currency_status", "component_root_currency_status_counts"), ("terminal_currency_status", "component_terminal_currency_status_counts")):
+        expected_counts = {}
+        for item in expected_component_metrics.values():
+            status = item[field]
+            if status is not None:
+                expected_counts[status] = expected_counts.get(status, 0) + 1
+        assert summary[summary_field] == expected_counts
 
     filtered_register = client.get(
         f"{base}/supersession-register",

@@ -1144,6 +1144,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "supersession_count": len(set(row["supersession_ids"])),
             "root_count": row["root_count"],
             "terminal_count": row["terminal_count"],
+            "root_currency_status": row["root_currency_status"],
+            "terminal_currency_status": row["terminal_currency_status"],
         }
 
     def count_components_by(field):
@@ -1151,6 +1153,14 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         for metrics in component_metrics.values():
             value = metrics[field]
             counts[value] = counts.get(value, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_component_status_by(field):
+        counts = {}
+        for metrics in component_metrics.values():
+            value = metrics[field]
+            if value is not None:
+                counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
 
     return {
@@ -1161,6 +1171,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_supersession_count_counts": count_components_by("supersession_count"),
         "component_root_count_counts": count_components_by("root_count"),
         "component_terminal_count_counts": count_components_by("terminal_count"),
+        "component_root_currency_status_counts": count_component_status_by("root_currency_status"),
+        "component_terminal_currency_status_counts": count_component_status_by("terminal_currency_status"),
         "linked_arrangement_count": sum(bool(row["supersession_ids"]) for row in total_rows),
         "integrity_status_counts": count_by(
             "integrity_status", ("not_linked", "consistent", "issues_found")
