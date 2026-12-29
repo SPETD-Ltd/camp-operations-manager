@@ -1587,3 +1587,10 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended `GET /supersession-register-summary` with `arrangement_operational_state_counts`, combining each selected arrangement's own arrangement type, verification status and administrative currency status into one distribution. Missing arrangement types are explicitly labelled `unresolved`.
 - Added regression reconciliation against both the complete selected register and a filtered register; updated the safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
+## 29 December 2026 — Evacuation arrangement operational-state distribution validated (GREEN)
+
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 9.51s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted; no retest required. Draft PR #409 remains open and unmerged.
