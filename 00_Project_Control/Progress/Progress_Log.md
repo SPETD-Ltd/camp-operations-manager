@@ -1300,3 +1300,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added distinct-component root and terminal verification-status distributions to `GET /supersession-register-summary`. Each component is counted once; unresolved endpoint statuses are omitted.
 - Added regression assertions and updated the safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation supersession component endpoint verification summary distributions validated (GREEN)
+
+- Branch: `feat/safety-evacuation-component-verification-summary-counts`; base: `feat/safety-evacuation-component-currency-summary-counts`; draft PR #388.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- Result: **1 passed, 57 deselected in 9.05s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #388 remains open and unmerged. Green checkpoint accepted; no retest required.
