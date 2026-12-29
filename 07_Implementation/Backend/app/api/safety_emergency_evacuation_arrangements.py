@@ -1136,14 +1136,27 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
                 counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
 
-    components = {
-        tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
-        for row in total_rows
-    }
+    component_metrics = {}
+    for row in total_rows:
+        component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+        component_metrics[component_key] = {
+            "arrangement_count": len(component_key),
+            "supersession_count": len(set(row["supersession_ids"])),
+        }
+
+    def count_components_by(field):
+        counts = {}
+        for metrics in component_metrics.values():
+            value = metrics[field]
+            counts[value] = counts.get(value, 0) + 1
+        return dict(sorted(counts.items()))
+
     return {
         "evaluated_on": evaluation_date,
         "arrangement_count": len(total_rows),
-        "supersession_component_count": len(components),
+        "supersession_component_count": len(component_metrics),
+        "component_arrangement_count_counts": count_components_by("arrangement_count"),
+        "component_supersession_count_counts": count_components_by("supersession_count"),
         "linked_arrangement_count": sum(bool(row["supersession_ids"]) for row in total_rows),
         "integrity_status_counts": count_by(
             "integrity_status", ("not_linked", "consistent", "issues_found")
