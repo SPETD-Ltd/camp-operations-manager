@@ -1282,3 +1282,13 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added distinct-component root and terminal currency-status distributions to `GET /supersession-register-summary`, with each lineage component counted once using its resolved endpoint statuses.
 - Added regression assertions and updated the safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation supersession component endpoint currency summary distributions validated (GREEN)
+
+- Branch: `feat/safety-evacuation-component-currency-summary-counts`; base: `feat/safety-evacuation-component-linked-arrangement-summary-counts`; draft PR #387 remains open, draft and unmerged.
+- Extended `GET /supersession-register-summary` with distinct-component root and terminal currency-status distributions. Components with unresolved endpoint currency status are excluded from the corresponding status distribution rather than assigned a fabricated status.
+- Added regression assertions for unresolved endpoint statuses and updated the safety data model and interface design.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.73s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run; no merge. Do not retest.
