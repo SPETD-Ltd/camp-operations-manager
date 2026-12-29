@@ -1591,3 +1591,8 @@ Display a distribution of each evacuation arrangement's combined operational sta
 Display the joint root and terminal endpoint counts for each selected arrangement. Each arrangement contributes once. Keep this arrangement-level topology distribution distinct from the distinct-component and arrangement-weighted component endpoint count-pair summaries.
 
 Present the joint root/terminal operational states for selected arrangements. Each arrangement contributes once. Each endpoint state combines arrangement type, verification status and administrative currency status, with missing endpoint types shown as unresolved. Keep this arrangement-level distribution distinct from component-weighted and arrangement-weighted component endpoint summaries.
+
+
+### Arrangement endpoint verification-status pair distribution
+
+Display the joint verification status of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Label unresolved endpoint statuses explicitly. Keep this arrangement-level distribution distinct from distinct-component and arrangement-weighted component endpoint verification-status pair summaries.
