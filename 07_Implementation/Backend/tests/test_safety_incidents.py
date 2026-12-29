@@ -5203,7 +5203,7 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     for row in type_register.json():
         finding_codes = set(row["findings"])
         count = len(finding_codes)
-        expected_type_finding_count_counts[count] = expected_type_finding_count_counts.get(count, 0) + 1
+        expected_type_finding_count_counts[str(count)] = expected_type_finding_count_counts.get(str(count), 0) + 1
         for finding_code in finding_codes:
             expected_type_finding_code_counts[finding_code] = expected_type_finding_code_counts.get(finding_code, 0) + 1
     assert type_summary["integrity_finding_count_counts"] == expected_type_finding_count_counts
