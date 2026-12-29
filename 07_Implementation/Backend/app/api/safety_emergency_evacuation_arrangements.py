@@ -1228,6 +1228,22 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
                 counts[finding_code] = counts.get(finding_code, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_arrangement_component_integrity_finding_counts():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            finding_count = component_metrics[component_key]["integrity_finding_count"]
+            counts[finding_count] = counts.get(finding_count, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangement_component_integrity_finding_codes():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            for finding_code in set(component_metrics[component_key]["integrity_findings"]):
+                counts[finding_code] = counts.get(finding_code, 0) + 1
+        return dict(sorted(counts.items()))
+
     return {
         "evaluated_on": evaluation_date,
         "arrangement_count": len(total_rows),
@@ -1269,6 +1285,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_root_arrangement_type_counts": count_arrangement_component_status_values("root_arrangement_type"),
         "arrangement_component_terminal_arrangement_type_counts": count_arrangement_component_status_values("terminal_arrangement_type"),
         "arrangement_component_integrity_status_counts": count_arrangement_component_status_values("integrity_status"),
+        "arrangement_component_integrity_finding_count_counts": count_arrangement_component_integrity_finding_counts(),
+        "arrangement_component_integrity_finding_code_counts": count_arrangement_component_integrity_finding_codes(),
         "root_verification_status_counts": count_by(
             "root_verification_status", ("unverified", "verified", "review_required", "retired")
         ),
