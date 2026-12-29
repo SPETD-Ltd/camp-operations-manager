@@ -1422,3 +1422,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.83s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Validated both arrangement-weighted component arrangement-count and supersession-link-count distributions against the complete selected arrangement register. Unlinked arrangements are included in the one-arrangement and zero-link buckets. No migration required. Green checkpoint accepted; no retest required.
+
+
+## 29 December 2026 — Evacuation arrangement-weighted component endpoint-count summaries (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-verification-status-summary-counts`; base: `feat/safety-evacuation-arrangement-verification-summary-counts`.
+- Extended `GET /supersession-register-summary` with `arrangement_component_root_count_counts` and `arrangement_component_terminal_count_counts`.
+- Each selected arrangement row contributes once according to its connected component's root count and terminal count. These arrangement-weighted distributions remain distinct from the existing distinct-component distributions.
+- Added regression reconciliation against filtered arrangement register rows and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
