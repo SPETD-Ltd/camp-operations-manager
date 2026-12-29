@@ -5322,6 +5322,22 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         status = item["integrity_status"]
         expected_component_integrity_counts[status] = expected_component_integrity_counts.get(status, 0) + 1
     assert summary["component_integrity_status_counts"] == expected_component_integrity_counts
+
+    for status, summary_field in (
+        ("unverified", "component_unverified_arrangement_count_counts"),
+        ("verified", "component_verified_arrangement_count_counts"),
+        ("review_required", "component_review_required_arrangement_count_counts"),
+        ("retired", "component_retired_arrangement_count_counts"),
+    ):
+        expected_counts = {}
+        for component_key in expected_component_metrics:
+            count = sum(
+                row["verification_status"] == status
+                for row in register_rows
+                if tuple(sorted(row["component_arrangement_ids"])) == component_key
+            )
+            expected_counts[str(count)] = expected_counts.get(str(count), 0) + 1
+        assert summary[summary_field] == expected_counts
     assert summary["component_root_count_counts"] == {
         str(value): sum(item["root_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["root_count"] for item in expected_component_metrics.values()})
