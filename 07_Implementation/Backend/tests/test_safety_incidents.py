@@ -5293,6 +5293,21 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         value: sum(row["terminal_arrangement_type"] == value for row in register_rows)
         for value in sorted({row["terminal_arrangement_type"] for row in register_rows if row["terminal_arrangement_type"] is not None})
     }
+    expected_component_metrics = {}
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        expected_component_metrics[component_key] = {
+            "arrangement_count": len(component_key),
+            "supersession_count": len(set(row["supersession_ids"])),
+        }
+    assert summary["component_arrangement_count_counts"] == {
+        str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
+        for value in sorted({item["arrangement_count"] for item in expected_component_metrics.values()})
+    }
+    assert summary["component_supersession_count_counts"] == {
+        str(value): sum(item["supersession_count"] == value for item in expected_component_metrics.values())
+        for value in sorted({item["supersession_count"] for item in expected_component_metrics.values()})
+    }
 
     filtered_register = client.get(
         f"{base}/supersession-register",
