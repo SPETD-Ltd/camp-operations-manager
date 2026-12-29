@@ -5477,6 +5477,17 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         )
         expected_arrangement_component_size_pairs[pair] = expected_arrangement_component_size_pairs.get(pair, 0) + 1
     assert summary["arrangement_component_size_pair_counts"] == dict(sorted(expected_arrangement_component_size_pairs.items()))
+
+    expected_arrangement_component_topology_signatures = {}
+    for row in register_rows:
+        signature = (
+            f"arrangements={len(row['component_arrangement_ids'])}"
+            f"|supersessions={len(row['supersession_ids'])}"
+            f"|roots={row['root_count']}"
+            f"|terminals={row['terminal_count']}"
+        )
+        expected_arrangement_component_topology_signatures[signature] = expected_arrangement_component_topology_signatures.get(signature, 0) + 1
+    assert summary["arrangement_component_topology_signature_counts"] == dict(sorted(expected_arrangement_component_topology_signatures.items()))
     assert summary["supersession_component_count"] == 2
     assert summary["linked_arrangement_count"] >= 4
     assert summary["integrity_status_counts"]["issues_found"] >= 1
@@ -5751,6 +5762,16 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         )
         expected_filtered_arrangement_component_size_pairs[pair] = expected_filtered_arrangement_component_size_pairs.get(pair, 0) + 1
     assert filtered_summary["arrangement_component_size_pair_counts"] == dict(sorted(expected_filtered_arrangement_component_size_pairs.items()))
+    expected_filtered_component_topology_signatures = {}
+    for row in filtered_register.json():
+        signature = (
+            f"arrangements={len(row['component_arrangement_ids'])}"
+            f"|supersessions={len(row['supersession_ids'])}"
+            f"|roots={row['root_count']}"
+            f"|terminals={row['terminal_count']}"
+        )
+        expected_filtered_component_topology_signatures[signature] = expected_filtered_component_topology_signatures.get(signature, 0) + 1
+    assert filtered_summary["arrangement_component_topology_signature_counts"] == dict(sorted(expected_filtered_component_topology_signatures.items()))
     assert filtered_summary["arrangement_component_endpoint_count_pair_counts"] == dict(sorted(expected_arrangement_component_endpoint_count_pairs.items()))
 
     assert set(filtered_summary["verification_status_counts"]) == {"unverified", "verified", "review_required", "retired"}

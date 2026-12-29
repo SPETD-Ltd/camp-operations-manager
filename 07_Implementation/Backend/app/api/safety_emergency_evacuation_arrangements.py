@@ -1255,6 +1255,18 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_arrangement_component_topology_signatures():
+        counts = {}
+        for row in total_rows:
+            signature = (
+                f"arrangements={len(row['component_arrangement_ids'])}"
+                f"|supersessions={len(row['supersession_ids'])}"
+                f"|roots={row['root_count']}"
+                f"|terminals={row['terminal_count']}"
+            )
+            counts[signature] = counts.get(signature, 0) + 1
+        return dict(sorted(counts.items()))
+
     def count_arrangement_component_sizes(field):
         counts = {}
         for row in total_rows:
@@ -1505,6 +1517,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_endpoint_arrangement_type_pair_counts": count_arrangement_endpoint_arrangement_type_pairs(),
         "arrangement_endpoint_assurance_state_pair_counts": count_arrangement_endpoint_assurance_state_pairs(),
         "arrangement_component_size_pair_counts": count_arrangement_component_size_pairs(),
+        "arrangement_component_topology_signature_counts": count_arrangement_component_topology_signatures(),
         "arrangement_component_arrangement_count_counts": count_arrangement_component_sizes("component_arrangement_ids"),
         "arrangement_component_supersession_count_counts": count_arrangement_component_sizes("supersession_ids"),
         "arrangement_component_root_count_counts": count_arrangement_component_values("root_count"),
