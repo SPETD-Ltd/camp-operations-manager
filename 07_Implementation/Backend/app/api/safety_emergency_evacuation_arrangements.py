@@ -1142,6 +1142,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         component_metrics[component_key] = {
             "arrangement_count": len(component_key),
             "supersession_count": len(set(row["supersession_ids"])),
+            "root_count": row["root_count"],
+            "terminal_count": row["terminal_count"],
         }
 
     def count_components_by(field):
@@ -1157,6 +1159,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "supersession_component_count": len(component_metrics),
         "component_arrangement_count_counts": count_components_by("arrangement_count"),
         "component_supersession_count_counts": count_components_by("supersession_count"),
+        "component_root_count_counts": count_components_by("root_count"),
+        "component_terminal_count_counts": count_components_by("terminal_count"),
         "linked_arrangement_count": sum(bool(row["supersession_ids"]) for row in total_rows),
         "integrity_status_counts": count_by(
             "integrity_status", ("not_linked", "consistent", "issues_found")
