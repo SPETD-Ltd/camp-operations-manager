@@ -5296,6 +5296,15 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert type_summary["arrangement_component_root_arrangement_type_counts"] == expected_arrangement_component_root_arrangement_type_counts
     assert type_summary["arrangement_component_terminal_arrangement_type_counts"] == expected_arrangement_component_terminal_arrangement_type_counts
 
+    expected_arrangement_component_integrity_status_counts = {}
+    for row in type_register.json():
+        integrity_status = row["integrity_status"]
+        if integrity_status is not None:
+            expected_arrangement_component_integrity_status_counts[integrity_status] = (
+                expected_arrangement_component_integrity_status_counts.get(integrity_status, 0) + 1
+            )
+    assert type_summary["arrangement_component_integrity_status_counts"] == expected_arrangement_component_integrity_status_counts
+
     name_register = client.get(
         f"{base}/supersession-register",
         params={"arrangement_name": "pRiOr ArRaNgEmEnT", "limit": 500},
