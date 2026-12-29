@@ -1774,3 +1774,8 @@ The supersession register summary reports the joint operational state of each co
 ### Supersession component endpoint count-pair distributions
 
 The supersession register summary reports the joint root-count and terminal-count pair for each connected component. Each distinct component contributes once to `component_endpoint_count_pair_counts`; each selected arrangement row contributes once to `arrangement_component_endpoint_count_pair_counts` according to its component. Stable keys use `root=<count>|terminal=<count>`. These joint distributions expose component topology, including components with multiple roots or terminals, without losing the relationship between the two endpoint counts. They complement the separate marginal root-count and terminal-count distributions.
+
+
+### Supersession component size-pair distributions
+
+The supersession register summary reports the joint arrangement-count and supersession-link-count pair for each connected component. Each distinct component contributes once to `component_size_pair_counts`; each selected arrangement row contributes once to `arrangement_component_size_pair_counts` according to its component. Stable keys use `arrangements=<count>|supersessions=<count>`. These joint distributions show how component size and link density relate, complementing the separate component-size and link-count marginal distributions. Unlinked single-arrangement components are included.
