@@ -1440,6 +1440,32 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
 
+    def endpoint_assurance_state_pair(metrics):
+        root_state = (
+            f"verification={metrics['root_verification_status'] or 'unresolved'};"
+            f"currency={metrics['root_currency_status'] or 'unresolved'}"
+        )
+        terminal_state = (
+            f"verification={metrics['terminal_verification_status'] or 'unresolved'};"
+            f"currency={metrics['terminal_currency_status'] or 'unresolved'}"
+        )
+        return f"root=({root_state})|terminal=({terminal_state})"
+
+    def count_component_endpoint_assurance_state_pairs():
+        counts = {}
+        for metrics in component_metrics.values():
+            pair = endpoint_assurance_state_pair(metrics)
+            counts[pair] = counts.get(pair, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangement_component_endpoint_assurance_state_pairs():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            pair = endpoint_assurance_state_pair(component_metrics[component_key])
+            counts[pair] = counts.get(pair, 0) + 1
+        return dict(sorted(counts.items()))
+
     def endpoint_count_pair(metrics):
         return f"root={metrics['root_count']}|terminal={metrics['terminal_count']}"
 
@@ -1493,6 +1519,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_endpoint_currency_status_pair_counts": count_component_endpoint_currency_status_pairs(),
         "component_endpoint_arrangement_type_pair_counts": count_component_endpoint_arrangement_type_pairs(),
         "component_endpoint_operational_state_pair_counts": count_component_endpoint_operational_state_pairs(),
+        "component_endpoint_assurance_state_pair_counts": count_component_endpoint_assurance_state_pairs(),
         "component_endpoint_count_pair_counts": count_component_endpoint_count_pairs(),
         "component_root_arrangement_type_counts": count_component_status_by("root_arrangement_type"),
         "component_terminal_arrangement_type_counts": count_component_status_by("terminal_arrangement_type"),
@@ -1530,6 +1557,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_endpoint_currency_status_pair_counts": count_arrangement_component_endpoint_currency_status_pairs(),
         "arrangement_component_endpoint_arrangement_type_pair_counts": count_arrangement_component_endpoint_arrangement_type_pairs(),
         "arrangement_component_endpoint_operational_state_pair_counts": count_arrangement_component_endpoint_operational_state_pairs(),
+        "arrangement_component_endpoint_assurance_state_pair_counts": count_arrangement_component_endpoint_assurance_state_pairs(),
         "arrangement_component_endpoint_count_pair_counts": count_arrangement_component_endpoint_count_pairs(),
         "arrangement_component_root_arrangement_type_counts": count_arrangement_component_status_values("root_arrangement_type"),
         "arrangement_component_terminal_arrangement_type_counts": count_arrangement_component_status_values("terminal_arrangement_type"),
