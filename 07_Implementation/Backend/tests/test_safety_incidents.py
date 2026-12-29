@@ -5198,6 +5198,16 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         bool(row["supersession_ids"]) for row in type_register.json()
     )
     assert sum(type_summary["integrity_status_counts"].values()) == len(type_register.json())
+    expected_type_finding_count_counts = {}
+    expected_type_finding_code_counts = {}
+    for row in type_register.json():
+        finding_codes = set(row["findings"])
+        count = len(finding_codes)
+        expected_type_finding_count_counts[count] = expected_type_finding_count_counts.get(count, 0) + 1
+        for finding_code in finding_codes:
+            expected_type_finding_code_counts[finding_code] = expected_type_finding_code_counts.get(finding_code, 0) + 1
+    assert type_summary["integrity_finding_count_counts"] == expected_type_finding_count_counts
+    assert type_summary["integrity_finding_code_counts"] == expected_type_finding_code_counts
 
     name_register = client.get(
         f"{base}/supersession-register",
