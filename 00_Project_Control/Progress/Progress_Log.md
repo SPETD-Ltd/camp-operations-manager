@@ -1357,3 +1357,20 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 57 deselected in 9.36s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Component integrity-finding-count distributions and distinct-component finding-code distributions validated. No migration required. Green checkpoint accepted; no retest required.
+
+## 29 December 2026 — Evacuation arrangement-level integrity finding distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-finding-summary-counts`; base: `feat/safety-evacuation-component-finding-summary-counts`.
+- Extended `GET /supersession-register-summary` with arrangement-level `integrity_finding_count_counts` and `integrity_finding_code_counts`.
+- Counts unique finding codes per arrangement row, separately from component-level counts because one component finding may be surfaced on multiple arrangement rows.
+- Added regression assertions and updated safety data model, interface design and progress log.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation arrangement-level integrity finding distributions validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-finding-summary-counts`; base: `feat/safety-evacuation-component-finding-summary-counts`; draft PR #393 remains open and unmerged.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- Result: **1 passed, 57 deselected in 8.86s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Arrangement-level integrity finding-count and finding-code distributions validated separately from distinct-component distributions. No migration required. Green checkpoint accepted; no retest required.

@@ -1128,6 +1128,20 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
                 counts[value] += 1
         return counts
 
+    def count_arrangement_integrity_finding_codes():
+        counts = {}
+        for row in total_rows:
+            for finding_code in set(row["findings"]):
+                counts[finding_code] = counts.get(finding_code, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangements_by_integrity_finding_count():
+        counts = {}
+        for row in total_rows:
+            finding_count = len(set(row["findings"]))
+            counts[finding_count] = counts.get(finding_count, 0) + 1
+        return dict(sorted(counts.items()))
+
     def count_by_present(field):
         counts = {}
         for row in total_rows:
@@ -1198,6 +1212,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "integrity_status_counts": count_by(
             "integrity_status", ("not_linked", "consistent", "issues_found")
         ),
+        "integrity_finding_count_counts": count_arrangements_by_integrity_finding_count(),
+        "integrity_finding_code_counts": count_arrangement_integrity_finding_codes(),
         "verification_status_counts": count_by(
             "verification_status", ("unverified", "verified", "review_required", "retired")
         ),
