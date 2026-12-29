@@ -5324,7 +5324,8 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         expected_counts = {}
         for item in expected_component_metrics.values():
             status = item[field]
-            expected_counts[status] = expected_counts.get(status, 0) + 1
+            if status is not None:
+                expected_counts[status] = expected_counts.get(status, 0) + 1
         assert summary[summary_field] == expected_counts
 
     filtered_register = client.get(
