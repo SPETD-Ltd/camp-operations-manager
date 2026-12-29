@@ -1567,3 +1567,8 @@ Show the joint administrative currency-status combination for each component's r
 ### Supersession component endpoint arrangement-type pair summaries
 
 Show the joint arrangement-type combination for each component's root and terminal arrangements, separately from individual root and terminal arrangement-type distributions. Present both a distinct-component view, where each component contributes once, and an arrangement-weighted view, where each selected arrangement contributes once according to its component. Label unresolved endpoints explicitly and retain the stable root/terminal pair distinction so marginal totals do not conceal which endpoint arrangement types occur together.
+
+
+### Supersession component endpoint operational-state pair summaries
+
+Show the combined operational state of each component's root and terminal arrangements, with each endpoint state displaying arrangement type, verification status and administrative currency status together. Present both a distinct-component view and an arrangement-weighted view. Label missing endpoint attributes explicitly as unresolved and preserve the full root/terminal pairing so users can identify combinations that separate single-dimension summaries cannot reveal.
