@@ -1788,3 +1788,8 @@ The supersession register summary reports each arrangement's combined operationa
 The supersession register summary reports the joint root and terminal endpoint counts for each selected arrangement. Each arrangement contributes once, preserving the paired topology at arrangement level. This is distinct from distinct-component and arrangement-weighted component endpoint count-pair distributions.
 
 The supersession register summary reports the joint root/terminal operational states for each selected arrangement. Each arrangement contributes once. Each endpoint state combines its arrangement type, verification status and administrative currency status; missing endpoint arrangement types are represented as `unresolved`. The joint pair preserves endpoint relationships at the arrangement level and remains distinct from distinct-component and arrangement-weighted component endpoint distributions.
+
+
+### Arrangement endpoint verification-status pair distribution
+
+The supersession register summary reports the joint verification status of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Missing or ambiguous endpoint statuses are labelled `unresolved`. This arrangement-level pair distribution preserves the relationship between endpoint verification states and remains distinct from component-weighted and arrangement-weighted component endpoint verification-status pairs.
