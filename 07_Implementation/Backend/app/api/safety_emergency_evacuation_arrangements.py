@@ -1148,6 +1148,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "terminal_currency_status": row["terminal_currency_status"],
             "root_verification_status": row["root_verification_status"],
             "terminal_verification_status": row["terminal_verification_status"],
+            "root_arrangement_type": row["root_arrangement_type"],
+            "terminal_arrangement_type": row["terminal_arrangement_type"],
         }
 
     def count_components_by(field):
@@ -1177,6 +1179,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_terminal_currency_status_counts": count_component_status_by("terminal_currency_status"),
         "component_root_verification_status_counts": count_component_status_by("root_verification_status"),
         "component_terminal_verification_status_counts": count_component_status_by("terminal_verification_status"),
+        "component_root_arrangement_type_counts": count_component_status_by("root_arrangement_type"),
+        "component_terminal_arrangement_type_counts": count_component_status_by("terminal_arrangement_type"),
         "linked_arrangement_count": sum(bool(row["supersession_ids"]) for row in total_rows),
         "integrity_status_counts": count_by(
             "integrity_status", ("not_linked", "consistent", "issues_found")
