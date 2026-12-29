@@ -1274,3 +1274,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Validation covers distinct-component root-count and terminal-count distributions in the supersession register summary.
 - No migration required. No CI run; draft PR only; no merge.
+
+
+## 29 December 2026 — Evacuation supersession component endpoint currency summary distributions (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-currency-summary-counts`; base: `feat/safety-evacuation-component-linked-arrangement-summary-counts`.
+- Added distinct-component root and terminal currency-status distributions to `GET /supersession-register-summary`, with each lineage component counted once using its resolved endpoint statuses.
+- Added regression assertions and updated the safety data model and interface design.
+- No migration required. Focused guarded local validation pending. No CI run; draft PR only; no merge.
