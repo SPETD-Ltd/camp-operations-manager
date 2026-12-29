@@ -5248,6 +5248,22 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert type_summary["arrangement_component_root_count_counts"] == expected_arrangement_component_root_count_counts
     assert type_summary["arrangement_component_terminal_count_counts"] == expected_arrangement_component_terminal_count_counts
 
+    expected_arrangement_component_root_currency_status_counts = {}
+    expected_arrangement_component_terminal_currency_status_counts = {}
+    for row in type_register.json():
+        root_currency_status = row["root_currency_status"]
+        terminal_currency_status = row["terminal_currency_status"]
+        if root_currency_status is not None:
+            expected_arrangement_component_root_currency_status_counts[root_currency_status] = (
+                expected_arrangement_component_root_currency_status_counts.get(root_currency_status, 0) + 1
+            )
+        if terminal_currency_status is not None:
+            expected_arrangement_component_terminal_currency_status_counts[terminal_currency_status] = (
+                expected_arrangement_component_terminal_currency_status_counts.get(terminal_currency_status, 0) + 1
+            )
+    assert type_summary["arrangement_component_root_currency_status_counts"] == expected_arrangement_component_root_currency_status_counts
+    assert type_summary["arrangement_component_terminal_currency_status_counts"] == expected_arrangement_component_terminal_currency_status_counts
+
     name_register = client.get(
         f"{base}/supersession-register",
         params={"arrangement_name": "pRiOr ArRaNgEmEnT", "limit": 500},
