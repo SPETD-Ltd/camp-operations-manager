@@ -3119,3 +3119,16 @@ A final authorization hardening pass was added after the initial handover comple
 **Workflow reminder:** GitHub Actions allowance is exhausted. Testing is local-only; no GitHub Actions or CI test runs are to be initiated, re-run, or requested. The Development Workflow document was updated to make this prohibition explicit and to avoid unnecessary workflow-triggering notifications.
 
 **Next:** Create the stacked draft PR against `feat/machinery-fuel-issue-operator-summary`, leave it open and unmerged, then continue to the next feature.
+
+
+## 29 December 2026 — Evacuation supersession endpoint currency-status pair distributions
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- PR #405 adds `component_endpoint_currency_status_pair_counts` and `arrangement_component_endpoint_currency_status_pair_counts` to the evacuation supersession register summary.
+- The joint root/terminal administrative currency-status pair preserves endpoint relationships hidden by separate marginal distributions. Distinct-component and arrangement-weighted views remain separate, and unresolved endpoints are explicit.
+- Regression coverage reconciles both distributions against the filtered arrangement register. Safety data model and interface design were updated.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.26s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. No CI run.
+
+**Related reference:** PR #405 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/405.
