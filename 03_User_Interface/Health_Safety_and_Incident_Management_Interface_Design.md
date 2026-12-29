@@ -1596,3 +1596,8 @@ Present the joint root/terminal operational states for selected arrangements. Ea
 ### Arrangement endpoint verification-status pair distribution
 
 Display the joint verification status of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Label unresolved endpoint statuses explicitly. Keep this arrangement-level distribution distinct from distinct-component and arrangement-weighted component endpoint verification-status pair summaries.
+
+
+### Arrangement endpoint currency-status pair distribution
+
+Display the joint administrative currency status of each selected arrangement's root and terminal endpoints. Each arrangement contributes once. Label unresolved endpoint currency statuses explicitly. Keep this arrangement-level distribution distinct from distinct-component and arrangement-weighted component endpoint currency-status pair summaries.
