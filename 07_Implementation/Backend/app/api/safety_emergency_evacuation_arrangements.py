@@ -1143,6 +1143,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "arrangement_count": len(component_key),
             "supersession_count": len(set(row["supersession_ids"])),
             "integrity_status": row["integrity_status"],
+            "integrity_findings": row["findings"],
+            "integrity_finding_count": len(set(row["findings"])),
             "root_count": row["root_count"],
             "terminal_count": row["terminal_count"],
             "root_currency_status": row["root_currency_status"],
@@ -1168,6 +1170,13 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
                 counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_component_integrity_finding_codes():
+        counts = {}
+        for metrics in component_metrics.values():
+            for finding_code in set(metrics["integrity_findings"]):
+                counts[finding_code] = counts.get(finding_code, 0) + 1
+        return dict(sorted(counts.items()))
+
     return {
         "evaluated_on": evaluation_date,
         "arrangement_count": len(total_rows),
@@ -1175,6 +1184,8 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_arrangement_count_counts": count_components_by("arrangement_count"),
         "component_supersession_count_counts": count_components_by("supersession_count"),
         "component_integrity_status_counts": count_component_status_by("integrity_status"),
+        "component_integrity_finding_count_counts": count_components_by("integrity_finding_count"),
+        "component_integrity_finding_code_counts": count_component_integrity_finding_codes(),
         "component_root_count_counts": count_components_by("root_count"),
         "component_terminal_count_counts": count_components_by("terminal_count"),
         "component_root_currency_status_counts": count_component_status_by("root_currency_status"),
