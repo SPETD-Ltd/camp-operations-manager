@@ -62,6 +62,38 @@ class SafetyHazard(TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+class SafetyHazardRiskAssessmentEvent(Base):
+    """Append-only, attributable snapshots of hazard risk assessments."""
+
+    __tablename__ = "safety_hazard_risk_assessment_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["hazard_id", "company_id"], ["safety_hazards.id", "safety_hazards.company_id"], name="fk_safety_hazard_risk_assessment_hazard_company"),
+        ForeignKeyConstraint(["assessed_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_hazard_risk_assessment_assessor_company"),
+        ForeignKeyConstraint(["recorded_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_hazard_risk_assessment_actor_membership"),
+        CheckConstraint("inherent_likelihood BETWEEN 1 AND 5", name="ck_safety_hazard_risk_inherent_likelihood"),
+        CheckConstraint("inherent_consequence BETWEEN 1 AND 5", name="ck_safety_hazard_risk_inherent_consequence"),
+        CheckConstraint("residual_likelihood BETWEEN 1 AND 5", name="ck_safety_hazard_risk_residual_likelihood"),
+        CheckConstraint("residual_consequence BETWEEN 1 AND 5", name="ck_safety_hazard_risk_residual_consequence"),
+        CheckConstraint("length(trim(controls_considered)) > 0", name="ck_safety_hazard_risk_controls_nonempty"),
+        CheckConstraint("length(trim(assessment_notes)) > 0", name="ck_safety_hazard_risk_notes_nonempty"),
+        CheckConstraint("review_due_at IS NULL OR review_due_at >= assessed_at", name="ck_safety_hazard_risk_review_after_assessment"),
+        Index("ix_safety_hazard_risk_assessment_timeline", "company_id", "hazard_id", "assessed_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    hazard_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    assessed_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    assessed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    inherent_likelihood: Mapped[int] = mapped_column(Integer, nullable=False)
+    inherent_consequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    controls_considered: Mapped[str] = mapped_column(Text, nullable=False)
+    residual_likelihood: Mapped[int] = mapped_column(Integer, nullable=False)
+    residual_consequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    assessment_notes: Mapped[str] = mapped_column(Text, nullable=False)
+    review_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class SafetyHazardAssignmentEvent(Base):
     """Append-only history of hazard responsibility assignments and transfers."""
 
