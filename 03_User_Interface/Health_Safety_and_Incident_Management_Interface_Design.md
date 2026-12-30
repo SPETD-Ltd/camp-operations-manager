@@ -1664,3 +1664,8 @@ The hazard detail view must present the current status and chronological status 
 ## Hazard lifecycle controls
 
 The hazard detail view must provide explicit lifecycle actions appropriate to the current status. Show the current status, chronological audit history, actor, event time and transition notes. Do not offer arbitrary status editing. Require an active assignee before marking corrective action as assigned. Require meaningful resolution notes before resolving a hazard, and allow a resolved hazard to return to assessment when follow-up evidence identifies a continuing risk. A closed hazard is terminal and remains visible in history. Acknowledgement must be visually distinct from resolution.
+
+
+### Hazard status history
+
+On the hazard detail view, show a chronological, paginated status history with the prior and new status, operational event time, recorded time, acting user, factual notes and assignment context. When a resolved hazard is returned to assessment, retain the earlier resolution evidence visibly in that historical entry while the current record reflects that it is no longer resolved. History is read-only and follows the user's company-scoped safety read permission.
