@@ -1819,6 +1819,10 @@ The supersession register summary reports the joint number of arrangements and s
 The supersession register summary reports a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once to `arrangement_component_topology_signature_counts`, using stable keys `arrangements=<count>|supersessions=<count>|roots=<count>|terminals=<count>`. The signature combines component size and link count with the number of root and terminal endpoints, preserving their joint topology rather than presenting independent marginal counts.
 
 
+### Component assurance gap count-pair distributions
+
+The supersession register summary reports the joint number of assured and unassured arrangements in each represented component. An arrangement is assured only when verification status is `verified` and administrative currency is `current`; all other selected arrangements count as unassured. `component_assurance_gap_count_pair_counts` counts each distinct component once, while `arrangement_component_assurance_gap_count_pair_counts` counts each selected arrangement once according to its component's pair. Pair keys use `assured=<count>|unassured=<count>`. Filtered summaries calculate both counts from only the arrangements in scope, retaining the exact gap size alongside percentage-based coverage bands.
+
 ### Component arrangement assurance coverage bands
 
 Each represented supersession component exposes the percentage of its selected arrangements that are both verified and administratively current. The summary groups these percentages into ordered bands: 100%, 75-99%, 50-74%, 1-49%, and 0%. It reports both a distinct-component distribution and an arrangement-weighted distribution, with filtered summaries calculated from only the arrangements in scope. The exact assured-arrangement count and percentage remain available in each component's metrics so a band does not conceal the underlying numerator or denominator.
