@@ -1887,3 +1887,15 @@ Hazard responsibility is maintained on the current hazard record and every assig
 ### Hazard risk assessment history
 
 Risk assessments are stored as immutable, company-scoped snapshots linked to a hazard. Each assessment records the assessor, operational assessment time, inherent likelihood and consequence, controls considered, residual likelihood and consequence, factual assessment notes, optional review due time and authenticated recording user. Likelihood and consequence use separate integer scales from 1 to 5; the system stores the component values rather than imposing an unapproved risk-matrix band or severity threshold. A new assessment must follow the hazard report and the preceding assessment chronologically. Closed hazards cannot receive new assessments. Assessment history is read-only, paginated and protected against update, delete and truncate at database level.
+
+
+
+## Implementation Addendum — Operational stop-work action API (31 December 2026)
+
+The existing stop-work persistence model is now exposed through a company-scoped operational API.
+
+- Creation records the action code, linked unresolved hazard when supplied, active employee who stopped the work, timezone-aware stop time, scope, factual reason, protective measures, optional typed company-owned targets and whether management approval is required before resumption.
+- The register supports status filtering and bounded pagination; individual actions can be retrieved with their typed target links.
+- Resumption requires an active company employee, a timestamp strictly after the stop time and non-empty recorded resumption evidence. Where management approval is required, a separate authenticated approval must be recorded first.
+- Creation, approval and resumption are audited. Read and manage permissions are enforced independently. Existing database constraints remain authoritative; no migration is required for this API slice.
+- This API records and governs the stop-work decision. It does not itself clear linked operational restrictions or establish that machinery or an activity is safe; those controls remain separate release gates.
