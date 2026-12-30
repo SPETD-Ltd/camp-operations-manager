@@ -450,6 +450,9 @@ def assign_machinery_to_project(
         raise HTTPException(status_code=404, detail="Project not found.")
     if not project.is_active or project.status in {"completed", "abandoned"}:
         raise HTTPException(status_code=409, detail="Machinery cannot be assigned to an inactive or closed project.")
+    _require_no_project_safety_restrictions(
+        db, company_id, project.id, payload.start_at
+    )
     existing = db.scalars(select(MachineryProjectAssignment).where(
         MachineryProjectAssignment.company_id == company_id,
         MachineryProjectAssignment.machinery_asset_id == asset_id,
@@ -752,6 +755,34 @@ def _require_no_operator_safety_restrictions(
         raise HTTPException(
             status_code=409,
             detail="An active safety restriction prevents this machinery assignment for the selected employee or machinery.",
+        )
+
+
+def _require_no_project_safety_restrictions(db, company_id, project_id, at):
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.restriction_type == "activity_suspended",
+            SafetyOperationalRestriction.imposed_at <= at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= at),
+            SafetyRestrictionTarget.company_id == company_id,
+            SafetyRestrictionTarget.target_type == "project",
+            SafetyRestrictionTarget.project_id == project_id,
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An active safety restriction suspends activity on this project; machinery cannot be assigned.",
         )
 
 
