@@ -1314,7 +1314,11 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             coverage_class = "partial"
         else:
             coverage_class = "none"
-        return coverage_class, assured_count
+        coverage_percent = (
+            round(assured_count * 100 / arrangement_count, 2)
+            if arrangement_count else 0.0
+        )
+        return coverage_class, assured_count, coverage_percent
 
     component_metrics = {}
     for row in total_rows:
@@ -1342,6 +1346,9 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "assured_arrangement_count": arrangement_assurance_coverage(
                 component_assurance_state_counts[component_key]
             )[1],
+            "assured_arrangement_coverage_percent": arrangement_assurance_coverage(
+                component_assurance_state_counts[component_key]
+            )[2],
         }
 
     def count_components_by(field):
@@ -1502,6 +1509,37 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_component_arrangement_assurance_coverage_bands():
+        counts = {}
+        for metrics in component_metrics.values():
+            percent = metrics["assured_arrangement_coverage_percent"]
+            band = (
+                "100%" if percent == 100
+                else "75-99%" if percent >= 75
+                else "50-74%" if percent >= 50
+                else "1-49%" if percent > 0
+                else "0%"
+            )
+            counts[band] = counts.get(band, 0) + 1
+        order = {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}
+        return dict(sorted(counts.items(), key=lambda item: order[item[0]]))
+
+    def count_arrangement_component_assurance_coverage_bands():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            percent = component_metrics[component_key]["assured_arrangement_coverage_percent"]
+            band = (
+                "100%" if percent == 100
+                else "75-99%" if percent >= 75
+                else "50-74%" if percent >= 50
+                else "1-49%" if percent > 0
+                else "0%"
+            )
+            counts[band] = counts.get(band, 0) + 1
+        order = {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}
+        return dict(sorted(counts.items(), key=lambda item: order[item[0]]))
+
     def count_component_arrangement_assurance_coverage_classes():
         counts = {}
         for metrics in component_metrics.values():
@@ -1588,6 +1626,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_endpoint_assurance_state_pair_counts": count_component_endpoint_assurance_state_pairs(),
         "component_arrangement_assurance_profile_counts": count_component_arrangement_assurance_profiles(),
         "component_arrangement_assurance_coverage_class_counts": count_component_arrangement_assurance_coverage_classes(),
+        "component_arrangement_assurance_coverage_band_counts": count_component_arrangement_assurance_coverage_bands(),
         "component_endpoint_count_pair_counts": count_component_endpoint_count_pairs(),
         "component_root_arrangement_type_counts": count_component_status_by("root_arrangement_type"),
         "component_terminal_arrangement_type_counts": count_component_status_by("terminal_arrangement_type"),
@@ -1628,6 +1667,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_endpoint_assurance_state_pair_counts": count_arrangement_component_endpoint_assurance_state_pairs(),
         "arrangement_component_assurance_profile_counts": count_arrangement_component_assurance_profiles(),
         "arrangement_component_assurance_coverage_class_counts": count_arrangement_component_assurance_coverage_classes(),
+        "arrangement_component_assurance_coverage_band_counts": count_arrangement_component_assurance_coverage_bands(),
         "arrangement_component_endpoint_count_pair_counts": count_arrangement_component_endpoint_count_pairs(),
         "arrangement_component_root_arrangement_type_counts": count_arrangement_component_status_values("root_arrangement_type"),
         "arrangement_component_terminal_arrangement_type_counts": count_arrangement_component_status_values("terminal_arrangement_type"),
