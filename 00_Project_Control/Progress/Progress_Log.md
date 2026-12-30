@@ -1,3 +1,10 @@
+## 30 December 2026 — Component arrangement assurance profiles validated (GREEN)
+
+- Focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`
+- Result: **1 passed, 57 deselected in 13.91s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run; draft only; no merge.
+
 
 - Branch: `feat/safety-incident-investigation-conclusion-closure-gate`; base: `feat/safety-incident-corrective-action-resolution-gate`.
 - Incident resolution now requires a formal investigation conclusion to exist for that incident. The conclusion remains separately recorded, immutable and restricted to the active investigation phase; its timestamp is included in the timeline chronology.
