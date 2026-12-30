@@ -6537,6 +6537,13 @@ def test_safety_hazard_assignments_are_company_scoped_chronological_and_append_o
     assert unassigned.json()["previous_employee_id"] == str(employee_two_id)
     assert unassigned.json()["new_employee_id"] is None
 
+    assessed = client.post(f"{base}/{hazard_id}/status", json={
+        "status": "under_assessment",
+        "event_at": (now + timedelta(minutes=2, seconds=30)).isoformat(),
+        "notes": "The reported hazard is being assessed before corrective action is assigned.",
+    }, headers=api_context["headers"])
+    assert assessed.status_code == 200, assessed.text
+
     assigned_status = client.post(f"{base}/{hazard_id}/status", json={
         "status": "action_assigned",
         "assigned_to_employee_id": str(employee_two_id),
