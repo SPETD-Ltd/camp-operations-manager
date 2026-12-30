@@ -1645,3 +1645,12 @@ Display each represented supersession component's internal assurance composition
 ### Component endpoint assurance-state pair summaries
 
 Display the joint administrative assurance state of connected components' root and terminal endpoints in two separate distributions: count each distinct component once, and count each selected arrangement once using its component's endpoint states. Each endpoint state combines recorded verification status and administrative currency status. Label missing or ambiguous values explicitly as unresolved so assurance combinations remain visible without conflating component frequency with arrangement-weighted exposure.
+
+
+---
+
+# Implementation Addendum — Hazard Reporting API (30 December 2026)
+
+The first hazard-reporting API slice provides a company-scoped register with filters for status, severity, category, machinery asset, reporter, assignee, report-date range and text search. A new report records the reporter, time, category, severity, factual description and any immediate protective action. Optional operational links are validated within the same company. The report begins in the reported state and creation is auditable.
+
+Immediate-action text does not replace a formal stop-work record. Attachment upload, offline capture, assignment history, lifecycle transitions, notifications and role-specific field reporting remain future interface/API work. The register should present unresolved critical and high hazards prominently and retain the distinction between a reported concern and a verified resolution.
