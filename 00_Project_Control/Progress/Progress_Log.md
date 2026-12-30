@@ -1,4 +1,13 @@
-## 30 December 2026 — Company-scoped safety hazard reporting API (implementation checkpoint)
+## 30 December 2026 — Company-scoped safety hazard reporting API validated (GREEN)
+
+- Branch: `feat/safety-hazard-reporting-api`; based on `feat/safety-evacuation-component-type-assurance-profiles` (draft PR #424).
+- Added authenticated company-scoped hazard creation, detail retrieval and filtered register endpoints. Creation validates active in-company reporter/assignee and optional machinery/project/location references, requires timezone-aware report time and factual description, starts the record in `reported`, and records an audit event.
+- Added bounded register filtering by lifecycle status, severity, category, machinery asset, reporter, assignee, report-date range and text search. Read and manage permissions are enforced separately.
+- Added API regression coverage and updated DM-008 and UI-010. No migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_hazard_reporting_api_is_company_scoped_and_supports_filtered_register -q` — **1 passed, 58 deselected in 8.29s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft PR will remain open and unmerged. Green checkpoint accepted; no retest required.
+
 
 - Branch: `feat/safety-hazard-reporting-api`; stacked on `feat/safety-evacuation-component-type-assurance-profiles` (draft PR #424).
 - Added authenticated company-scoped hazard creation, detail retrieval and filtered register endpoints. Creation validates active in-company reporter/assignee and optional machinery/project/location references, requires timezone-aware report time and factual description, starts the record in `reported`, and records an audit event.
