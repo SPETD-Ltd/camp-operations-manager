@@ -1817,3 +1817,8 @@ The supersession register summary reports the joint number of arrangements and s
 ### Arrangement-weighted component topology signature distribution
 
 The supersession register summary reports a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once to `arrangement_component_topology_signature_counts`, using stable keys `arrangements=<count>|supersessions=<count>|roots=<count>|terminals=<count>`. The signature combines component size and link count with the number of root and terminal endpoints, preserving their joint topology rather than presenting independent marginal counts.
+
+
+### Distinct-component and arrangement-weighted endpoint assurance-state pair distributions
+
+The supersession register summary reports the joint administrative assurance state of each connected component's root and terminal endpoints in two views. `component_endpoint_assurance_state_pair_counts` counts each distinct component once; `arrangement_component_endpoint_assurance_state_pair_counts` counts each selected arrangement once using its component's endpoint states. Each endpoint state combines verification status and administrative currency status, with missing or ambiguous values represented as `unresolved`. This preserves assurance combinations at component level while distinguishing component frequency from arrangement-weighted exposure.
