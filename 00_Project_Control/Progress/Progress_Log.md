@@ -1,9 +1,11 @@
-## 30 December 2026 — Component arrangement-type assurance profiles (implementation checkpoint)
+## 30 December 2026 — Component arrangement-type assurance profiles validated (GREEN)
 
-- Branch: `feat/safety-evacuation-component-type-assurance-profiles`; based on `feat/safety-evacuation-component-assurance-gap-count-pairs` (draft PR #423).
+- Branch: `feat/safety-evacuation-component-type-assurance-profiles`; based on `feat/safety-evacuation-component-assurance-gap-count-pairs` (draft PR #423); draft PR #424.
 - Added `component_arrangement_type_assurance_profile_counts` and `arrangement_component_type_assurance_profile_counts` to the evacuation supersession register summary. Each profile preserves the selected component's joint arrangement-type, verification-status and administrative-currency composition, including unresolved values.
 - Added full-register and filtered-register regression reconciliation. Updated the safety data model and interface design. No migration required.
-- Focused guarded local validation pending. No CI run; draft only; no merge.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 16.70s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft PR #424 remains open and unmerged. Green checkpoint accepted; no retest required.
 
 ## 30 December 2026 — Component assurance gap count-pair summaries validated (GREEN)
 
