@@ -1,4 +1,3 @@
-## 30 December 2026 — Safety hazard status history API (implementation checkpoint)
 ## 30 December 2026 — Safety hazard assignment history (implementation checkpoint)
 
 - Branch: `feat/safety-hazard-assignment-history`; base: `feat/safety-hazard-status-history-api`.
@@ -7,6 +6,7 @@
 - Added focused regression coverage for initial assignment, reassignment, unassignment, lifecycle assignment, stale chronology, pagination and database append-only enforcement. Updated the safety data model and interface design.
 - Migration: `e2c7a9d4f610` (based on `d3a7c9e1b520`). Guarded local validation pending. No CI run; draft PR pending local validation; no merge.
 
+## 30 December 2026 — Safety hazard status history API (implementation checkpoint)
 
 - Branch: `feat/safety-hazard-status-history-api`; base: `feat/safety-hazard-status-lifecycle` (draft PR #426).
 - Added a company-scoped, read-permission-protected status-history endpoint backed by the append-only audit log. It exposes actor, prior/new status, operational event time, recording time, factual notes, assignment context and retained prior-resolution evidence.
