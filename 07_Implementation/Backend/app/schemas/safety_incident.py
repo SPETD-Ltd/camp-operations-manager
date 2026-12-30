@@ -687,3 +687,69 @@ class SafetyIncidentEmergencyContactNotificationCreate(BaseModel):
         if not self.contact_name or not self.details:
             raise ValueError("Contact name and notification details are required")
         return self
+
+
+class SafetyHazardCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hazard_code: str = Field(min_length=1, max_length=60)
+    reported_at: datetime
+    reported_by_employee_id: UUID
+    assigned_to_employee_id: UUID | None = None
+    machinery_asset_id: UUID | None = None
+    project_id: UUID | None = None
+    project_location_id: UUID | None = None
+    category: str = Field(min_length=1, max_length=60)
+    severity: Literal["critical", "high", "moderate", "low"]
+    description: str = Field(min_length=1, max_length=12000)
+    immediate_action: str | None = Field(default=None, max_length=6000)
+
+    @field_validator("hazard_code")
+    @classmethod
+    def clean_hazard_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Hazard code cannot be blank")
+        return value
+
+    @field_validator("category", "description", "immediate_action")
+    @classmethod
+    def clean_hazard_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("reported_at")
+    @classmethod
+    def require_hazard_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Hazard report timestamp must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def require_hazard_content(self):
+        if not self.category or not self.description:
+            raise ValueError("Category and factual hazard description are required")
+        return self
+
+
+class SafetyHazardRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    hazard_code: str
+    reported_at: datetime
+    reported_by_employee_id: UUID
+    assigned_to_employee_id: UUID | None
+    machinery_asset_id: UUID | None
+    project_id: UUID | None
+    project_location_id: UUID | None
+    category: str
+    severity: str
+    status: str
+    description: str
+    immediate_action: str | None
+    resolved_at: datetime | None
+    resolution_notes: str | None
+    created_by_user_id: UUID
+    created_at: datetime
+    updated_at: datetime
