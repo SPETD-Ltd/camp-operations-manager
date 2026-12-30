@@ -1289,6 +1289,22 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
                 counts[value] = counts.get(value, 0) + 1
         return dict(sorted(counts.items()))
 
+    component_assurance_state_counts = {}
+    for row in total_rows:
+        component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+        assurance_state = (
+            f"verification={row['verification_status'] or 'unresolved'};"
+            f"currency={row['arrangement_currency_status'] or 'unresolved'}"
+        )
+        state_counts = component_assurance_state_counts.setdefault(component_key, {})
+        state_counts[assurance_state] = state_counts.get(assurance_state, 0) + 1
+
+    def arrangement_assurance_profile_signature(state_counts):
+        states = ",".join(
+            f"{state}:{state_counts[state]}" for state in sorted(state_counts)
+        )
+        return f"arrangements={sum(state_counts.values())}|states=[{states}]"
+
     component_metrics = {}
     for row in total_rows:
         component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
@@ -1306,6 +1322,9 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "terminal_verification_status": row["terminal_verification_status"],
             "root_arrangement_type": row["root_arrangement_type"],
             "terminal_arrangement_type": row["terminal_arrangement_type"],
+            "arrangement_assurance_profile": arrangement_assurance_profile_signature(
+                component_assurance_state_counts[component_key]
+            ),
         }
 
     def count_components_by(field):
@@ -1466,6 +1485,21 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_component_arrangement_assurance_profiles():
+        counts = {}
+        for metrics in component_metrics.values():
+            profile = metrics["arrangement_assurance_profile"]
+            counts[profile] = counts.get(profile, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangement_component_assurance_profiles():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            profile = component_metrics[component_key]["arrangement_assurance_profile"]
+            counts[profile] = counts.get(profile, 0) + 1
+        return dict(sorted(counts.items()))
+
     def endpoint_count_pair(metrics):
         return f"root={metrics['root_count']}|terminal={metrics['terminal_count']}"
 
@@ -1520,6 +1554,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_endpoint_arrangement_type_pair_counts": count_component_endpoint_arrangement_type_pairs(),
         "component_endpoint_operational_state_pair_counts": count_component_endpoint_operational_state_pairs(),
         "component_endpoint_assurance_state_pair_counts": count_component_endpoint_assurance_state_pairs(),
+        "component_arrangement_assurance_profile_counts": count_component_arrangement_assurance_profiles(),
         "component_endpoint_count_pair_counts": count_component_endpoint_count_pairs(),
         "component_root_arrangement_type_counts": count_component_status_by("root_arrangement_type"),
         "component_terminal_arrangement_type_counts": count_component_status_by("terminal_arrangement_type"),
@@ -1558,6 +1593,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_endpoint_arrangement_type_pair_counts": count_arrangement_component_endpoint_arrangement_type_pairs(),
         "arrangement_component_endpoint_operational_state_pair_counts": count_arrangement_component_endpoint_operational_state_pairs(),
         "arrangement_component_endpoint_assurance_state_pair_counts": count_arrangement_component_endpoint_assurance_state_pairs(),
+        "arrangement_component_assurance_profile_counts": count_arrangement_component_assurance_profiles(),
         "arrangement_component_endpoint_count_pair_counts": count_arrangement_component_endpoint_count_pairs(),
         "arrangement_component_root_arrangement_type_counts": count_arrangement_component_status_values("root_arrangement_type"),
         "arrangement_component_terminal_arrangement_type_counts": count_arrangement_component_status_values("terminal_arrangement_type"),
