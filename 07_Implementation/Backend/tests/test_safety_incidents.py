@@ -5613,9 +5613,17 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert summary["arrangement_component_assurance_coverage_class_counts"] == dict(sorted(expected_arrangement_component_assurance_coverage_class_counts.items()))
     expected_component_assurance_coverage_band_counts = {}
     component_assurance_coverage_percentages = {}
-    for component_key, state_counts in expected_component_assurance_profiles.items():
-        total_count = sum(state_counts.values())
-        assured_count = state_counts.get("verification=verified;currency=current", 0)
+    for component_key in expected_component_assurance_profiles:
+        component_rows = [
+            row for row in register_rows
+            if tuple(sorted(row["component_arrangement_ids"])) == component_key
+        ]
+        total_count = len(component_rows)
+        assured_count = sum(
+            row["verification_status"] == "verified"
+            and row["arrangement_currency_status"] == "current"
+            for row in component_rows
+        )
         percent = round(assured_count * 100 / total_count, 2) if total_count else 0.0
         component_assurance_coverage_percentages[component_key] = percent
         band = (
