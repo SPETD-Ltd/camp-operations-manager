@@ -5,7 +5,14 @@
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run; draft only; no merge.
 
-## 30 December 2026 — Component assurance coverage classes (implementation checkpoint)
+## 30 December 2026 — Component assurance coverage bands (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-assurance-coverage-thresholds`; based on `feat/safety-evacuation-component-assurance-coverage-classes` (draft PR #421).
+- Added exact assured-arrangement percentages and ordered 100%, 75-99%, 50-74%, 1-49%, and 0% coverage distributions for distinct components and arrangement-weighted views. Full and filtered register reconciliation is covered by the existing guarded regression test.
+- Updated the safety data model and interface design. No migration required. Focused local validation pending. No CI run; draft only; no merge.
+
+
+## 30 December 2026 — Component assurance coverage classes validated (GREEN)
 
 - Branch: `feat/safety-evacuation-component-assurance-coverage-classes`; based on `feat/safety-evacuation-component-arrangement-assurance-profiles` (draft PR #420).
 - Added distinct-component and arrangement-weighted coverage classes. An arrangement counts as assured only when verification is `verified` and administrative currency is `current`; each component is classified as `complete`, `partial`, or `none` based on the selected arrangements in scope.
