@@ -247,6 +247,12 @@ Immediate action must be recorded even if the full investigation is completed la
 
 ### 4.5 Hazard status
 
+The hazard lifecycle is controlled through explicit transitions rather than direct status editing. Each accepted transition records an attributable audit event with the prior and new status, event timestamp and explanatory notes. The lifecycle is: reported, acknowledged, immediate action, under assessment, corrective action assigned, monitoring, resolved and closed.
+
+A hazard cannot be closed directly from an active state. Corrective action assignment requires an active in-company assignee. Resolution requires explanatory evidence and a recorded resolution timestamp. A resolved hazard may be reopened for further assessment when later evidence shows that the risk remains; reopening clears the current resolution fields but does not erase the earlier transition audit record. Closed hazards are terminal. Acknowledgement alone is never resolution.
+
+
+
 The system should support:
 
 - Reported.
