@@ -4,7 +4,9 @@
 - Added a company-scoped, read-permission-protected status-history endpoint backed by the append-only audit log. It exposes actor, prior/new status, operational event time, recording time, factual notes, assignment context and retained prior-resolution evidence.
 - Added bounded offset pagination and regression assertions for chronological states, reopening evidence and pagination.
 - Updated the safety data model and interface design. No migration required.
-- Focused guarded local validation pending. No CI run; draft only; no merge.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_hazard_status_lifecycle_requires_valid_transitions_and_resolution_evidence -q` — **1 passed, 60 deselected in 8.40s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
 
 ## 30 December 2026 — Controlled safety hazard status lifecycle validated (GREEN)
 
