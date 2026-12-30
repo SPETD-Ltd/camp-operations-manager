@@ -6388,20 +6388,20 @@ def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolutio
     }, headers=api_context["headers"])
     assert direct_close.status_code == 409, direct_close.text
 
-    assigned_without_owner = client.post(transition_url, json={
-        "status": "action_assigned",
-        "event_at": (now + timedelta(minutes=2)).isoformat(),
-        "notes": "Assign corrective action.",
-    }, headers=api_context["headers"])
-    assert assigned_without_owner.status_code == 422, assigned_without_owner.text
-
     acknowledged = client.post(transition_url, json={
         "status": "acknowledged",
-        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
         "notes": "Supervisor has reviewed the report.",
     }, headers=api_context["headers"])
     assert acknowledged.status_code == 200, acknowledged.text
     assert acknowledged.json()["status"] == "acknowledged"
+
+    assigned_without_owner = client.post(transition_url, json={
+        "status": "action_assigned",
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "notes": "Assign corrective action.",
+    }, headers=api_context["headers"])
+    assert assigned_without_owner.status_code == 422, assigned_without_owner.text
 
     assessed = client.post(transition_url, json={
         "status": "under_assessment",
