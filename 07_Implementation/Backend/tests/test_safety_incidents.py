@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -6766,4 +6766,75 @@ def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_haz
             Employee.id == employee_id,
             Employee.company_id == company_id,
         ))
+        db.commit()
+
+
+
+def test_safety_stop_work_action_requires_management_approval_before_resumption(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_ids = [uuid.uuid4(), uuid.uuid4()]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        for index, employee_id in enumerate(employee_ids):
+            db.add(Employee(
+                id=employee_id,
+                company_id=company_id,
+                employee_number=f"STOP-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Stop",
+                last_name=f"Worker{index}",
+                is_active=True,
+            ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/stop-work-actions"
+    created = client.post(base, json={
+        "action_code": f"SW-{uuid.uuid4().hex[:10]}",
+        "stopped_by_employee_id": str(employee_ids[0]),
+        "stopped_at": now.isoformat(),
+        "scope_type": "employee",
+        "reason": "Unsafe work condition requires immediate cessation.",
+        "protective_measures": "Area isolated pending inspection.",
+        "management_approval_required": True,
+        "targets": [{"target_type": "employee", "target_id": str(employee_ids[0])}],
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    action_id = uuid.UUID(created.json()["id"])
+    assert created.json()["status"] == "active"
+    assert created.json()["targets"][0]["employee_id"] == str(employee_ids[0])
+
+    resume_payload = {
+        "resumed_by_employee_id": str(employee_ids[1]),
+        "resumed_at": (now + timedelta(minutes=10)).isoformat(),
+        "resume_notes": "Inspection completed and safe conditions restored.",
+    }
+    blocked = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
+    assert blocked.status_code == 409, blocked.text
+
+    approved = client.post(
+        f"{base}/{action_id}/management-approval",
+        params={"approved_at": (now + timedelta(minutes=5)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+
+    resumed = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["status"] == "resumed"
+    assert resumed.json()["resumed_by_employee_id"] == str(employee_ids[1])
+
+    listed = client.get(base, params={"status": "resumed"}, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == str(action_id) for item in listed.json())
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyStopWorkTarget).where(
+            SafetyStopWorkTarget.company_id == company_id,
+            SafetyStopWorkTarget.stop_work_action_id == action_id,
+        ))
+        db.execute(delete(SafetyStopWorkAction).where(
+            SafetyStopWorkAction.company_id == company_id,
+            SafetyStopWorkAction.id == action_id,
+        ))
+        db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_(employee_ids)))
         db.commit()
