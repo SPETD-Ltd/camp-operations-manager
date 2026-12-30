@@ -1899,3 +1899,10 @@ The existing stop-work persistence model is now exposed through a company-scoped
 - Resumption requires an active company employee, a timestamp strictly after the stop time and non-empty recorded resumption evidence. Where management approval is required, a separate authenticated approval must be recorded first.
 - Creation, approval and resumption are audited. Read and manage permissions are enforced independently. Existing database constraints remain authoritative; no migration is required for this API slice.
 - This API records and governs the stop-work decision. It does not itself clear linked operational restrictions or establish that machinery or an activity is safe; those controls remain separate release gates.
+
+
+### Operational restriction API and clearance lifecycle (31 December 2026)
+
+The existing operational restriction records are exposed through company-scoped create, register and detail endpoints. Imposition requires an active in-company employee, timezone-aware imposition/review/expiry timestamps, valid optional same-company hazard and stop-work references, and typed company-owned targets. Register reads support status/severity filters and bounded pagination. Each restriction is independently auditable.
+
+Clearance is a separate controlled action. It requires factual clearance notes, a timezone-aware clearance timestamp no earlier than imposition, and authenticated company membership attribution. Restrictions configured to require management approval cannot be cleared until a separate approval event has been recorded. Clearing a restriction does not establish machinery readiness or resume work; the existing machinery readiness and stop-work controls remain independent gates. Expiry is not automatically interpreted as clearance.
