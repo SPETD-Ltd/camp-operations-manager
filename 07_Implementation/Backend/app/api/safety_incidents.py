@@ -2144,6 +2144,7 @@ def create_safety_hazard(
         created_by_user_id=auth.user.id,
     )
     db.add(hazard)
+    db.flush()
     if hazard.assigned_to_employee_id is not None:
         db.add(SafetyHazardAssignmentEvent(
             company_id=company_id,
