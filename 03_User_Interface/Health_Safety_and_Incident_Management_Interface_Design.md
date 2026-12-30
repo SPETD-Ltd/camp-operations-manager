@@ -1622,6 +1622,10 @@ Display the joint number of arrangements and supersession links in the connected
 Display a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once. Use stable arrangement-count, supersession-count, root-count and terminal-count labels so component size, link count and endpoint shape remain visible together rather than as disconnected marginal distributions.
 
 
+### Component arrangement assurance coverage bands
+
+Alongside the complete/partial/none classification, expose the exact percentage of arrangements within each component that are both verified and administratively current. Provide ordered coverage bands (100%, 75-99%, 50-74%, 1-49%, 0%) for distinct components and arrangement-weighted summaries. Retain the exact assured count and percentage in component details. Filtered summaries must calculate the percentage from only the arrangements remaining in scope.
+
 ### Component arrangement assurance coverage
 
 Provide a concise management summary of assurance coverage across each represented supersession component. An arrangement counts as assured only when its verification status is verified and its administrative currency status is current. Classify a component as complete when all selected arrangements are assured, partial when at least one but not all are assured, and none when no selected arrangement is assured. Show both distinct-component and arrangement-weighted distributions. Filtered views must clearly reflect only the arrangements selected by the active filters. Keep the detailed arrangement assurance profile available for investigation of the underlying states.
