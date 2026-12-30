@@ -30,6 +30,7 @@ from app.models import (
     SafetyIncidentInvestigationConclusion,
     SafetyIncidentClosureReview,
     SafetyHazard,
+    AuditLog,
     SafetyStopWorkAction,
     SafetyOperationalRestriction,
 )
@@ -67,6 +68,7 @@ from app.schemas.safety_incident import (
     SafetyHazardRead,
     SafetyHazardTransition,
     SafetyHazardStatusChange,
+    SafetyHazardStatusHistoryRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2299,6 +2301,48 @@ def change_safety_hazard_status(
     db.commit()
     db.refresh(hazard)
     return hazard
+
+
+@hazards_router.get("/{hazard_id}/status-history", response_model=list[SafetyHazardStatusHistoryRead])
+def list_safety_hazard_status_history(
+    company_id: UUID,
+    hazard_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=50000),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _hazard_or_404(db, company_id, hazard_id)
+    events = db.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.company_id == company_id,
+            AuditLog.entity_type == "safety_hazard",
+            AuditLog.entity_id == str(hazard_id),
+            AuditLog.action == "safety_hazard.status_changed",
+        )
+        .order_by(AuditLog.created_at, AuditLog.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    history = []
+    for event in events:
+        details = event.details or {}
+        event_at_value = details.get("event_at")
+        event_at = datetime.fromisoformat(event_at_value) if event_at_value else event.created_at
+        history.append({
+            "id": event.id,
+            "actor_user_id": event.actor_user_id,
+            "previous_status": details.get("previous_status", "unknown"),
+            "new_status": details.get("new_status", "unknown"),
+            "event_at": event_at,
+            "recorded_at": event.created_at,
+            "notes": details.get("notes", ""),
+            "assigned_to_employee_id": details.get("assigned_to_employee_id"),
+            "previous_resolution": details.get("previous_resolution"),
+        })
+    return history
 
 
 @hazards_router.get("/{hazard_id}", response_model=SafetyHazardRead)

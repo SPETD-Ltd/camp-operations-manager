@@ -811,3 +811,17 @@ class SafetyHazardStatusChange(BaseModel):
         if not value:
             raise ValueError("Hazard status notes are required")
         return value
+
+
+class SafetyHazardStatusHistoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    actor_user_id: UUID | None
+    previous_status: str
+    new_status: str
+    event_at: datetime
+    recorded_at: datetime
+    notes: str
+    assigned_to_employee_id: UUID | None = None
+    previous_resolution: dict[str, str | None] | None = None
