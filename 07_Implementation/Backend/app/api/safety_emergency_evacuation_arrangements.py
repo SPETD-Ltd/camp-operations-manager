@@ -1325,6 +1325,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
         component_metrics[component_key] = {
             "arrangement_count": len(component_key),
+            "assurance_arrangement_count": sum(component_assurance_state_counts[component_key].values()),
             "supersession_count": len(set(row["supersession_ids"])),
             "integrity_status": row["integrity_status"],
             "integrity_findings": row["findings"],
@@ -1510,7 +1511,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         return dict(sorted(counts.items()))
 
     def arrangement_assurance_gap_count_pair(metrics):
-        unassured_count = metrics["arrangement_count"] - metrics["assured_arrangement_count"]
+        unassured_count = metrics["assurance_arrangement_count"] - metrics["assured_arrangement_count"]
         return f"assured={metrics['assured_arrangement_count']}|unassured={unassured_count}"
 
     def count_component_assurance_gap_count_pairs():
