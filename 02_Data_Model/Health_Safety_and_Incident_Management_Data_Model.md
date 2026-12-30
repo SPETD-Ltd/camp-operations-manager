@@ -1916,3 +1916,8 @@ The existing stop-work persistence model is now exposed through a company-scoped
 - No schema migration was required. Existing database machinery interlocks remain authoritative: clearing a restriction does not itself declare machinery ready or bypass subsequent readiness checks.
 
 **Boundary:** The endpoints use the existing `safety.incidents.manage` permission for restriction creation and management approval/clearance, and `safety.incidents.read` for retrieval. Fine-grained Team Clerk, Team Leader and General Manager permission allocation remains governed by the role catalogue and must be configured consistently before production use.
+
+
+## Implementation Addendum — Project-target restriction interlock for machinery deployment (31 December 2026)
+
+Machinery project assignment now checks current formal safety restrictions targeting the selected project. An active or review-pending `activity_suspended` restriction blocks a new machinery assignment when its imposition time is at or before the assignment start and its expiry is absent or not earlier than that start. The check is company-scoped and uses the typed project target, so restrictions on another project do not block deployment. Ending an existing assignment remains permitted so equipment can be withdrawn from a suspended project. This interlock does not replace separate machine-, employee- or location-target controls.
