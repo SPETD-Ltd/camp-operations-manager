@@ -6667,10 +6667,14 @@ def test_safety_hazard_risk_assessments_are_scoped_chronological_and_append_only
             )
             db.flush()
         db.rollback()
+        # The database trigger remains active for application writes; test teardown
+        # alone bypasses it to remove this isolated append-only history row.
+        db.execute(text("ALTER TABLE safety_hazard_risk_assessment_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyHazardRiskAssessmentEvent).where(
             SafetyHazardRiskAssessmentEvent.company_id == company_id,
             SafetyHazardRiskAssessmentEvent.hazard_id == hazard_id,
         ))
+        db.execute(text("ALTER TABLE safety_hazard_risk_assessment_events ENABLE TRIGGER USER"))
         db.execute(delete(SafetyHazard).where(
             SafetyHazard.id == hazard_id,
             SafetyHazard.company_id == company_id,
