@@ -1659,3 +1659,8 @@ Immediate-action text does not replace a formal stop-work record. Attachment upl
 ## 8. Hazard status lifecycle
 
 The hazard detail view must present the current status and chronological status history. Authorised users may advance a hazard only through permitted transitions and must provide factual notes for each change. Resolution requires separate resolution notes, and closure is available only after resolution. The interface must make the distinction between acknowledgement, immediate protective action, assessment, corrective action, monitoring, resolution and final closure unmistakable. Closed records remain readable and cannot be silently reopened or edited through ordinary status controls.
+
+
+## Hazard lifecycle controls
+
+The hazard detail view must provide explicit lifecycle actions appropriate to the current status. Show the current status, chronological audit history, actor, event time and transition notes. Do not offer arbitrary status editing. Require an active assignee before marking corrective action as assigned. Require meaningful resolution notes before resolving a hazard, and allow a resolved hazard to return to assessment when follow-up evidence identifies a continuing risk. A closed hazard is terminal and remains visible in history. Acknowledgement must be visually distinct from resolution.
