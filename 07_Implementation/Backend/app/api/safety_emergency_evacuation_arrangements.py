@@ -1290,6 +1290,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         return dict(sorted(counts.items()))
 
     component_assurance_state_counts = {}
+    component_type_assurance_state_counts = {}
     for row in total_rows:
         component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
         assurance_state = (
@@ -1298,12 +1299,24 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         )
         state_counts = component_assurance_state_counts.setdefault(component_key, {})
         state_counts[assurance_state] = state_counts.get(assurance_state, 0) + 1
+        type_assurance_state = (
+            f"type={row['arrangement_type'] or 'unresolved'};"
+            f"{assurance_state}"
+        )
+        type_state_counts = component_type_assurance_state_counts.setdefault(component_key, {})
+        type_state_counts[type_assurance_state] = type_state_counts.get(type_assurance_state, 0) + 1
 
     def arrangement_assurance_profile_signature(state_counts):
         states = ",".join(
             f"{state}:{state_counts[state]}" for state in sorted(state_counts)
         )
         return f"arrangements={sum(state_counts.values())}|states=[{states}]"
+
+    def arrangement_type_assurance_profile_signature(state_counts):
+        states = ",".join(
+            f"{state}:{state_counts[state]}" for state in sorted(state_counts)
+        )
+        return f"arrangements={sum(state_counts.values())}|type_assurance_states=[{states}]"
 
     def arrangement_assurance_coverage(state_counts):
         arrangement_count = sum(state_counts.values())
@@ -1340,6 +1353,9 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "terminal_arrangement_type": row["terminal_arrangement_type"],
             "arrangement_assurance_profile": arrangement_assurance_profile_signature(
                 component_assurance_state_counts[component_key]
+            ),
+            "arrangement_type_assurance_profile": arrangement_type_assurance_profile_signature(
+                component_type_assurance_state_counts[component_key]
             ),
             "arrangement_assurance_coverage_class": arrangement_assurance_coverage(
                 component_assurance_state_counts[component_key]
@@ -1590,6 +1606,21 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[profile] = counts.get(profile, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_component_arrangement_type_assurance_profiles():
+        counts = {}
+        for metrics in component_metrics.values():
+            profile = metrics["arrangement_type_assurance_profile"]
+            counts[profile] = counts.get(profile, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangement_component_type_assurance_profiles():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            profile = component_metrics[component_key]["arrangement_type_assurance_profile"]
+            counts[profile] = counts.get(profile, 0) + 1
+        return dict(sorted(counts.items()))
+
     def endpoint_count_pair(metrics):
         return f"root={metrics['root_count']}|terminal={metrics['terminal_count']}"
 
@@ -1645,6 +1676,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_endpoint_operational_state_pair_counts": count_component_endpoint_operational_state_pairs(),
         "component_endpoint_assurance_state_pair_counts": count_component_endpoint_assurance_state_pairs(),
         "component_arrangement_assurance_profile_counts": count_component_arrangement_assurance_profiles(),
+        "component_arrangement_type_assurance_profile_counts": count_component_arrangement_type_assurance_profiles(),
         "component_arrangement_assurance_coverage_class_counts": count_component_arrangement_assurance_coverage_classes(),
         "component_arrangement_assurance_coverage_band_counts": count_component_arrangement_assurance_coverage_bands(),
         "component_assurance_gap_count_pair_counts": count_component_assurance_gap_count_pairs(),
@@ -1687,6 +1719,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_endpoint_operational_state_pair_counts": count_arrangement_component_endpoint_operational_state_pairs(),
         "arrangement_component_endpoint_assurance_state_pair_counts": count_arrangement_component_endpoint_assurance_state_pairs(),
         "arrangement_component_assurance_profile_counts": count_arrangement_component_assurance_profiles(),
+        "arrangement_component_type_assurance_profile_counts": count_arrangement_component_type_assurance_profiles(),
         "arrangement_component_assurance_coverage_class_counts": count_arrangement_component_assurance_coverage_classes(),
         "arrangement_component_assurance_coverage_band_counts": count_arrangement_component_assurance_coverage_bands(),
         "arrangement_component_assurance_gap_count_pair_counts": count_arrangement_component_assurance_gap_count_pairs(),
