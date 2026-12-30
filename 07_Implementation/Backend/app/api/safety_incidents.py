@@ -63,6 +63,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentEvacuationActivationCreate,
     SafetyIncidentRead,
     SafetyIncidentTransition,
+    SafetyHazardCreate,
+    SafetyHazardRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2013,3 +2015,162 @@ def get_safety_incident_closure_review(
     if review is None:
         raise HTTPException(status_code=404, detail="Formal closure review not found.")
     return review
+
+
+
+hazards_router = APIRouter(
+    prefix="/companies/{company_id}/safety/hazards",
+    tags=["Safety Hazards"],
+)
+
+
+def _hazard_or_404(db: Session, company_id: UUID, hazard_id: UUID) -> SafetyHazard:
+    hazard = db.scalar(
+        select(SafetyHazard).where(
+            SafetyHazard.id == hazard_id,
+            SafetyHazard.company_id == company_id,
+        )
+    )
+    if hazard is None:
+        raise HTTPException(status_code=404, detail="Safety hazard not found.")
+    return hazard
+
+
+@hazards_router.get("", response_model=list[SafetyHazardRead])
+def list_safety_hazards(
+    company_id: UUID,
+    hazard_status: str | None = Query(default=None, alias="status", pattern="^(reported|acknowledged|immediate_action|under_assessment|action_assigned|monitoring|resolved|closed)$"),
+    severity: str | None = Query(default=None, pattern="^(critical|high|moderate|low)$"),
+    category: str | None = Query(default=None, min_length=1, max_length=60),
+    machinery_asset_id: UUID | None = None,
+    reported_by_employee_id: UUID | None = None,
+    assigned_to_employee_id: UUID | None = None,
+    reported_from: datetime | None = None,
+    reported_to: datetime | None = None,
+    search_term: str | None = Query(default=None, alias="search", min_length=2, max_length=100),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    for label, value in (("reported_from", reported_from), ("reported_to", reported_to)):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise HTTPException(status_code=422, detail=f"{label} must include a timezone.")
+    if reported_from is not None and reported_to is not None and reported_from > reported_to:
+        raise HTTPException(status_code=422, detail="Hazard report date range is invalid.")
+    statement = select(SafetyHazard).where(SafetyHazard.company_id == company_id)
+    if hazard_status is not None:
+        statement = statement.where(SafetyHazard.status == hazard_status)
+    if severity is not None:
+        statement = statement.where(SafetyHazard.severity == severity)
+    if category is not None:
+        statement = statement.where(SafetyHazard.category == category.strip())
+    if machinery_asset_id is not None:
+        statement = statement.where(SafetyHazard.machinery_asset_id == machinery_asset_id)
+    if reported_by_employee_id is not None:
+        statement = statement.where(SafetyHazard.reported_by_employee_id == reported_by_employee_id)
+    if assigned_to_employee_id is not None:
+        statement = statement.where(SafetyHazard.assigned_to_employee_id == assigned_to_employee_id)
+    if reported_from is not None:
+        statement = statement.where(SafetyHazard.reported_at >= reported_from)
+    if reported_to is not None:
+        statement = statement.where(SafetyHazard.reported_at <= reported_to)
+    if search_term is not None:
+        normalized_search = search_term.strip()
+        if len(normalized_search) < 2:
+            raise HTTPException(status_code=422, detail="search must contain at least 2 non-whitespace characters.")
+        escaped_search = normalized_search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped_search}%"
+        statement = statement.where(or_(
+            SafetyHazard.hazard_code.ilike(pattern, escape="\\"),
+            SafetyHazard.description.ilike(pattern, escape="\\"),
+            SafetyHazard.category.ilike(pattern, escape="\\"),
+        ))
+    return db.scalars(
+        statement.order_by(SafetyHazard.reported_at.desc(), SafetyHazard.id.desc())
+        .limit(limit).offset(offset)
+    ).all()
+
+
+@hazards_router.post("", response_model=SafetyHazardRead, status_code=status.HTTP_201_CREATED)
+def create_safety_hazard(
+    company_id: UUID,
+    payload: SafetyHazardCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    reporter = db.scalar(select(Employee).where(
+        Employee.id == payload.reported_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if reporter is None:
+        raise HTTPException(status_code=404, detail="Active hazard reporter not found in this company.")
+    if payload.assigned_to_employee_id is not None:
+        assignee = db.scalar(select(Employee.id).where(
+            Employee.id == payload.assigned_to_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ))
+        if assignee is None:
+            raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+    _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
+    _require_company_reference(db, Project, payload.project_id, company_id, "Project")
+    _require_company_reference(db, ProjectLocation, payload.project_location_id, company_id, "Project location")
+    hazard = SafetyHazard(
+        company_id=company_id,
+        hazard_code=payload.hazard_code,
+        reported_at=payload.reported_at,
+        reported_by_employee_id=reporter.id,
+        assigned_to_employee_id=payload.assigned_to_employee_id,
+        machinery_asset_id=payload.machinery_asset_id,
+        project_id=payload.project_id,
+        project_location_id=payload.project_location_id,
+        category=payload.category,
+        severity=payload.severity,
+        status="reported",
+        description=payload.description,
+        immediate_action=payload.immediate_action,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(hazard)
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_hazard.created",
+        entity_type="safety_hazard",
+        entity_id=hazard.id,
+        details={
+            "hazard_code": hazard.hazard_code,
+            "severity": hazard.severity,
+            "category": hazard.category,
+            "reported_by_employee_id": str(hazard.reported_by_employee_id),
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(hazard)
+        return hazard
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Hazard code already exists in this company.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@hazards_router.get("/{hazard_id}", response_model=SafetyHazardRead)
+def get_safety_hazard(
+    company_id: UUID,
+    hazard_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    return _hazard_or_404(db, company_id, hazard_id)
