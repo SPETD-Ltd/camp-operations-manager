@@ -26,7 +26,7 @@ from app.models.inventory import (
     InventoryToolMissingInvestigation, InventoryToolMissingInvestigationNote,
 )
 from app.models.safety import (
-    SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
+    SafetyHazard, SafetyHazardAssignmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
 from app.models.safety_emergency import SafetyEmergencyContact, SafetyEmergencyLandingZone, SafetyEmergencyLandingZoneVerificationEvent, SafetyEmergencyEvacuationArrangement, SafetyEmergencyEvacuationArrangementSupersession, SafetyEmergencyResponseProcedure, SafetyEmergencyResponseProcedureSupersession, SafetyEmergencyInstruction, SafetyEmergencyInstructionEvent
@@ -162,6 +162,7 @@ __all__ = [
     "SafetyEmergencyEvacuationArrangement", "SafetyEmergencyEvacuationArrangementSupersession", "SafetyEmergencyResponseProcedure",
     "SafetyEmergencyInstruction", "SafetyEmergencyInstructionEvent",
     "SafetyHazard",
+    "SafetyHazardAssignmentEvent",
     "SafetyStopWorkAction",
     "SafetyStopWorkTarget",
     "SafetyOperationalRestriction",
