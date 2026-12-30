@@ -1679,3 +1679,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added distinct-component and arrangement-weighted joint root/terminal endpoint assurance-state pair distributions to `GET /supersession-register-summary`. Each endpoint state combines verification status and administrative currency status; unresolved values are explicit.
 - Added full-register and filtered-register regression reconciliation and updated the safety data model and interface design.
 - No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
+## 30 December 2026 — Component endpoint assurance-state pair distributions validated (GREEN)
+
+- Branch: `feat/safety-evacuation-component-endpoint-assurance-state-pairs`; draft PR #419, based on `feat/safety-evacuation-arrangement-component-topology-signatures` (PR #418).
+- Added `component_endpoint_assurance_state_pair_counts` and `arrangement_component_endpoint_assurance_state_pair_counts` to the evacuation supersession register summary. The distinct-component view counts each connected component once; the arrangement-weighted view counts each selected arrangement once. Each endpoint state combines verification status and administrative currency status, with missing or ambiguous values represented as `unresolved`.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 12.78s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft PR #419 remains open and unmerged. Green checkpoint accepted; no retest required.
