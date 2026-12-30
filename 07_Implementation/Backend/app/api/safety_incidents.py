@@ -2103,6 +2103,63 @@ def list_safety_hazards(
     ).all()
 
 
+@hazards_router.get("/risk-assessments/overdue", response_model=list[SafetyHazardRiskAssessmentRead])
+def list_overdue_safety_hazard_risk_assessments(
+    company_id: UUID,
+    as_of: datetime | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return only the latest overdue risk assessment for each unresolved hazard."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    assessment_at = as_of or datetime.now(timezone.utc)
+    if assessment_at.tzinfo is None or assessment_at.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="as_of must include a timezone.")
+
+    latest_assessments = (
+        select(
+            SafetyHazardRiskAssessmentEvent.id.label("assessment_id"),
+            func.row_number().over(
+                partition_by=SafetyHazardRiskAssessmentEvent.hazard_id,
+                order_by=(
+                    SafetyHazardRiskAssessmentEvent.assessed_at.desc(),
+                    SafetyHazardRiskAssessmentEvent.id.desc(),
+                ),
+            ).label("position"),
+        )
+        .where(SafetyHazardRiskAssessmentEvent.company_id == company_id)
+        .subquery()
+    )
+    statement = (
+        select(SafetyHazardRiskAssessmentEvent)
+        .join(
+            latest_assessments,
+            latest_assessments.c.assessment_id == SafetyHazardRiskAssessmentEvent.id,
+        )
+        .join(
+            SafetyHazard,
+            (SafetyHazard.id == SafetyHazardRiskAssessmentEvent.hazard_id)
+            & (SafetyHazard.company_id == SafetyHazardRiskAssessmentEvent.company_id),
+        )
+        .where(
+            SafetyHazardRiskAssessmentEvent.company_id == company_id,
+            latest_assessments.c.position == 1,
+            SafetyHazardRiskAssessmentEvent.review_due_at.is_not(None),
+            SafetyHazardRiskAssessmentEvent.review_due_at < assessment_at,
+            SafetyHazard.status.not_in(("resolved", "closed")),
+        )
+        .order_by(
+            SafetyHazardRiskAssessmentEvent.review_due_at.asc(),
+            SafetyHazardRiskAssessmentEvent.hazard_id.asc(),
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    return db.scalars(statement).all()
+
+
 @hazards_router.post("", response_model=SafetyHazardRead, status_code=status.HTTP_201_CREATED)
 def create_safety_hazard(
     company_id: UUID,
