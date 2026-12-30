@@ -5654,6 +5654,35 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         sorted(expected_arrangement_component_assurance_coverage_band_counts.items(),
                key=lambda item: {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}[item[0]])
     )
+    expected_component_assurance_gap_count_pairs = {}
+    expected_arrangement_component_assurance_gap_count_pairs = {}
+    for component_key in expected_component_assurance_profiles:
+        component_rows = [
+            row for row in register_rows
+            if tuple(sorted(row["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            row["verification_status"] == "verified"
+            and row["arrangement_currency_status"] == "current"
+            for row in component_rows
+        )
+        pair = f"assured={assured_count}|unassured={len(component_rows) - assured_count}"
+        expected_component_assurance_gap_count_pairs[pair] = expected_component_assurance_gap_count_pairs.get(pair, 0) + 1
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        component_rows = [
+            item for item in register_rows
+            if tuple(sorted(item["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            item["verification_status"] == "verified"
+            and item["arrangement_currency_status"] == "current"
+            for item in component_rows
+        )
+        pair = f"assured={assured_count}|unassured={len(component_rows) - assured_count}"
+        expected_arrangement_component_assurance_gap_count_pairs[pair] = expected_arrangement_component_assurance_gap_count_pairs.get(pair, 0) + 1
+    assert summary["component_assurance_gap_count_pair_counts"] == dict(sorted(expected_component_assurance_gap_count_pairs.items()))
+    assert summary["arrangement_component_assurance_gap_count_pair_counts"] == dict(sorted(expected_arrangement_component_assurance_gap_count_pairs.items()))
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["arrangement_count"] for item in expected_component_metrics.values()})
@@ -5952,6 +5981,35 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         sorted(expected_filtered_arrangement_component_assurance_coverage_band_counts.items(),
                key=lambda item: {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}[item[0]])
     )
+    expected_filtered_component_assurance_gap_count_pairs = {}
+    expected_filtered_arrangement_component_assurance_gap_count_pairs = {}
+    for component_key in filtered_component_assurance_state_counts:
+        component_rows = [
+            row for row in filtered_register.json()
+            if tuple(sorted(row["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            row["verification_status"] == "verified"
+            and row["arrangement_currency_status"] == "current"
+            for row in component_rows
+        )
+        pair = f"assured={assured_count}|unassured={len(component_rows) - assured_count}"
+        expected_filtered_component_assurance_gap_count_pairs[pair] = expected_filtered_component_assurance_gap_count_pairs.get(pair, 0) + 1
+    for row in filtered_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        component_rows = [
+            item for item in filtered_register.json()
+            if tuple(sorted(item["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            item["verification_status"] == "verified"
+            and item["arrangement_currency_status"] == "current"
+            for item in component_rows
+        )
+        pair = f"assured={assured_count}|unassured={len(component_rows) - assured_count}"
+        expected_filtered_arrangement_component_assurance_gap_count_pairs[pair] = expected_filtered_arrangement_component_assurance_gap_count_pairs.get(pair, 0) + 1
+    assert filtered_summary["component_assurance_gap_count_pair_counts"] == dict(sorted(expected_filtered_component_assurance_gap_count_pairs.items()))
+    assert filtered_summary["arrangement_component_assurance_gap_count_pair_counts"] == dict(sorted(expected_filtered_arrangement_component_assurance_gap_count_pairs.items()))
 
     expected_component_endpoint_count_pairs = {}
     expected_arrangement_component_endpoint_count_pairs = {}
