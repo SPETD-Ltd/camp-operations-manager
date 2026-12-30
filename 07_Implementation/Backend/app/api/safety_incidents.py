@@ -31,6 +31,7 @@ from app.models import (
     SafetyIncidentClosureReview,
     SafetyHazard,
     SafetyHazardAssignmentEvent,
+    SafetyHazardRiskAssessmentEvent,
     AuditLog,
     SafetyStopWorkAction,
     SafetyOperationalRestriction,
@@ -69,6 +70,8 @@ from app.schemas.safety_incident import (
     SafetyHazardRead,
     SafetyHazardAssignmentChange,
     SafetyHazardAssignmentRead,
+    SafetyHazardRiskAssessmentCreate,
+    SafetyHazardRiskAssessmentRead,
     SafetyHazardTransition,
     SafetyHazardStatusChange,
     SafetyHazardStatusHistoryRead,
@@ -2384,6 +2387,95 @@ def list_safety_hazard_status_history(
             "previous_resolution": details.get("previous_resolution"),
         })
     return history
+
+
+@hazards_router.post("/{hazard_id}/risk-assessments", response_model=SafetyHazardRiskAssessmentRead, status_code=status.HTTP_201_CREATED)
+def create_safety_hazard_risk_assessment(
+    company_id: UUID,
+    hazard_id: UUID,
+    payload: SafetyHazardRiskAssessmentCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    hazard = _hazard_or_404(db, company_id, hazard_id)
+    if hazard.status == "closed":
+        raise HTTPException(status_code=409, detail="A closed hazard cannot receive a new risk assessment.")
+    if payload.assessed_at < hazard.reported_at:
+        raise HTTPException(status_code=422, detail="Risk assessment cannot predate the hazard report.")
+    assessor = db.scalar(select(Employee).where(
+        Employee.id == payload.assessed_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if assessor is None:
+        raise HTTPException(status_code=404, detail="Active risk assessor not found in this company.")
+    latest = db.scalar(select(SafetyHazardRiskAssessmentEvent).where(
+        SafetyHazardRiskAssessmentEvent.company_id == company_id,
+        SafetyHazardRiskAssessmentEvent.hazard_id == hazard_id,
+    ).order_by(
+        SafetyHazardRiskAssessmentEvent.assessed_at.desc(),
+        SafetyHazardRiskAssessmentEvent.id.desc(),
+    ).limit(1))
+    if latest is not None and payload.assessed_at <= latest.assessed_at:
+        raise HTTPException(status_code=422, detail="Risk assessment time must follow the previous assessment.")
+    event = SafetyHazardRiskAssessmentEvent(
+        company_id=company_id,
+        hazard_id=hazard_id,
+        assessed_by_employee_id=assessor.id,
+        assessed_at=payload.assessed_at,
+        inherent_likelihood=payload.inherent_likelihood,
+        inherent_consequence=payload.inherent_consequence,
+        controls_considered=payload.controls_considered,
+        residual_likelihood=payload.residual_likelihood,
+        residual_consequence=payload.residual_consequence,
+        assessment_notes=payload.assessment_notes,
+        review_due_at=payload.review_due_at,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(event)
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_hazard.risk_assessed",
+        entity_type="safety_hazard",
+        entity_id=hazard.id,
+        details={
+            "assessed_at": payload.assessed_at.isoformat(),
+            "assessed_by_employee_id": str(assessor.id),
+            "inherent_likelihood": payload.inherent_likelihood,
+            "inherent_consequence": payload.inherent_consequence,
+            "residual_likelihood": payload.residual_likelihood,
+            "residual_consequence": payload.residual_consequence,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+@hazards_router.get("/{hazard_id}/risk-assessments", response_model=list[SafetyHazardRiskAssessmentRead])
+def list_safety_hazard_risk_assessments(
+    company_id: UUID,
+    hazard_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _hazard_or_404(db, company_id, hazard_id)
+    return db.scalars(select(SafetyHazardRiskAssessmentEvent).where(
+        SafetyHazardRiskAssessmentEvent.company_id == company_id,
+        SafetyHazardRiskAssessmentEvent.hazard_id == hazard_id,
+    ).order_by(
+        SafetyHazardRiskAssessmentEvent.assessed_at.asc(),
+        SafetyHazardRiskAssessmentEvent.id.asc(),
+    ).limit(limit).offset(offset)).all()
 
 
 @hazards_router.post("/{hazard_id}/assignments", response_model=SafetyHazardAssignmentRead, status_code=status.HTTP_201_CREATED)
