@@ -3145,3 +3145,16 @@ A final authorization hardening pass was added after the initial handover comple
 **Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.40s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
 
 **Related reference:** PR #413 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/413.
+
+
+## 31 December 2026 — Safety hazard overdue risk review register
+
+**Status:** Implemented and locally validated; stacked draft pull request created.
+
+- Added a company-scoped overdue hazard risk review register. It selects only the latest risk assessment for each hazard, includes only assessments with a review due date earlier than the supplied/current UTC instant, and excludes resolved or closed hazards.
+- Added timezone-aware `as_of` filtering and bounded pagination. The query uses a deterministic latest-event ordering, including an ID tie-breaker.
+- Added regression coverage proving that an older overdue assessment is not returned when a newer assessment exists, and that timezone-naive `as_of` input is rejected.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_hazard -q` passed: **1 passed, 63 deselected in 8.52s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
+
+**Related reference:** Draft PR targets `feat/safety-hazard-risk-assessment-history`.
