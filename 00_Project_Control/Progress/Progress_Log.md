@@ -1,3 +1,10 @@
+## 30 December 2026 — Component assurance coverage classes (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-assurance-coverage-classes`; based on `feat/safety-evacuation-component-arrangement-assurance-profiles` (draft PR #420).
+- Added distinct-component and arrangement-weighted coverage classes. An arrangement counts as assured only when verification is `verified` and administrative currency is `current`; each component is classified as `complete`, `partial`, or `none` based on the selected arrangements in scope.
+- Added full-register and filtered-register regression reconciliation and updated the safety data model and interface design. No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
 ## 30 December 2026 — Component arrangement assurance profiles validated (GREEN)
 
 - Focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`
