@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -6602,4 +6602,78 @@ def test_safety_hazard_assignments_are_company_scoped_chronological_and_append_o
             Employee.company_id == company_id,
             Employee.id.in_([employee_one_id, employee_two_id]),
         ))
+        db.commit()
+
+
+def test_safety_hazard_risk_assessments_are_scoped_chronological_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"RISK-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Risk",
+            last_name="Assessor",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    hazard_response = client.post(base, json={
+        "hazard_code": f"HAZ-RISK-{uuid.uuid4().hex[:8].upper()}",
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "workplace",
+        "severity": "high",
+        "description": "Risk assessment history regression hazard.",
+    }, headers=api_context["headers"])
+    assert hazard_response.status_code == 201, hazard_response.text
+    hazard_id = uuid.UUID(hazard_response.json()["id"])
+
+    assessment_payload = {
+        "assessed_by_employee_id": str(employee_id),
+        "assessed_at": (now + timedelta(minutes=5)).isoformat(),
+        "inherent_likelihood": 4,
+        "inherent_consequence": 5,
+        "controls_considered": "Area isolated and equipment locked out.",
+        "residual_likelihood": 2,
+        "residual_consequence": 5,
+        "assessment_notes": "Residual consequence remains serious if controls fail.",
+        "review_due_at": (now + timedelta(days=7)).isoformat(),
+    }
+    assessment_url = f"{base}/{hazard_id}/risk-assessments"
+    created = client.post(assessment_url, json=assessment_payload, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    assessment_id = uuid.UUID(created.json()["id"])
+    assert created.json()["inherent_likelihood"] == 4
+    assert created.json()["residual_likelihood"] == 2
+
+    history = client.get(assessment_url, headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert [item["id"] for item in history.json()] == [str(assessment_id)]
+
+    earlier = dict(assessment_payload)
+    earlier["assessed_at"] = now.isoformat()
+    rejected = client.post(assessment_url, json=earlier, headers=api_context["headers"])
+    assert rejected.status_code == 422, rejected.text
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE safety_hazard_risk_assessment_events SET assessment_notes = 'rewritten' WHERE id = :id"),
+                {"id": assessment_id},
+            )
+            db.flush()
+        db.rollback()
+        db.execute(delete(SafetyHazardRiskAssessmentEvent).where(
+            SafetyHazardRiskAssessmentEvent.company_id == company_id,
+            SafetyHazardRiskAssessmentEvent.hazard_id == hazard_id,
+        ))
+        db.execute(delete(SafetyHazard).where(
+            SafetyHazard.id == hazard_id,
+            SafetyHazard.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
