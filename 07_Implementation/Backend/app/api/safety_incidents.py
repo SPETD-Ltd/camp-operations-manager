@@ -2383,6 +2383,58 @@ def list_safety_hazard_status_history(
     return history
 
 
+@hazards_router.post("/{hazard_id}/assignments", response_model=SafetyHazardAssignmentRead, status_code=status.HTTP_201_CREATED)
+def change_safety_hazard_assignment(
+    company_id: UUID, hazard_id: UUID, payload: SafetyHazardAssignmentChange, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    hazard = db.scalar(select(SafetyHazard).where(SafetyHazard.id == hazard_id, SafetyHazard.company_id == company_id).with_for_update())
+    if hazard is None:
+        raise HTTPException(status_code=404, detail="Safety hazard not found.")
+    if hazard.status in {"resolved", "closed"}:
+        raise HTTPException(status_code=409, detail="A resolved or closed hazard cannot be reassigned.")
+    if payload.event_at <= hazard.reported_at:
+        raise HTTPException(status_code=422, detail="Hazard assignment timestamp must follow the report timestamp.")
+    if payload.assigned_to_employee_id == hazard.assigned_to_employee_id:
+        raise HTTPException(status_code=409, detail="The requested assignee is already assigned.")
+    if payload.assigned_to_employee_id is None and hazard.status == "action_assigned":
+        raise HTTPException(status_code=409, detail="An assigned-action hazard must retain an active assignee.")
+    if payload.assigned_to_employee_id is not None:
+        employee = db.scalar(select(Employee.id).where(Employee.id == payload.assigned_to_employee_id, Employee.company_id == company_id, Employee.is_active.is_(True)))
+        if employee is None:
+            raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+    latest_assignment_at = db.scalar(select(SafetyHazardAssignmentEvent.event_at).where(SafetyHazardAssignmentEvent.company_id == company_id, SafetyHazardAssignmentEvent.hazard_id == hazard_id).order_by(SafetyHazardAssignmentEvent.event_at.desc(), SafetyHazardAssignmentEvent.id.desc()).limit(1))
+    if latest_assignment_at is not None and payload.event_at <= latest_assignment_at:
+        raise HTTPException(status_code=422, detail="Hazard assignment timestamp must follow the previous assignment event.")
+    previous_employee_id = hazard.assigned_to_employee_id
+    hazard.assigned_to_employee_id = payload.assigned_to_employee_id
+    event = SafetyHazardAssignmentEvent(company_id=company_id, hazard_id=hazard.id, previous_employee_id=previous_employee_id, new_employee_id=payload.assigned_to_employee_id, event_at=payload.event_at, details=payload.notes, recorded_by_user_id=auth.user.id)
+    db.add(event)
+    record_audit_event(db, actor_user_id=auth.user.id, company_id=company_id, action="safety_hazard.assignment_changed", entity_type="safety_hazard", entity_id=hazard.id, details={"previous_employee_id": str(previous_employee_id) if previous_employee_id else None, "new_employee_id": str(payload.assigned_to_employee_id) if payload.assigned_to_employee_id else None, "event_at": payload.event_at.isoformat(), "notes": payload.notes}, ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None)
+    try:
+        db.commit()
+        db.refresh(event)
+        return event
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Hazard assignment could not be recorded.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@hazards_router.get("/{hazard_id}/assignments", response_model=list[SafetyHazardAssignmentRead])
+def list_safety_hazard_assignments(
+    company_id: UUID, hazard_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=50000),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _hazard_or_404(db, company_id, hazard_id)
+    return db.scalars(select(SafetyHazardAssignmentEvent).where(SafetyHazardAssignmentEvent.company_id == company_id, SafetyHazardAssignmentEvent.hazard_id == hazard_id).order_by(SafetyHazardAssignmentEvent.event_at, SafetyHazardAssignmentEvent.id).offset(offset).limit(limit)).all()
+
 @hazards_router.get("/{hazard_id}", response_model=SafetyHazardRead)
 def get_safety_hazard(
     company_id: UUID,
