@@ -1679,3 +1679,9 @@ The hazard detail view must show the current responsible employee and a chronolo
 ### Hazard assignment history
 
 The hazard detail view must show the current responsible employee and a chronological, read-only assignment history. Authorised managers can assign, transfer or remove responsibility on an active hazard, recording the event time and a factual reason. Show both the previous and new assignee for each event, including an initial assignment made when the hazard is reported. Do not permit reassignment after resolution or closure, and do not allow an action-assigned hazard to be left without an active owner. Provide bounded pagination for long histories.
+
+
+
+### Hazard risk assessment history
+
+The hazard detail view should show a chronological risk assessment history with the assessor, assessment time, inherent likelihood and consequence, controls considered, residual likelihood and consequence, factual notes and review due date. Display likelihood and consequence separately and do not invent a company risk-matrix classification where thresholds have not been configured. Assessments are append-only; a reassessment creates a new snapshot rather than overwriting the previous one. Closed hazards cannot receive new assessments.
