@@ -6741,7 +6741,9 @@ def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_haz
     )
     assert register.status_code == 200, register.text
     assert [row["id"] for row in register.json()] == [latest_id]
-    assert register.json()[0]["review_due_at"] == second["review_due_at"]
+    returned_due_at = datetime.fromisoformat(register.json()[0]["review_due_at"])
+    expected_due_at = datetime.fromisoformat(second["review_due_at"])
+    assert returned_due_at == expected_due_at
 
     invalid_timezone = client.get(
         f"{base}/risk-assessments/overdue?as_of=2026-12-31T12:00:00",
