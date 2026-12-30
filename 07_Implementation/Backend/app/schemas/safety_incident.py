@@ -813,6 +813,42 @@ class SafetyHazardStatusChange(BaseModel):
         return value
 
 
+class SafetyHazardAssignmentChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assigned_to_employee_id: UUID | None
+    event_at: datetime
+    notes: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_assignment_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Hazard assignment timestamp must include a timezone")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_assignment_notes(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Hazard assignment notes are required")
+        return value
+
+
+class SafetyHazardAssignmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    hazard_id: UUID
+    previous_employee_id: UUID | None
+    new_employee_id: UUID | None
+    event_at: datetime
+    details: str
+    recorded_by_user_id: UUID
+
+
 class SafetyHazardStatusHistoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
