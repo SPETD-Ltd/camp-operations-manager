@@ -5611,6 +5611,41 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         )
     assert summary["component_arrangement_assurance_coverage_class_counts"] == dict(sorted(expected_component_assurance_coverage_class_counts.items()))
     assert summary["arrangement_component_assurance_coverage_class_counts"] == dict(sorted(expected_arrangement_component_assurance_coverage_class_counts.items()))
+    expected_component_assurance_coverage_band_counts = {}
+    component_assurance_coverage_percentages = {}
+    for component_key, state_counts in expected_component_assurance_profiles.items():
+        total_count = sum(state_counts.values())
+        assured_count = state_counts.get("verification=verified;currency=current", 0)
+        percent = round(assured_count * 100 / total_count, 2) if total_count else 0.0
+        component_assurance_coverage_percentages[component_key] = percent
+        band = (
+            "100%" if percent == 100
+            else "75-99%" if percent >= 75
+            else "50-74%" if percent >= 50
+            else "1-49%" if percent > 0
+            else "0%"
+        )
+        expected_component_assurance_coverage_band_counts[band] = expected_component_assurance_coverage_band_counts.get(band, 0) + 1
+    expected_arrangement_component_assurance_coverage_band_counts = {}
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        percent = component_assurance_coverage_percentages[component_key]
+        band = (
+            "100%" if percent == 100
+            else "75-99%" if percent >= 75
+            else "50-74%" if percent >= 50
+            else "1-49%" if percent > 0
+            else "0%"
+        )
+        expected_arrangement_component_assurance_coverage_band_counts[band] = expected_arrangement_component_assurance_coverage_band_counts.get(band, 0) + 1
+    assert summary["component_arrangement_assurance_coverage_band_counts"] == dict(
+        sorted(expected_component_assurance_coverage_band_counts.items(),
+               key=lambda item: {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}[item[0]])
+    )
+    assert summary["arrangement_component_assurance_coverage_band_counts"] == dict(
+        sorted(expected_arrangement_component_assurance_coverage_band_counts.items(),
+               key=lambda item: {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}[item[0]])
+    )
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["arrangement_count"] for item in expected_component_metrics.values()})
@@ -5867,6 +5902,48 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         )
     assert filtered_summary["component_arrangement_assurance_coverage_class_counts"] == dict(sorted(expected_filtered_component_assurance_coverage_class_counts.items()))
     assert filtered_summary["arrangement_component_assurance_coverage_class_counts"] == dict(sorted(expected_filtered_arrangement_component_assurance_coverage_class_counts.items()))
+    filtered_component_assurance_coverage_percentages = {}
+    expected_filtered_component_assurance_coverage_band_counts = {}
+    for component_key in filtered_component_assurance_state_counts:
+        component_rows = [
+            row for row in filtered_register.json()
+            if tuple(sorted(row["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            row["verification_status"] == "verified"
+            and row["arrangement_currency_status"] == "current"
+            for row in component_rows
+        )
+        percent = round(assured_count * 100 / len(component_rows), 2) if component_rows else 0.0
+        filtered_component_assurance_coverage_percentages[component_key] = percent
+        band = (
+            "100%" if percent == 100
+            else "75-99%" if percent >= 75
+            else "50-74%" if percent >= 50
+            else "1-49%" if percent > 0
+            else "0%"
+        )
+        expected_filtered_component_assurance_coverage_band_counts[band] = expected_filtered_component_assurance_coverage_band_counts.get(band, 0) + 1
+    expected_filtered_arrangement_component_assurance_coverage_band_counts = {}
+    for row in filtered_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        percent = filtered_component_assurance_coverage_percentages[component_key]
+        band = (
+            "100%" if percent == 100
+            else "75-99%" if percent >= 75
+            else "50-74%" if percent >= 50
+            else "1-49%" if percent > 0
+            else "0%"
+        )
+        expected_filtered_arrangement_component_assurance_coverage_band_counts[band] = expected_filtered_arrangement_component_assurance_coverage_band_counts.get(band, 0) + 1
+    assert filtered_summary["component_arrangement_assurance_coverage_band_counts"] == dict(
+        sorted(expected_filtered_component_assurance_coverage_band_counts.items(),
+               key=lambda item: {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}[item[0]])
+    )
+    assert filtered_summary["arrangement_component_assurance_coverage_band_counts"] == dict(
+        sorted(expected_filtered_arrangement_component_assurance_coverage_band_counts.items(),
+               key=lambda item: {"100%": 0, "75-99%": 1, "50-74%": 2, "1-49%": 3, "0%": 4}[item[0]])
+    )
 
     expected_component_endpoint_count_pairs = {}
     expected_arrangement_component_endpoint_count_pairs = {}
