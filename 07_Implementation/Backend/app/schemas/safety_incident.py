@@ -849,6 +849,60 @@ class SafetyHazardAssignmentRead(BaseModel):
     recorded_by_user_id: UUID
 
 
+
+class SafetyHazardRiskAssessmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assessed_by_employee_id: UUID
+    assessed_at: datetime
+    inherent_likelihood: int = Field(ge=1, le=5)
+    inherent_consequence: int = Field(ge=1, le=5)
+    controls_considered: str = Field(min_length=1, max_length=6000)
+    residual_likelihood: int = Field(ge=1, le=5)
+    residual_consequence: int = Field(ge=1, le=5)
+    assessment_notes: str = Field(min_length=1, max_length=6000)
+    review_due_at: datetime | None = None
+
+    @field_validator("assessed_at", "review_due_at")
+    @classmethod
+    def require_risk_assessment_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Risk assessment timestamps must include a timezone")
+        return value
+
+    @field_validator("controls_considered", "assessment_notes")
+    @classmethod
+    def clean_risk_assessment_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Risk controls and assessment notes are required")
+        return value
+
+    @model_validator(mode="after")
+    def validate_risk_review_date(self):
+        if self.review_due_at is not None and self.review_due_at < self.assessed_at:
+            raise ValueError("Risk review due time cannot predate the assessment")
+        return self
+
+
+class SafetyHazardRiskAssessmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    hazard_id: UUID
+    assessed_by_employee_id: UUID
+    assessed_at: datetime
+    inherent_likelihood: int
+    inherent_consequence: int
+    controls_considered: str
+    residual_likelihood: int
+    residual_consequence: int
+    assessment_notes: str
+    review_due_at: datetime | None
+    recorded_by_user_id: UUID
+
+
 class SafetyHazardStatusHistoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
