@@ -1,3 +1,10 @@
+## 30 December 2026 — Component assurance gap count-pair summaries (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-assurance-gap-count-pairs`; based on `feat/safety-evacuation-component-assurance-coverage-thresholds` (draft PR #422).
+- Added `component_assurance_gap_count_pair_counts` and `arrangement_component_assurance_gap_count_pair_counts` to the supersession register summary. Stable pair keys report assured and unassured arrangement counts; assured requires verification status `verified` and administrative currency `current`.
+- Added full-register and filtered-register regression reconciliation and updated the safety data model and interface design. No migration required.
+- Focused guarded local validation pending. No CI run; draft only; no merge.
+
 ## 30 December 2026 — Component assurance coverage classes validated (GREEN)
 
 - Focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`
