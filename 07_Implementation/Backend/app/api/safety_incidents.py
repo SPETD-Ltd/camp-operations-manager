@@ -63,6 +63,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentEvacuationActivationCreate,
     SafetyIncidentRead,
     SafetyIncidentTransition,
+    SafetyHazardCreate,
+    SafetyHazardRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
