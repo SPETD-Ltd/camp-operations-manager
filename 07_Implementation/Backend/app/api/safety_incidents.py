@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models import (
     AuthorisationDefinition,
     Employee,
+    Department,
     EmployeeOperationalAuthorisation,
     MachineryType,
     MachineryTypeAuthorisationRequirement,
@@ -34,6 +35,7 @@ from app.models import (
     SafetyHazardRiskAssessmentEvent,
     AuditLog,
     SafetyStopWorkAction,
+    SafetyStopWorkTarget,
     SafetyOperationalRestriction,
 )
 from app.schemas.safety_incident import (
@@ -75,6 +77,9 @@ from app.schemas.safety_incident import (
     SafetyHazardTransition,
     SafetyHazardStatusChange,
     SafetyHazardStatusHistoryRead,
+    SafetyStopWorkActionCreate,
+    SafetyStopWorkActionRead,
+    SafetyStopWorkResumeCreate,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
