@@ -62,6 +62,29 @@ class SafetyHazard(TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+class SafetyHazardAssignmentEvent(Base):
+    """Append-only history of hazard responsibility assignments and transfers."""
+
+    __tablename__ = "safety_hazard_assignment_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["hazard_id", "company_id"], ["safety_hazards.id", "safety_hazards.company_id"], name="fk_safety_hazard_assignment_hazard_company"),
+        ForeignKeyConstraint(["previous_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_hazard_assignment_previous_employee"),
+        ForeignKeyConstraint(["new_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_hazard_assignment_new_employee"),
+        ForeignKeyConstraint(["recorded_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_hazard_assignment_actor_membership"),
+        CheckConstraint("previous_employee_id IS DISTINCT FROM new_employee_id", name="ck_safety_hazard_assignment_changed"),
+        CheckConstraint("length(trim(details)) > 0", name="ck_safety_hazard_assignment_details_nonempty"),
+        Index("ix_safety_hazard_assignment_timeline", "company_id", "hazard_id", "event_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    hazard_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    previous_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    new_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    details: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class SafetyStopWorkAction(TimestampMixin, Base):
     """Immediate stop-work decision and its later controlled resumption."""
 
