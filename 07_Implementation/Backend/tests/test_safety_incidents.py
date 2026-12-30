@@ -6838,3 +6838,68 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
         ))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_(employee_ids)))
         db.commit()
+
+
+
+def test_safety_operational_restriction_requires_management_approval_before_clearance(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Restriction",
+            last_name="Imposer",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/operational-restrictions"
+    created = client.post(base, json={
+        "restriction_code": f"OR-{uuid.uuid4().hex[:10]}",
+        "restriction_type": "machinery_prohibited",
+        "severity": "critical",
+        "management_approval_required": True,
+        "reason": "Machine must remain isolated pending formal inspection.",
+        "controls": "Lock out and tag the machine.",
+        "imposed_at": now.isoformat(),
+        "imposed_by_employee_id": str(employee_id),
+        "targets": [],
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    restriction_id = uuid.UUID(created.json()["id"])
+    assert created.json()["status"] == "active"
+
+    clear_payload = {
+        "cleared_at": (now + timedelta(minutes=20)).isoformat(),
+        "clearance_notes": "Inspection and isolation checks completed; clearance authorised.",
+    }
+    blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
+    assert blocked.status_code == 409, blocked.text
+
+    approved = client.post(
+        f"{base}/{restriction_id}/management-approval",
+        params={"approved_at": (now + timedelta(minutes=10)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+
+    cleared = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["status"] == "cleared"
+    assert cleared.json()["clearance_notes"] == clear_payload["clearance_notes"]
+
+    listed = client.get(base, params={"status": "cleared"}, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == str(restriction_id) for item in listed.json())
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyOperationalRestriction).where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.id == restriction_id,
+        ))
+        db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id == employee_id))
+        db.commit()
