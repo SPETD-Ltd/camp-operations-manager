@@ -2211,6 +2211,16 @@ def transition_safety_hazard(
         )
     if payload.event_at < hazard.reported_at:
         raise HTTPException(status_code=422, detail="Hazard transition cannot predate its report.")
+    if payload.new_status == "action_assigned":
+        if hazard.assigned_to_employee_id is None:
+            raise HTTPException(status_code=422, detail="An active assignee is required when assigning corrective action.")
+        active_assignee = db.scalar(select(Employee.id).where(
+            Employee.id == hazard.assigned_to_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ))
+        if active_assignee is None:
+            raise HTTPException(status_code=409, detail="The current hazard assignee is no longer active.")
     if hazard.resolved_at is not None and payload.event_at < hazard.resolved_at:
         raise HTTPException(status_code=422, detail="Hazard transition cannot predate its resolution.")
     if payload.new_status == "closed" and hazard.status != "resolved":
@@ -2279,7 +2289,22 @@ def change_safety_hazard_status(
         ))
         if assignee is None:
             raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+        if payload.assigned_to_employee_id != hazard.assigned_to_employee_id:
+            latest_assignment_at = db.scalar(select(SafetyHazardAssignmentEvent.event_at).where(
+                SafetyHazardAssignmentEvent.company_id == company_id,
+                SafetyHazardAssignmentEvent.hazard_id == hazard_id,
+            ).order_by(SafetyHazardAssignmentEvent.event_at.desc(), SafetyHazardAssignmentEvent.id.desc()).limit(1))
+            if latest_assignment_at is not None and payload.event_at <= latest_assignment_at:
+                raise HTTPException(status_code=422, detail="Hazard assignment timestamp must follow the previous assignment event.")
+            db.add(SafetyHazardAssignmentEvent(
+                company_id=company_id, hazard_id=hazard.id,
+                previous_employee_id=hazard.assigned_to_employee_id,
+                new_employee_id=assignee, event_at=payload.event_at,
+                details=payload.notes, recorded_by_user_id=auth.user.id,
+            ))
         hazard.assigned_to_employee_id = assignee
+    elif payload.assigned_to_employee_id is not None:
+        raise HTTPException(status_code=422, detail="An assignee can only be changed when assigning the hazard.")
     previous_status = hazard.status
     previous_resolution = {
         "resolved_at": hazard.resolved_at.isoformat() if hazard.resolved_at else None,
