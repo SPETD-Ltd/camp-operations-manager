@@ -1,3 +1,10 @@
+## 30 December 2026 — Component arrangement-type assurance profiles (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-type-assurance-profiles`; based on `feat/safety-evacuation-component-assurance-gap-count-pairs` (draft PR #423).
+- Added `component_arrangement_type_assurance_profile_counts` and `arrangement_component_type_assurance_profile_counts` to the evacuation supersession register summary. Each profile preserves the selected component's joint arrangement-type, verification-status and administrative-currency composition, including unresolved values.
+- Added full-register and filtered-register regression reconciliation. Updated the safety data model and interface design. No migration required.
+- Focused guarded local validation pending. No CI run; draft only; no merge.
+
 ## 30 December 2026 — Component assurance gap count-pair summaries validated (GREEN)
 
 - Branch: `feat/safety-evacuation-component-assurance-gap-count-pairs`; based on `feat/safety-evacuation-component-assurance-coverage-thresholds` (draft PR #422).
