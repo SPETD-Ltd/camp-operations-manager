@@ -1681,6 +1681,14 @@ Validation confirms initial approval and reapproval audit events retain their re
 - No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
 
 
+## 30 December 2026 — Component arrangement assurance profiles (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-component-arrangement-assurance-profiles`; based on `feat/safety-evacuation-component-endpoint-assurance-state-pairs` (draft PR #419).
+- Added `component_arrangement_assurance_profile_counts` and `arrangement_component_assurance_profile_counts` to the evacuation supersession register summary. Each component profile records the selected arrangements' internal mix of combined verification/currency assurance states, including intermediate arrangements rather than endpoints alone. The distinct-component view counts each represented component once; the arrangement-weighted view counts each selected arrangement once according to its component profile.
+- Profiles explicitly represent unresolved values. Under register filters, a profile describes only the selected arrangements in that represented component; an unfiltered summary describes the complete component.
+- Added full-register and filtered-register regression reconciliation and updated the safety data model and interface design. No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
 ## 30 December 2026 — Component endpoint assurance-state pair distributions validated (GREEN)
 
 - Branch: `feat/safety-evacuation-component-endpoint-assurance-state-pairs`; draft PR #419, based on `feat/safety-evacuation-arrangement-component-topology-signatures` (PR #418).
