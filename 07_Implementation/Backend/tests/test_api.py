@@ -20122,6 +20122,56 @@ def test_machinery_project_assignment_and_location_history(api_context):
     )
     assert naive_lookup.status_code == 422
 
+    # A project-level activity suspension must block new machinery deployment.
+    from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
+    restriction_imposer = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"REST-{suffix}",
+            "first_name": "Safety",
+            "last_name": "Officer",
+        },
+    )
+    assert restriction_imposer.status_code == 201, restriction_imposer.text
+    restricted_asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"MP-R-{suffix}", "name": "Restricted Project Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert restricted_asset.status_code == 201, restricted_asset.text
+    with SessionLocal() as db:
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"PROJECT-REST-{suffix}",
+            restriction_type="activity_suspended",
+            severity="high",
+            status="active",
+            reason="Project activity suspended pending a safety review.",
+            imposed_at=now - timedelta(minutes=1),
+            imposed_by_employee_id=uuid.UUID(restriction_imposer.json()["id"]),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=restriction.id,
+            target_type="project",
+            project_id=uuid.UUID(project_id),
+        ))
+        db.commit()
+    blocked_assignment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{restricted_asset.json()['id']}/project-assignments",
+        headers=headers,
+        json={"project_id": project_id, "start_at": (now + timedelta(minutes=2)).isoformat(),
+              "purpose": "Attempted deployment during project suspension"},
+    )
+    assert blocked_assignment.status_code == 409, blocked_assignment.text
+    assert "safety restriction suspends activity" in blocked_assignment.json()["detail"].lower()
+
 
 def test_machinery_operational_status_history_and_as_of_lookup(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])

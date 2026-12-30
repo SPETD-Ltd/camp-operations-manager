@@ -3570,3 +3570,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_operational_restriction_requires_management_approval_before_clearance -q` — **1 passed, 65 deselected in 9.42s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+
+## 31 December 2026 — Project safety restriction machinery assignment interlock validated (GREEN)
+
+- Branch: `feat/safety-project-restriction-machinery-assignment-interlock`; based on `feat/safety-operational-restriction-lifecycle-api-after-stop-work`.
+- Machinery assignment to a project is rejected with HTTP 409 when an effective active or review-pending `activity_suspended` operational restriction targets that project. Restriction and project matching are company-scoped and evaluated at the assignment start time. Ending an existing assignment remains available so machinery can be withdrawn. No migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_project_assignment_and_location_history -q` — **1 passed, 252 deselected in 12.77s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft PR pending; no merge. Green checkpoint accepted; no retest required.
