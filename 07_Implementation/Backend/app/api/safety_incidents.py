@@ -30,6 +30,7 @@ from app.models import (
     SafetyIncidentInvestigationConclusion,
     SafetyIncidentClosureReview,
     SafetyHazard,
+    SafetyHazardAssignmentEvent,
     AuditLog,
     SafetyStopWorkAction,
     SafetyOperationalRestriction,
@@ -66,6 +67,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentTransition,
     SafetyHazardCreate,
     SafetyHazardRead,
+    SafetyHazardAssignmentChange,
+    SafetyHazardAssignmentRead,
     SafetyHazardTransition,
     SafetyHazardStatusChange,
     SafetyHazardStatusHistoryRead,
@@ -2141,6 +2144,16 @@ def create_safety_hazard(
         created_by_user_id=auth.user.id,
     )
     db.add(hazard)
+    if hazard.assigned_to_employee_id is not None:
+        db.add(SafetyHazardAssignmentEvent(
+            company_id=company_id,
+            hazard_id=hazard.id,
+            previous_employee_id=None,
+            new_employee_id=hazard.assigned_to_employee_id,
+            event_at=hazard.reported_at,
+            details="Initial assignment recorded with the hazard report.",
+            recorded_by_user_id=auth.user.id,
+        ))
     record_audit_event(
         db,
         actor_user_id=auth.user.id,
