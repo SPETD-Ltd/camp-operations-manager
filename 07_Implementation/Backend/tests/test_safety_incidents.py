@@ -5541,6 +5541,34 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         distinct_component_assurance_counts[pair] = distinct_component_assurance_counts.get(pair, 0) + 1
     assert summary["component_endpoint_assurance_state_pair_counts"] == dict(sorted(distinct_component_assurance_counts.items()))
     assert summary["arrangement_component_endpoint_assurance_state_pair_counts"] == dict(sorted(expected_arrangement_component_assurance_pairs.items()))
+    expected_component_assurance_profiles = {}
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        assurance_state = (
+            f"verification={row['verification_status'] or 'unresolved'};"
+            f"currency={row['arrangement_currency_status'] or 'unresolved'}"
+        )
+        state_counts = expected_component_assurance_profiles.setdefault(component_key, {})
+        state_counts[assurance_state] = state_counts.get(assurance_state, 0) + 1
+    def assurance_profile_signature(state_counts):
+        states = ",".join(
+            f"{state}:{state_counts[state]}" for state in sorted(state_counts)
+        )
+        return f"arrangements={sum(state_counts.values())}|states=[{states}]"
+    expected_component_assurance_profiles = {
+        key: assurance_profile_signature(state_counts)
+        for key, state_counts in expected_component_assurance_profiles.items()
+    }
+    expected_component_assurance_profile_counts = {}
+    for profile in expected_component_assurance_profiles.values():
+        expected_component_assurance_profile_counts[profile] = expected_component_assurance_profile_counts.get(profile, 0) + 1
+    expected_arrangement_component_assurance_profile_counts = {}
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        profile = expected_component_assurance_profiles[component_key]
+        expected_arrangement_component_assurance_profile_counts[profile] = expected_arrangement_component_assurance_profile_counts.get(profile, 0) + 1
+    assert summary["component_arrangement_assurance_profile_counts"] == dict(sorted(expected_component_assurance_profile_counts.items()))
+    assert summary["arrangement_component_assurance_profile_counts"] == dict(sorted(expected_arrangement_component_assurance_profile_counts.items()))
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["arrangement_count"] for item in expected_component_metrics.values()})
@@ -5744,6 +5772,29 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         expected_component_assurance_pairs[pair] = expected_component_assurance_pairs.get(pair, 0) + 1
     assert filtered_summary["component_endpoint_assurance_state_pair_counts"] == dict(sorted(expected_component_assurance_pairs.items()))
     assert filtered_summary["arrangement_component_endpoint_assurance_state_pair_counts"] == dict(sorted(expected_arrangement_component_assurance_pairs.items()))
+    filtered_component_assurance_state_counts = {}
+    for row in filtered_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        assurance_state = (
+            f"verification={row['verification_status'] or 'unresolved'};"
+            f"currency={row['arrangement_currency_status'] or 'unresolved'}"
+        )
+        state_counts = filtered_component_assurance_state_counts.setdefault(component_key, {})
+        state_counts[assurance_state] = state_counts.get(assurance_state, 0) + 1
+    filtered_component_assurance_profiles = {
+        key: assurance_profile_signature(state_counts)
+        for key, state_counts in filtered_component_assurance_state_counts.items()
+    }
+    expected_filtered_component_assurance_profile_counts = {}
+    for profile in filtered_component_assurance_profiles.values():
+        expected_filtered_component_assurance_profile_counts[profile] = expected_filtered_component_assurance_profile_counts.get(profile, 0) + 1
+    expected_filtered_arrangement_component_assurance_profile_counts = {}
+    for row in filtered_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        profile = filtered_component_assurance_profiles[component_key]
+        expected_filtered_arrangement_component_assurance_profile_counts[profile] = expected_filtered_arrangement_component_assurance_profile_counts.get(profile, 0) + 1
+    assert filtered_summary["component_arrangement_assurance_profile_counts"] == dict(sorted(expected_filtered_component_assurance_profile_counts.items()))
+    assert filtered_summary["arrangement_component_assurance_profile_counts"] == dict(sorted(expected_filtered_arrangement_component_assurance_profile_counts.items()))
 
     expected_component_endpoint_count_pairs = {}
     expected_arrangement_component_endpoint_count_pairs = {}
