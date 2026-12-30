@@ -1,3 +1,11 @@
+## 30 December 2026 — Safety hazard assignment history (implementation checkpoint)
+
+- Branch: `feat/safety-hazard-assignment-history`; base: `feat/safety-hazard-status-history-api`.
+- Added append-only, company-scoped hazard assignment events, including initial assignments, transfers, unassignments and assignment changes made during the action-assigned lifecycle transition. Added a paginated read endpoint and a controlled assignment endpoint.
+- Assignment changes require an active employee in the same company and a strictly later assignment timestamp. Resolved and closed hazards cannot be reassigned; an action-assigned hazard must retain an active owner. Database constraints enforce company-scoped references and prevent update, delete and truncate operations against assignment history.
+- Added focused regression coverage for initial assignment, reassignment, unassignment, lifecycle assignment, stale chronology, pagination and database append-only enforcement. Updated the safety data model and interface design.
+- Migration: `e2c7a9d4f610` (based on `d3a7c9e1b520`). Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_hazard_assignments_are_company_scoped_chronological_and_append_only -q` — **1 passed, 61 deselected in 12.42s**. The database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; draft only; no merge. Green checkpoint accepted; no retest required.
+
 ## 30 December 2026 — Safety hazard status history API (implementation checkpoint)
 
 - Branch: `feat/safety-hazard-status-history-api`; base: `feat/safety-hazard-status-lifecycle` (draft PR #426).
@@ -3518,3 +3526,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 12.78s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft PR #419 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 30 December 2026 — Safety hazard assignment history validated (GREEN)
+
+- Branch: `feat/safety-hazard-assignment-history`; draft PR #428, based on `feat/safety-hazard-status-history-api`.
+- Added append-only, company-scoped history for initial hazard assignment, reassignment and unassignment, with chronological event timestamps, employee/user attribution, controlled assignment APIs and database-level mutation/truncation protection.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_hazard_assignments_are_company_scoped_chronological_and_append_only -q` — **1 passed, 61 deselected in 12.42s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft PR #428 remains open and unmerged. Green checkpoint accepted; no retest required.

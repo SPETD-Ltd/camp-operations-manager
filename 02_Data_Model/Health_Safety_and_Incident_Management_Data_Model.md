@@ -1871,3 +1871,13 @@ Hazard status changes must follow a controlled sequence rather than allowing arb
 ### Hazard status history retrieval
 
 The hazard status history is exposed from the append-only audit log records associated with the company-scoped hazard entity. Each history entry preserves the authenticated actor, prior and new status, operational event timestamp, server recording timestamp, factual transition notes and any assignment context. Reopening from resolved to assessment retains the previous resolution evidence in the history entry even though the current hazard record clears its active resolution fields. The read endpoint is company-scoped, requires the safety incident read permission and supports bounded offset pagination. Audit request metadata such as IP address and user-agent is not exposed through this operational history view.
+
+
+### Hazard assignment history
+
+Hazard responsibility is maintained on the current hazard record and every assignment change is also preserved as an append-only, company-scoped assignment event. The history records the previous and new employee, operational event time, factual reason and authenticated recording user. An initial assignee supplied with the report is recorded at the report timestamp. Reassignment and unassignment require an active hazard; resolved and closed hazards cannot be reassigned, and a hazard in the action-assigned state must retain an active owner. The read API is paginated and chronologically ordered. Database constraints enforce company scope and reject mutation or truncation of assignment history.
+
+
+### Hazard assignment history
+
+Hazard responsibility is maintained on the current hazard record and every assignment change is also preserved as an append-only, company-scoped assignment event. The history records the previous and new employee, operational event time, factual reason and authenticated recording user. An initial assignee supplied with the report is recorded at the report timestamp. Reassignment and unassignment require an active hazard; resolved and closed hazards cannot be reassigned, and a hazard in the action-assigned state must retain an active owner. The read API is paginated and chronologically ordered. Database constraints enforce company scope and reject mutation or truncation of assignment history.

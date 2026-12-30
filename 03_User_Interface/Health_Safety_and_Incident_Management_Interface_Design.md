@@ -1669,3 +1669,13 @@ The hazard detail view must provide explicit lifecycle actions appropriate to th
 ### Hazard status history
 
 On the hazard detail view, show a chronological, paginated status history with the prior and new status, operational event time, recorded time, acting user, factual notes and assignment context. When a resolved hazard is returned to assessment, retain the earlier resolution evidence visibly in that historical entry while the current record reflects that it is no longer resolved. History is read-only and follows the user's company-scoped safety read permission.
+
+
+### Hazard assignment history
+
+The hazard detail view must show the current responsible employee and a chronological, read-only assignment history. Authorised managers can assign, transfer or remove responsibility on an active hazard, recording the event time and a factual reason. Show both the previous and new assignee for each event, including an initial assignment made when the hazard is reported. Do not permit reassignment after resolution or closure, and do not allow an action-assigned hazard to be left without an active owner. Provide bounded pagination for long histories.
+
+
+### Hazard assignment history
+
+The hazard detail view must show the current responsible employee and a chronological, read-only assignment history. Authorised managers can assign, transfer or remove responsibility on an active hazard, recording the event time and a factual reason. Show both the previous and new assignee for each event, including an initial assignment made when the hazard is reported. Do not permit reassignment after resolution or closure, and do not allow an action-assigned hazard to be left without an active owner. Provide bounded pagination for long histories.

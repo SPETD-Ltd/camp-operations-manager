@@ -430,6 +430,11 @@ def api_context():
         db.execute(delete(MachineryOperationalStatusEvent).where(MachineryOperationalStatusEvent.company_id == company_id))
         db.execute(delete(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id))
         db.execute(delete(SafetyStopWorkAction).where(SafetyStopWorkAction.company_id == company_id))
+        # Assignment history is immutable in normal operation; remove isolated
+        # test-company events before deleting their hazard parents.
+        db.execute(text("ALTER TABLE safety_hazard_assignment_events DISABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_hazard_assignment_events WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("ALTER TABLE safety_hazard_assignment_events ENABLE TRIGGER USER"))
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id))
         db.execute(delete(MachineryMeterReadingCorrection).where(MachineryMeterReadingCorrection.company_id == company_id))
         db.execute(delete(MachineryMeterReading).where(MachineryMeterReading.company_id == company_id))

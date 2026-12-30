@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -6470,4 +6470,136 @@ def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolutio
     with SessionLocal() as db:
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id == uuid.UUID(hazard_id)))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
+
+def test_safety_hazard_assignments_are_company_scoped_chronological_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_one_id, employee_two_id = uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add_all([
+            Employee(
+                id=employee_one_id, company_id=company_id,
+                employee_number=f"HAZASG-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Initial", last_name="Assignee", is_active=True,
+            ),
+            Employee(
+                id=employee_two_id, company_id=company_id,
+                employee_number=f"HAZASG-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Replacement", last_name="Assignee", is_active=True,
+            ),
+        ])
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    created = client.post(base, json={
+        "hazard_code": f"HAZ-ASG-{uuid.uuid4().hex[:8]}",
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_one_id),
+        "assigned_to_employee_id": str(employee_one_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "A damaged machine guard leaves a moving part exposed.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    hazard_id = created.json()["id"]
+    assignment_url = f"{base}/{hazard_id}/assignments"
+
+    initial = client.get(assignment_url, headers=api_context["headers"])
+    assert initial.status_code == 200, initial.text
+    assert len(initial.json()) == 1
+    assert initial.json()[0]["previous_employee_id"] is None
+    assert initial.json()[0]["new_employee_id"] == str(employee_one_id)
+
+    reassigned = client.post(assignment_url, json={
+        "assigned_to_employee_id": str(employee_two_id),
+        "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Responsibility transferred to the workshop supervisor.",
+    }, headers=api_context["headers"])
+    assert reassigned.status_code == 201, reassigned.text
+    assert reassigned.json()["previous_employee_id"] == str(employee_one_id)
+    assert reassigned.json()["new_employee_id"] == str(employee_two_id)
+
+    stale = client.post(assignment_url, json={
+        "assigned_to_employee_id": str(employee_one_id),
+        "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "A stale assignment event must be rejected.",
+    }, headers=api_context["headers"])
+    assert stale.status_code == 422, stale.text
+
+    unassigned = client.post(assignment_url, json={
+        "assigned_to_employee_id": None,
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "notes": "Responsibility removed pending a formal action owner.",
+    }, headers=api_context["headers"])
+    assert unassigned.status_code == 201, unassigned.text
+    assert unassigned.json()["previous_employee_id"] == str(employee_two_id)
+    assert unassigned.json()["new_employee_id"] is None
+
+    assessed = client.post(f"{base}/{hazard_id}/status", json={
+        "status": "under_assessment",
+        "event_at": (now + timedelta(minutes=2, seconds=30)).isoformat(),
+        "notes": "The reported hazard is being assessed before corrective action is assigned.",
+    }, headers=api_context["headers"])
+    assert assessed.status_code == 200, assessed.text
+
+    assigned_status = client.post(f"{base}/{hazard_id}/status", json={
+        "status": "action_assigned",
+        "assigned_to_employee_id": str(employee_two_id),
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "notes": "Corrective action assigned to the workshop supervisor.",
+    }, headers=api_context["headers"])
+    assert assigned_status.status_code == 200, assigned_status.text
+
+    prohibited_unassign = client.post(assignment_url, json={
+        "assigned_to_employee_id": None,
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "notes": "Cannot remove the owner of an assigned action.",
+    }, headers=api_context["headers"])
+    assert prohibited_unassign.status_code == 409, prohibited_unassign.text
+
+    history = client.get(assignment_url, headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    rows = history.json()
+    assert len(rows) == 4
+    assert [row["new_employee_id"] for row in rows] == [
+        str(employee_one_id), str(employee_two_id), None, str(employee_two_id)
+    ]
+    assert all(row["recorded_by_user_id"] for row in rows)
+
+    paged = client.get(f"{assignment_url}?limit=2&offset=1", headers=api_context["headers"])
+    assert paged.status_code == 200, paged.text
+    assert [row["new_employee_id"] for row in paged.json()] == [str(employee_two_id), None]
+
+    with SessionLocal() as db:
+        event_id = uuid.UUID(rows[0]["id"])
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE safety_hazard_assignment_events SET details = 'rewritten' WHERE id = :id"),
+                {"id": event_id},
+            )
+            db.flush()
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("DELETE FROM safety_hazard_assignment_events WHERE id = :id"),
+                {"id": event_id},
+            )
+            db.flush()
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_hazard_assignment_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyHazardAssignmentEvent).where(
+            SafetyHazardAssignmentEvent.company_id == company_id,
+            SafetyHazardAssignmentEvent.hazard_id == uuid.UUID(hazard_id),
+        ))
+        db.execute(delete(SafetyHazard).where(
+            SafetyHazard.company_id == company_id,
+            SafetyHazard.id == uuid.UUID(hazard_id),
+        ))
+        db.execute(text("ALTER TABLE safety_hazard_assignment_events ENABLE TRIGGER USER"))
+        db.execute(delete(Employee).where(
+            Employee.company_id == company_id,
+            Employee.id.in_([employee_one_id, employee_two_id]),
+        ))
         db.commit()
