@@ -1876,3 +1876,8 @@ The hazard status history is exposed from the append-only audit log records asso
 ### Hazard assignment history
 
 Hazard responsibility is maintained on the current hazard record and every assignment change is also preserved as an append-only, company-scoped assignment event. The history records the previous and new employee, operational event time, factual reason and authenticated recording user. An initial assignee supplied with the report is recorded at the report timestamp. Reassignment and unassignment require an active hazard; resolved and closed hazards cannot be reassigned, and a hazard in the action-assigned state must retain an active owner. The read API is paginated and chronologically ordered. Database constraints enforce company scope and reject mutation or truncation of assignment history.
+
+
+### Hazard assignment history
+
+Hazard responsibility is maintained on the current hazard record and every assignment change is also preserved as an append-only, company-scoped assignment event. The history records the previous and new employee, operational event time, factual reason and authenticated recording user. An initial assignee supplied with the report is recorded at the report timestamp. Reassignment and unassignment require an active hazard; resolved and closed hazards cannot be reassigned, and a hazard in the action-assigned state must retain an active owner. The read API is paginated and chronologically ordered. Database constraints enforce company scope and reject mutation or truncation of assignment history.
