@@ -37,6 +37,7 @@ from app.models import (
     SafetyStopWorkAction,
     SafetyStopWorkTarget,
     SafetyOperationalRestriction,
+    SafetyRestrictionTarget,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -80,6 +81,9 @@ from app.schemas.safety_incident import (
     SafetyStopWorkActionCreate,
     SafetyStopWorkActionRead,
     SafetyStopWorkResumeCreate,
+    SafetyOperationalRestrictionCreate,
+    SafetyOperationalRestrictionClearCreate,
+    SafetyOperationalRestrictionRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2819,6 +2823,242 @@ def resume_safety_stop_work_action(
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Stop-work resumption conflicts with required evidence.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+operational_restrictions_router = APIRouter(
+    prefix="/companies/{company_id}/safety/operational-restrictions",
+    tags=["Safety Operational Restrictions"],
+)
+
+
+def _restriction_read(db: Session, restriction: SafetyOperationalRestriction) -> dict:
+    return {
+        **{column.name: getattr(restriction, column.name) for column in restriction.__table__.columns},
+        "targets": db.scalars(
+            select(SafetyRestrictionTarget).where(
+                SafetyRestrictionTarget.company_id == restriction.company_id,
+                SafetyRestrictionTarget.restriction_id == restriction.id,
+            ).order_by(SafetyRestrictionTarget.target_type, SafetyRestrictionTarget.id)
+        ).all(),
+    }
+
+
+@operational_restrictions_router.post("", response_model=SafetyOperationalRestrictionRead, status_code=201)
+def create_safety_operational_restriction(
+    company_id: UUID,
+    payload: SafetyOperationalRestrictionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    employee = db.scalar(select(Employee.id).where(
+        Employee.id == payload.imposed_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Active imposing employee not found in this company.")
+    if payload.hazard_id is not None:
+        hazard = db.scalar(select(SafetyHazard.id).where(
+            SafetyHazard.id == payload.hazard_id, SafetyHazard.company_id == company_id,
+        ))
+        if hazard is None:
+            raise HTTPException(status_code=404, detail="Linked hazard not found in this company.")
+    if payload.stop_work_action_id is not None:
+        action = db.scalar(select(SafetyStopWorkAction.id).where(
+            SafetyStopWorkAction.id == payload.stop_work_action_id,
+            SafetyStopWorkAction.company_id == company_id,
+        ))
+        if action is None:
+            raise HTTPException(status_code=404, detail="Linked stop-work action not found in this company.")
+
+    target_models = {
+        "employee": Employee,
+        "machine": MachineryAsset,
+        "project": Project,
+        "location": ProjectLocation,
+        "department": Department,
+    }
+    target_fields = {
+        "employee": "employee_id",
+        "machine": "machinery_asset_id",
+        "project": "project_id",
+        "location": "project_location_id",
+        "department": "department_id",
+    }
+    for target in payload.targets:
+        model = target_models[target.target_type]
+        exists = db.scalar(select(model.id).where(
+            model.id == target.target_id, model.company_id == company_id,
+        ))
+        if exists is None:
+            raise HTTPException(status_code=404, detail=f"Restriction {target.target_type} target not found in this company.")
+
+    restriction = SafetyOperationalRestriction(
+        company_id=company_id,
+        restriction_code=payload.restriction_code,
+        hazard_id=payload.hazard_id,
+        stop_work_action_id=payload.stop_work_action_id,
+        restriction_type=payload.restriction_type,
+        severity=payload.severity,
+        status="active",
+        management_approval_required=payload.management_approval_required,
+        reason=payload.reason,
+        scope_code=payload.scope_code,
+        controls=payload.controls,
+        imposed_at=payload.imposed_at,
+        review_due_at=payload.review_due_at,
+        expires_at=payload.expires_at,
+        imposed_by_employee_id=payload.imposed_by_employee_id,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(restriction)
+    db.flush()
+    for target in payload.targets:
+        db.add(SafetyRestrictionTarget(
+            company_id=company_id,
+            restriction_id=restriction.id,
+            target_type=target.target_type,
+            **{target_fields[target.target_type]: target.target_id},
+        ))
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_restriction.imposed", entity_type="safety_operational_restriction",
+        entity_id=restriction.id,
+        details={"restriction_code": restriction.restriction_code, "restriction_type": restriction.restriction_type,
+                 "severity": restriction.severity, "target_count": len(payload.targets)},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(restriction)
+        return _restriction_read(db, restriction)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Restriction code already exists or target conflicts with an existing record.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@operational_restrictions_router.get("", response_model=list[SafetyOperationalRestrictionRead])
+def list_safety_operational_restrictions(
+    company_id: UUID,
+    restriction_status: str | None = Query(default=None, alias="status", pattern="^(active|review_pending|cleared|expired|cancelled)$"),
+    severity: str | None = Query(default=None, pattern="^(critical|high|moderate|low)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    statement = select(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id)
+    if restriction_status is not None:
+        statement = statement.where(SafetyOperationalRestriction.status == restriction_status)
+    if severity is not None:
+        statement = statement.where(SafetyOperationalRestriction.severity == severity)
+    records = db.scalars(statement.order_by(
+        SafetyOperationalRestriction.imposed_at.desc(), SafetyOperationalRestriction.id.desc()
+    ).offset(offset).limit(limit)).all()
+    return [_restriction_read(db, item) for item in records]
+
+
+@operational_restrictions_router.get("/{restriction_id}", response_model=SafetyOperationalRestrictionRead)
+def get_safety_operational_restriction(
+    company_id: UUID,
+    restriction_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    restriction = db.scalar(select(SafetyOperationalRestriction).where(
+        SafetyOperationalRestriction.id == restriction_id,
+        SafetyOperationalRestriction.company_id == company_id,
+    ))
+    if restriction is None:
+        raise HTTPException(status_code=404, detail="Operational restriction not found.")
+    return _restriction_read(db, restriction)
+
+
+@operational_restrictions_router.post("/{restriction_id}/management-approval", response_model=SafetyOperationalRestrictionRead)
+def approve_safety_operational_restriction_clearance(
+    company_id: UUID,
+    restriction_id: UUID,
+    request: Request,
+    approved_at: datetime = Query(...),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    if approved_at.tzinfo is None or approved_at.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="Management approval timestamp must include a timezone.")
+    restriction = db.scalar(select(SafetyOperationalRestriction).where(
+        SafetyOperationalRestriction.id == restriction_id,
+        SafetyOperationalRestriction.company_id == company_id,
+    ).with_for_update())
+    if restriction is None:
+        raise HTTPException(status_code=404, detail="Operational restriction not found.")
+    if restriction.status not in {"active", "review_pending"} or not restriction.management_approval_required:
+        raise HTTPException(status_code=409, detail="This restriction is not awaiting management approval.")
+    if approved_at < restriction.imposed_at:
+        raise HTTPException(status_code=422, detail="Management approval cannot predate the restriction.")
+    restriction.management_approved_by_user_id = auth.user.id
+    restriction.management_approved_at = approved_at
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_restriction.clearance_approved", entity_type="safety_operational_restriction",
+        entity_id=restriction.id, details={"approved_at": approved_at.isoformat()},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    db.commit()
+    db.refresh(restriction)
+    return _restriction_read(db, restriction)
+
+
+@operational_restrictions_router.post("/{restriction_id}/clear", response_model=SafetyOperationalRestrictionRead)
+def clear_safety_operational_restriction(
+    company_id: UUID,
+    restriction_id: UUID,
+    payload: SafetyOperationalRestrictionClearCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    restriction = db.scalar(select(SafetyOperationalRestriction).where(
+        SafetyOperationalRestriction.id == restriction_id,
+        SafetyOperationalRestriction.company_id == company_id,
+    ).with_for_update())
+    if restriction is None:
+        raise HTTPException(status_code=404, detail="Operational restriction not found.")
+    if restriction.status not in {"active", "review_pending"}:
+        raise HTTPException(status_code=409, detail="Only an active or review-pending restriction can be cleared.")
+    if payload.cleared_at < restriction.imposed_at:
+        raise HTTPException(status_code=422, detail="Clearance cannot predate restriction imposition.")
+    if restriction.management_approval_required and restriction.management_approved_by_user_id is None:
+        raise HTTPException(status_code=409, detail="Management approval is required before restriction clearance.")
+    restriction.status = "cleared"
+    restriction.cleared_at = payload.cleared_at
+    restriction.cleared_by_user_id = auth.user.id
+    restriction.clearance_notes = payload.clearance_notes
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_restriction.cleared", entity_type="safety_operational_restriction",
+        entity_id=restriction.id,
+        details={"cleared_at": payload.cleared_at.isoformat(), "management_approval_required": restriction.management_approval_required},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(restriction)
+        return _restriction_read(db, restriction)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Restriction clearance conflicts with required evidence.")
     except Exception:
         db.rollback()
         raise
