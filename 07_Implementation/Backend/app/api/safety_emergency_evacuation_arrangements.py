@@ -1305,6 +1305,17 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         )
         return f"arrangements={sum(state_counts.values())}|states=[{states}]"
 
+    def arrangement_assurance_coverage(state_counts):
+        arrangement_count = sum(state_counts.values())
+        assured_count = state_counts.get("verification=verified;currency=current", 0)
+        if assured_count == arrangement_count:
+            coverage_class = "complete"
+        elif assured_count:
+            coverage_class = "partial"
+        else:
+            coverage_class = "none"
+        return coverage_class, assured_count
+
     component_metrics = {}
     for row in total_rows:
         component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
@@ -1325,6 +1336,12 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             "arrangement_assurance_profile": arrangement_assurance_profile_signature(
                 component_assurance_state_counts[component_key]
             ),
+            "arrangement_assurance_coverage_class": arrangement_assurance_coverage(
+                component_assurance_state_counts[component_key]
+            )[0],
+            "assured_arrangement_count": arrangement_assurance_coverage(
+                component_assurance_state_counts[component_key]
+            )[1],
         }
 
     def count_components_by(field):
@@ -1485,6 +1502,21 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
 
+    def count_component_arrangement_assurance_coverage_classes():
+        counts = {}
+        for metrics in component_metrics.values():
+            coverage_class = metrics["arrangement_assurance_coverage_class"]
+            counts[coverage_class] = counts.get(coverage_class, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangement_component_assurance_coverage_classes():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            coverage_class = component_metrics[component_key]["arrangement_assurance_coverage_class"]
+            counts[coverage_class] = counts.get(coverage_class, 0) + 1
+        return dict(sorted(counts.items()))
+
     def count_component_arrangement_assurance_profiles():
         counts = {}
         for metrics in component_metrics.values():
@@ -1555,6 +1587,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_endpoint_operational_state_pair_counts": count_component_endpoint_operational_state_pairs(),
         "component_endpoint_assurance_state_pair_counts": count_component_endpoint_assurance_state_pairs(),
         "component_arrangement_assurance_profile_counts": count_component_arrangement_assurance_profiles(),
+        "component_arrangement_assurance_coverage_class_counts": count_component_arrangement_assurance_coverage_classes(),
         "component_endpoint_count_pair_counts": count_component_endpoint_count_pairs(),
         "component_root_arrangement_type_counts": count_component_status_by("root_arrangement_type"),
         "component_terminal_arrangement_type_counts": count_component_status_by("terminal_arrangement_type"),
@@ -1594,6 +1627,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_endpoint_operational_state_pair_counts": count_arrangement_component_endpoint_operational_state_pairs(),
         "arrangement_component_endpoint_assurance_state_pair_counts": count_arrangement_component_endpoint_assurance_state_pairs(),
         "arrangement_component_assurance_profile_counts": count_arrangement_component_assurance_profiles(),
+        "arrangement_component_assurance_coverage_class_counts": count_arrangement_component_assurance_coverage_classes(),
         "arrangement_component_endpoint_count_pair_counts": count_arrangement_component_endpoint_count_pairs(),
         "arrangement_component_root_arrangement_type_counts": count_arrangement_component_status_values("root_arrangement_type"),
         "arrangement_component_terminal_arrangement_type_counts": count_arrangement_component_status_values("terminal_arrangement_type"),
