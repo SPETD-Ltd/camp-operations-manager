@@ -6437,6 +6437,36 @@ def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolutio
     assert reopened.json()["resolved_at"] is None
     assert reopened.json()["resolution_notes"] is None
 
+    history = client.get(
+        f"{base}/{hazard_id}/status-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    history_rows = history.json()
+    assert [row["new_status"] for row in history_rows] == [
+        "acknowledged", "under_assessment", "resolved", "under_assessment"
+    ]
+    assert [row["previous_status"] for row in history_rows] == [
+        "reported", "acknowledged", "under_assessment", "resolved"
+    ]
+    assert [row["notes"] for row in history_rows][-1] == (
+        "Follow-up inspection identified continuing leakage."
+    )
+    assert history_rows[-1]["previous_resolution"]["resolution_notes"] == (
+        "Hose replaced, pressure tested and work area inspected."
+    )
+    assert all(row["actor_user_id"] for row in history_rows)
+    assert all(row["recorded_at"] for row in history_rows)
+
+    limited_history = client.get(
+        f"{base}/{hazard_id}/status-history?limit=2&offset=1",
+        headers=api_context["headers"],
+    )
+    assert limited_history.status_code == 200, limited_history.text
+    assert [row["new_status"] for row in limited_history.json()] == [
+        "under_assessment", "resolved"
+    ]
+
     with SessionLocal() as db:
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id == uuid.UUID(hazard_id)))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
