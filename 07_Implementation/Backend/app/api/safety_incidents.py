@@ -2290,6 +2290,8 @@ def change_safety_hazard_status(
         if assignee is None:
             raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
         if payload.assigned_to_employee_id != hazard.assigned_to_employee_id:
+            if payload.event_at <= hazard.reported_at:
+                raise HTTPException(status_code=422, detail="Hazard assignment timestamp must follow the report timestamp.")
             latest_assignment_at = db.scalar(select(SafetyHazardAssignmentEvent.event_at).where(
                 SafetyHazardAssignmentEvent.company_id == company_id,
                 SafetyHazardAssignmentEvent.hazard_id == hazard_id,
