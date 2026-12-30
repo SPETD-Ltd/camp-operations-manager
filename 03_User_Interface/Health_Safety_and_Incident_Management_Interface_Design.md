@@ -1622,6 +1622,10 @@ Display the joint number of arrangements and supersession links in the connected
 Display a joint structural signature for the connected component associated with each selected arrangement. Each selected arrangement contributes once. Use stable arrangement-count, supersession-count, root-count and terminal-count labels so component size, link count and endpoint shape remain visible together rather than as disconnected marginal distributions.
 
 
+### Component arrangement assurance coverage
+
+Provide a concise management summary of assurance coverage across each represented supersession component. An arrangement counts as assured only when its verification status is verified and its administrative currency status is current. Classify a component as complete when all selected arrangements are assured, partial when at least one but not all are assured, and none when no selected arrangement is assured. Show both distinct-component and arrangement-weighted distributions. Filtered views must clearly reflect only the arrangements selected by the active filters. Keep the detailed arrangement assurance profile available for investigation of the underlying states.
+
 ### Component arrangement assurance profiles
 
 Display each represented supersession component's internal assurance composition, not only its root and terminal states. Combine each selected arrangement's verification status and administrative currency status into an assurance state, then show the count of arrangements in each state and the total selected arrangement count. Provide a distinct-component distribution and an arrangement-weighted distribution. When register filters are active, label the profile as describing the selected arrangements in each component; the unfiltered summary represents the complete component. Show unresolved values explicitly.
