@@ -6214,3 +6214,67 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2], "guard_prior_id": created_ids[3], "unverified_replacement_id": created_ids[4]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements ENABLE TRIGGER USER"))
         db.commit()
+
+
+
+def test_safety_hazard_reporting_api_is_company_scoped_and_supports_filtered_register(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"HAZAPI-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Hazard",
+            last_name="Reporter",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    created = client.post(base, json={
+        "hazard_code": f" haz-api-{uuid.uuid4().hex[:8]} ",
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": " machinery ",
+        "severity": "high",
+        "description": "  Hydraulic hose is leaking beside the operating area.  ",
+        "immediate_action": "  Machine isolated and area kept clear.  ",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    hazard = created.json()
+    assert hazard["hazard_code"].startswith("HAZ-API-")
+    assert hazard["status"] == "reported"
+    assert hazard["category"] == "machinery"
+    assert hazard["description"] == "Hydraulic hose is leaking beside the operating area."
+    assert hazard["immediate_action"] == "Machine isolated and area kept clear."
+
+    listed = client.get(base, params={"status": "reported", "severity": "high", "category": "machinery"}, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert hazard["id"] in [row["id"] for row in listed.json()]
+
+    fetched = client.get(f"{base}/{hazard['id']}", headers=api_context["headers"])
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["id"] == hazard["id"]
+
+    invalid_range = client.get(base, params={
+        "reported_from": (now + timedelta(days=1)).isoformat(),
+        "reported_to": now.isoformat(),
+    }, headers=api_context["headers"])
+    assert invalid_range.status_code == 422, invalid_range.text
+
+    naive_timestamp = client.post(base, json={
+        "hazard_code": f"HAZ-NAIVE-{uuid.uuid4().hex[:6]}",
+        "reported_at": now.replace(tzinfo=None).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "moderate",
+        "description": "A report with an invalid naive timestamp.",
+    }, headers=api_context["headers"])
+    assert naive_timestamp.status_code == 422, naive_timestamp.text
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id == uuid.UUID(hazard["id"])))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
