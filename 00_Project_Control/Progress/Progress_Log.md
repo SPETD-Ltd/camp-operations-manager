@@ -3526,3 +3526,20 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 12.78s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft PR #419 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 30 December 2026 — Safety hazard assignment history validated (GREEN)
+
+- Branch: `feat/safety-hazard-assignment-history`; draft PR #428, based on `feat/safety-hazard-status-history-api`.
+- Added append-only, company-scoped history for initial hazard assignment, reassignment and unassignment, with chronological event timestamps, employee/user attribution, controlled assignment APIs and database-level mutation/truncation protection.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_hazard_assignments_are_company_scoped_chronological_and_append_only -q` — **1 passed, 61 deselected in 12.42s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft PR #428 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 30 December 2026 — Safety hazard risk assessment history implementation checkpoint
+
+- Branch: `feat/safety-hazard-risk-assessment-history`, based on `feat/safety-hazard-assignment-history` (PR #428).
+- Added immutable company-scoped risk assessment snapshots with inherent and residual likelihood/consequence values, controls considered, factual notes, assessor attribution and optional review due time. Added controlled create and paginated chronological read APIs, timestamp ordering, active same-company assessor validation, closed-hazard protection and database append-only triggers.
+- Added regression coverage and updated the safety data model and interface design. Migration `f4b8d2a6c910` follows `e2c7a9d4f610`.
+- Focused guarded local validation pending. No CI run; draft only; no merge.
