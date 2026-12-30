@@ -5569,6 +5569,48 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         expected_arrangement_component_assurance_profile_counts[profile] = expected_arrangement_component_assurance_profile_counts.get(profile, 0) + 1
     assert summary["component_arrangement_assurance_profile_counts"] == dict(sorted(expected_component_assurance_profile_counts.items()))
     assert summary["arrangement_component_assurance_profile_counts"] == dict(sorted(expected_arrangement_component_assurance_profile_counts.items()))
+    expected_component_assurance_coverage_class_counts = {}
+    for component_key, state_counts in expected_component_assurance_profiles.items():
+        # Reconstruct the selected arrangement assurance coverage from the register rows.
+        component_rows = [
+            row for row in register_rows
+            if tuple(sorted(row["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            row["verification_status"] == "verified"
+            and row["arrangement_currency_status"] == "current"
+            for row in component_rows
+        )
+        coverage_class = (
+            "complete" if assured_count == len(component_rows)
+            else "partial" if assured_count
+            else "none"
+        )
+        expected_component_assurance_coverage_class_counts[coverage_class] = (
+            expected_component_assurance_coverage_class_counts.get(coverage_class, 0) + 1
+        )
+    expected_arrangement_component_assurance_coverage_class_counts = {}
+    for row in register_rows:
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        component_rows = [
+            item for item in register_rows
+            if tuple(sorted(item["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            item["verification_status"] == "verified"
+            and item["arrangement_currency_status"] == "current"
+            for item in component_rows
+        )
+        coverage_class = (
+            "complete" if assured_count == len(component_rows)
+            else "partial" if assured_count
+            else "none"
+        )
+        expected_arrangement_component_assurance_coverage_class_counts[coverage_class] = (
+            expected_arrangement_component_assurance_coverage_class_counts.get(coverage_class, 0) + 1
+        )
+    assert summary["component_arrangement_assurance_coverage_class_counts"] == dict(sorted(expected_component_assurance_coverage_class_counts.items()))
+    assert summary["arrangement_component_assurance_coverage_class_counts"] == dict(sorted(expected_arrangement_component_assurance_coverage_class_counts.items()))
     assert summary["component_arrangement_count_counts"] == {
         str(value): sum(item["arrangement_count"] == value for item in expected_component_metrics.values())
         for value in sorted({item["arrangement_count"] for item in expected_component_metrics.values()})
@@ -5795,6 +5837,75 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         expected_filtered_arrangement_component_assurance_profile_counts[profile] = expected_filtered_arrangement_component_assurance_profile_counts.get(profile, 0) + 1
     assert filtered_summary["component_arrangement_assurance_profile_counts"] == dict(sorted(expected_filtered_component_assurance_profile_counts.items()))
     assert filtered_summary["arrangement_component_assurance_profile_counts"] == dict(sorted(expected_filtered_arrangement_component_assurance_profile_counts.items()))
+    expected_filtered_component_assurance_coverage_class_counts = {}
+    for component_key, state_counts in filtered_component_assurance_state_counts.items():
+        component_rows = [
+            row for row in filtered_register.json()
+            if tuple(sorted(row["component_arrangement_ids"])) == component_key
+        ]
+        assured_count = sum(
+            row["verification_status"] == "verified"
+            and row["arrangement_currency_status"] == "current"
+            for row in component_rows
+        )
+        coverage_class = (
+            "complete" if assured_count == len(component_rows)
+            else "partial" if assured_count
+            else "none"
+        )
+        expected_filtered_component_assurance_coverage_class_counts[coverage_class] = (
+            expected_filtered_component_assurance_coverage_class_counts.get(coverage_class, 0) + 1
+        )
+    expected_filtered_arrangement_component_assurance_coverage_class_counts = {}
+    for row in filtered_register.json():
+        component_key = tuple(sorted(row["component_arrangement_ids"]))
+        expected_filtered_arrangement_component_assurance_coverage_class_counts[
+            next(
+                coverage_class
+                for coverage_class, count in expected_filtered_component_assurance_coverage_class_counts.items()
+                if count and any(
+                    tuple(sorted(item["component_arrangement_ids"])) == component_key
+                    and (
+                        ("complete" if all(
+                            candidate["verification_status"] == "verified"
+                            and candidate["arrangement_currency_status"] == "current"
+                            for candidate in filtered_register.json()
+                            if tuple(sorted(candidate["component_arrangement_ids"])) == component_key
+                        ) else "partial" if any(
+                            candidate["verification_status"] == "verified"
+                            and candidate["arrangement_currency_status"] == "current"
+                            for candidate in filtered_register.json()
+                            if tuple(sorted(candidate["component_arrangement_ids"])) == component_key
+                        ) else "none") == coverage_class
+                    )
+                    for item in [row]
+                )
+            )
+        ] = expected_filtered_arrangement_component_assurance_coverage_class_counts.get(
+            next(
+                coverage_class
+                for coverage_class in expected_filtered_component_assurance_coverage_class_counts
+                if any(
+                    tuple(sorted(candidate["component_arrangement_ids"])) == component_key
+                    and (
+                        ("complete" if all(
+                            peer["verification_status"] == "verified"
+                            and peer["arrangement_currency_status"] == "current"
+                            for peer in filtered_register.json()
+                            if tuple(sorted(peer["component_arrangement_ids"])) == component_key
+                        ) else "partial" if any(
+                            peer["verification_status"] == "verified"
+                            and peer["arrangement_currency_status"] == "current"
+                            for peer in filtered_register.json()
+                            if tuple(sorted(peer["component_arrangement_ids"])) == component_key
+                        ) else "none") == coverage_class
+                    )
+                    for candidate in [row]
+                )
+            ), 0
+        ) + 1
+    assert filtered_summary["component_arrangement_assurance_coverage_class_counts"] == dict(sorted(expected_filtered_component_assurance_coverage_class_counts.items()))
+    assert filtered_summary["arrangement_component_assurance_coverage_class_counts"] == dict(sorted(expected_filtered_arrangement_component_assurance_coverage_class_counts.items()))
 
     expected_component_endpoint_count_pairs = {}
     expected_arrangement_component_endpoint_count_pairs = {}
