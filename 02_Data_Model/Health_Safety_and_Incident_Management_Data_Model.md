@@ -1842,3 +1842,16 @@ The supersession register summary reports the internal assurance composition of 
 ### Distinct-component and arrangement-weighted endpoint assurance-state pair distributions
 
 The supersession register summary reports the joint administrative assurance state of each connected component's root and terminal endpoints in two views. `component_endpoint_assurance_state_pair_counts` counts each distinct component once; `arrangement_component_endpoint_assurance_state_pair_counts` counts each selected arrangement once using its component's endpoint states. Each endpoint state combines verification status and administrative currency status, with missing or ambiguous values represented as `unresolved`. This preserves assurance combinations at component level while distinguishing component frequency from arrangement-weighted exposure.
+
+
+---
+
+# Implementation Addendum — Hazard Reporting API (30 December 2026)
+
+**Status:** Initial company-scoped hazard reporting endpoints implemented; lifecycle management, stop-work and restriction APIs remain separate follow-on work.
+
+- The hazard register supports company-scoped listing, filtering by status, severity, category, machinery asset, reporter and assignee, timezone-aware report-date bounds, text search and bounded pagination.
+- Hazard creation requires a unique company hazard code, an active in-company reporting employee, a configurable category value, severity, factual description and timezone-aware report timestamp. Optional assignee and operational references are validated against the same company.
+- New reports begin in `reported` status. The API preserves immediate-action text without treating it as a substitute for a formal stop-work record.
+- Creation is audited with the authenticated user and request context. Read and manage permissions are checked independently. No schema migration is required.
+- Automatic hazard-code allocation, report attachments, lifecycle transitions, assignment history, notifications and offline capture are not included in this slice.
