@@ -1,3 +1,11 @@
+## 30 December 2026 — Safety hazard status history API (implementation checkpoint)
+
+- Branch: `feat/safety-hazard-status-history-api`; base: `feat/safety-hazard-status-lifecycle` (draft PR #426).
+- Added a company-scoped, read-permission-protected status-history endpoint backed by the append-only audit log. It exposes actor, prior/new status, operational event time, recording time, factual notes, assignment context and retained prior-resolution evidence.
+- Added bounded offset pagination and regression assertions for chronological states, reopening evidence and pagination.
+- Updated the safety data model and interface design. No migration required.
+- Focused guarded local validation pending. No CI run; draft only; no merge.
+
 ## 30 December 2026 — Controlled safety hazard status lifecycle validated (GREEN)
 
 - Branch: `feat/safety-hazard-status-lifecycle`; base: `feat/safety-hazard-reporting-api` (draft PR #425).
