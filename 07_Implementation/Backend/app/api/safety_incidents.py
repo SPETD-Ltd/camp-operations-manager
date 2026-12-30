@@ -66,6 +66,7 @@ from app.schemas.safety_incident import (
     SafetyHazardCreate,
     SafetyHazardRead,
     SafetyHazardTransition,
+    SafetyHazardStatusChange,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2218,6 +2219,79 @@ def transition_safety_hazard(
             "event_at": payload.event_at.isoformat(),
             "notes": payload.notes,
             "resolution_notes": payload.resolution_notes,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    db.commit()
+    db.refresh(hazard)
+    return hazard
+
+
+
+@hazards_router.post("/{hazard_id}/status", response_model=SafetyHazardRead)
+def change_safety_hazard_status(
+    company_id: UUID,
+    hazard_id: UUID,
+    payload: SafetyHazardStatusChange,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    hazard = _hazard_or_404(db, company_id, hazard_id)
+    allowed = {
+        "reported": {"acknowledged", "immediate_action", "under_assessment"},
+        "acknowledged": {"immediate_action", "under_assessment", "action_assigned"},
+        "immediate_action": {"under_assessment", "action_assigned"},
+        "under_assessment": {"action_assigned", "monitoring", "resolved"},
+        "action_assigned": {"under_assessment", "monitoring"},
+        "monitoring": {"under_assessment", "resolved"},
+        "resolved": {"under_assessment", "closed"},
+        "closed": set(),
+    }
+    if payload.status not in allowed.get(hazard.status, set()):
+        raise HTTPException(status_code=409, detail=f"Hazard cannot transition from {hazard.status} to {payload.status}.")
+    if payload.event_at < hazard.reported_at:
+        raise HTTPException(status_code=422, detail="Hazard status timestamp cannot predate its report.")
+    if payload.status == "action_assigned":
+        if payload.assigned_to_employee_id is None:
+            raise HTTPException(status_code=422, detail="An active assignee is required when assigning corrective action.")
+        assignee = db.scalar(select(Employee.id).where(
+            Employee.id == payload.assigned_to_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ))
+        if assignee is None:
+            raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+        hazard.assigned_to_employee_id = assignee
+    previous_status = hazard.status
+    previous_resolution = {
+        "resolved_at": hazard.resolved_at.isoformat() if hazard.resolved_at else None,
+        "resolution_notes": hazard.resolution_notes,
+    }
+    hazard.status = payload.status
+    if payload.status == "resolved":
+        hazard.resolved_at = payload.event_at
+        hazard.resolution_notes = payload.notes
+    elif previous_status == "resolved" and payload.status == "under_assessment":
+        hazard.resolved_at = None
+        hazard.resolution_notes = None
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_hazard.status_changed",
+        entity_type="safety_hazard",
+        entity_id=hazard.id,
+        details={
+            "hazard_code": hazard.hazard_code,
+            "previous_status": previous_status,
+            "new_status": payload.status,
+            "event_at": payload.event_at.isoformat(),
+            "notes": payload.notes,
+            "assigned_to_employee_id": str(hazard.assigned_to_employee_id) if hazard.assigned_to_employee_id else None,
+            "previous_resolution": previous_resolution if previous_status == "resolved" else None,
         },
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
