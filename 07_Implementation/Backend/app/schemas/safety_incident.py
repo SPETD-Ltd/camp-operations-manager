@@ -753,3 +753,61 @@ class SafetyHazardRead(BaseModel):
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+
+class SafetyHazardTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal[
+        "acknowledged", "immediate_action", "under_assessment",
+        "action_assigned", "monitoring", "resolved", "closed"
+    ]
+    event_at: datetime
+    notes: str = Field(min_length=1, max_length=6000)
+    resolution_notes: str | None = Field(default=None, max_length=6000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_transition_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Hazard transition timestamp must include a timezone")
+        return value
+
+    @field_validator("notes", "resolution_notes")
+    @classmethod
+    def clean_transition_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def require_resolution_notes(self):
+        if self.new_status == "resolved" and not self.resolution_notes:
+            raise ValueError("Resolution notes are required when resolving a hazard")
+        return self
+
+
+class SafetyHazardStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal[
+        "acknowledged", "immediate_action", "under_assessment",
+        "action_assigned", "monitoring", "resolved", "closed"
+    ]
+    event_at: datetime
+    notes: str = Field(min_length=1, max_length=6000)
+    assigned_to_employee_id: UUID | None = None
+
+    @field_validator("event_at")
+    @classmethod
+    def require_status_event_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Hazard status timestamp must include a timezone")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_status_notes(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Hazard status notes are required")
+        return value

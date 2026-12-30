@@ -247,6 +247,12 @@ Immediate action must be recorded even if the full investigation is completed la
 
 ### 4.5 Hazard status
 
+The hazard lifecycle is controlled through explicit transitions rather than direct status editing. Each accepted transition records an attributable audit event with the prior and new status, event timestamp and explanatory notes. The lifecycle is: reported, acknowledged, immediate action, under assessment, corrective action assigned, monitoring, resolved and closed.
+
+A hazard cannot be closed directly from an active state. Corrective action assignment requires an active in-company assignee. Resolution requires explanatory evidence and a recorded resolution timestamp. A resolved hazard may be reopened for further assessment when later evidence shows that the risk remains; reopening clears the current resolution fields but does not erase the earlier transition audit record. Closed hazards are terminal. Acknowledgement alone is never resolution.
+
+
+
 The system should support:
 
 - Reported.
@@ -1855,3 +1861,8 @@ The supersession register summary reports the joint administrative assurance sta
 - New reports begin in `reported` status. The API preserves immediate-action text without treating it as a substitute for a formal stop-work record.
 - Creation is audited with the authenticated user and request context. Read and manage permissions are checked independently. No schema migration is required.
 - Automatic hazard-code allocation, report attachments, lifecycle transitions, assignment history, notifications and offline capture are not included in this slice.
+
+
+### 4.7 Hazard lifecycle controls
+
+Hazard status changes must follow a controlled sequence rather than allowing arbitrary status edits. The supported progression is reported, acknowledged, immediate action, assessment, assigned corrective action, monitoring, resolved and closed, with only documented forward or return-to-assessment transitions permitted. Every transition records its actor, timestamp, prior and new status, and factual notes in the audit history. Resolution requires explicit resolution notes; closure is permitted only after resolution. Closed hazards are terminal in this lifecycle slice. Acknowledgement alone never resolves a hazard.

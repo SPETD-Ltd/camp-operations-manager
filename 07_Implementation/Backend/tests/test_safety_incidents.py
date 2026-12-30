@@ -6278,3 +6278,166 @@ def test_safety_hazard_reporting_api_is_company_scoped_and_supports_filtered_reg
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id == uuid.UUID(hazard["id"])))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+
+def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"HAZLIFE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Hazard", last_name="Lifecycle", is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    created = client.post(base, json={
+        "hazard_code": f"HAZ-LIFE-{uuid.uuid4().hex[:8]}",
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery", "severity": "high",
+        "description": "Hydraulic leak creates a slip and equipment hazard.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    hazard = created.json()
+    transition_url = f"{base}/{hazard['id']}/transitions"
+
+    invalid_skip = client.post(transition_url, json={
+        "new_status": "closed", "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Attempted premature closure.",
+    }, headers=api_context["headers"])
+    assert invalid_skip.status_code == 409
+
+    missing_resolution = client.post(transition_url, json={
+        "new_status": "resolved", "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Work area inspected.",
+    }, headers=api_context["headers"])
+    assert missing_resolution.status_code == 422
+
+    current = hazard
+    for status_value, minute, notes, resolution in [
+        ("acknowledged", 1, "Supervisor acknowledged the report.", None),
+        ("immediate_action", 2, "Machine isolated and area barricaded.", None),
+        ("under_assessment", 3, "Cause and exposure assessed.", None),
+        ("monitoring", 4, "Controls monitored during the shift.", None),
+        ("resolved", 5, "Leak repaired and area made safe.", "Hose replaced and area cleaned; safe condition verified."),
+        ("closed", 6, "Closeout reviewed and accepted.", None),
+    ]:
+        response = client.post(transition_url, json={
+            "new_status": status_value,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "notes": notes, "resolution_notes": resolution,
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+        current = response.json()
+        assert current["status"] == status_value
+    assert current["resolved_at"] is not None
+    assert current["resolution_notes"] == "Hose replaced and area cleaned; safe condition verified."
+
+    with SessionLocal() as db:
+        events = db.execute(text("""
+            SELECT details FROM audit_logs
+            WHERE company_id = :company_id
+              AND entity_type = 'safety_hazard'
+              AND entity_id = :entity_id
+              AND action = 'safety_hazard.status_changed'
+            ORDER BY created_at
+        """), {"company_id": company_id, "entity_id": uuid.UUID(hazard["id"])}).all()
+        assert len(events) == 6
+        db.execute(delete(SafetyHazard).where(SafetyHazard.id == uuid.UUID(hazard["id"]), SafetyHazard.company_id == company_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
+
+
+def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolution_evidence(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"HAZLIFE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Hazard",
+            last_name="Lifecycle",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    created = client.post(base, json={
+        "hazard_code": f"HAZ-LIFE-{uuid.uuid4().hex[:8]}",
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "A hydraulic hose is leaking near an active work area.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    hazard_id = created.json()["id"]
+    transition_url = f"{base}/{hazard_id}/status"
+
+    direct_close = client.post(transition_url, json={
+        "status": "closed",
+        "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Attempted premature closure.",
+    }, headers=api_context["headers"])
+    assert direct_close.status_code == 409, direct_close.text
+
+    acknowledged = client.post(transition_url, json={
+        "status": "acknowledged",
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "notes": "Supervisor has reviewed the report.",
+    }, headers=api_context["headers"])
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["status"] == "acknowledged"
+
+    assigned_without_owner = client.post(transition_url, json={
+        "status": "action_assigned",
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "notes": "Assign corrective action.",
+    }, headers=api_context["headers"])
+    assert assigned_without_owner.status_code == 422, assigned_without_owner.text
+
+    assessed = client.post(transition_url, json={
+        "status": "under_assessment",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "notes": "Site inspection and risk assessment commenced.",
+    }, headers=api_context["headers"])
+    assert assessed.status_code == 200, assessed.text
+
+    resolved_without_notes = client.post(transition_url, json={
+        "status": "resolved",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "notes": "   ",
+    }, headers=api_context["headers"])
+    assert resolved_without_notes.status_code == 422, resolved_without_notes.text
+
+    resolved = client.post(transition_url, json={
+        "status": "resolved",
+        "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "notes": "Hose replaced, pressure tested and work area inspected.",
+    }, headers=api_context["headers"])
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+    assert resolved.json()["resolved_at"] is not None
+    assert resolved.json()["resolution_notes"] == "Hose replaced, pressure tested and work area inspected."
+
+    reopened = client.post(transition_url, json={
+        "status": "under_assessment",
+        "event_at": (now + timedelta(minutes=7)).isoformat(),
+        "notes": "Follow-up inspection identified continuing leakage.",
+    }, headers=api_context["headers"])
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "under_assessment"
+    assert reopened.json()["resolved_at"] is None
+    assert reopened.json()["resolution_notes"] is None
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id == uuid.UUID(hazard_id)))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
