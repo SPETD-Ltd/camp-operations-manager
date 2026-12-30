@@ -2399,7 +2399,12 @@ def create_safety_hazard_risk_assessment(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    hazard = _hazard_or_404(db, company_id, hazard_id)
+    hazard = db.scalar(select(SafetyHazard).where(
+        SafetyHazard.id == hazard_id,
+        SafetyHazard.company_id == company_id,
+    ).with_for_update())
+    if hazard is None:
+        raise HTTPException(status_code=404, detail="Safety hazard not found.")
     if hazard.status == "closed":
         raise HTTPException(status_code=409, detail="A closed hazard cannot receive a new risk assessment.")
     if payload.assessed_at < hazard.reported_at:
