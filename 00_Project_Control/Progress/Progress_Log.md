@@ -1,3 +1,11 @@
+## 30 December 2026 — Controlled safety hazard status lifecycle (implementation checkpoint)
+
+- Branch: `feat/safety-hazard-status-lifecycle`; base: `feat/safety-hazard-reporting-api` (draft PR #425).
+- Added controlled company-scoped status transitions with a chronological audit record containing the actor, prior/new status, event timestamp, factual notes and assignment context.
+- Enforced permitted progression, active same-company assignee for corrective-action assignment, explicit resolution notes, and a resolved-only closure gate. A resolved hazard may return to assessment; prior resolution evidence is retained in the immutable audit event.
+- Updated DM-008 and UI-010. No migration required; existing append-only audit log is the lifecycle history.
+- Focused guarded local validation pending. No CI run; draft only; no merge.
+
 ## 30 December 2026 — Company-scoped safety hazard reporting API validated (GREEN)
 
 - Branch: `feat/safety-hazard-reporting-api`; based on `feat/safety-evacuation-component-type-assurance-profiles` (draft PR #424).
