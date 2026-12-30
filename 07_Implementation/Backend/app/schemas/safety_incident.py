@@ -1027,3 +1027,140 @@ class SafetyStopWorkActionRead(BaseModel):
     resume_notes: str | None
     created_by_user_id: UUID
     targets: list[SafetyStopWorkTargetRead] = Field(default_factory=list)
+
+
+class SafetyRestrictionTargetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_type: Literal["employee", "machine", "project", "location", "department"]
+    target_id: UUID
+
+
+class SafetyRestrictionTargetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    target_type: str
+    employee_id: UUID | None
+    machinery_asset_id: UUID | None
+    project_id: UUID | None
+    project_location_id: UUID | None
+    department_id: UUID | None
+
+
+class SafetyOperationalRestrictionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    restriction_code: str = Field(min_length=1, max_length=60)
+    hazard_id: UUID | None = None
+    stop_work_action_id: UUID | None = None
+    restriction_type: Literal["machinery_prohibited", "employee_task_restricted", "location_access_restricted", "activity_suspended", "operating_condition", "other"]
+    severity: Literal["critical", "high", "moderate", "low"]
+    management_approval_required: bool = False
+    reason: str = Field(min_length=1, max_length=6000)
+    scope_code: str | None = Field(default=None, max_length=100)
+    controls: str | None = Field(default=None, max_length=6000)
+    imposed_at: datetime
+    review_due_at: datetime | None = None
+    expires_at: datetime | None = None
+    imposed_by_employee_id: UUID
+    targets: list[SafetyRestrictionTargetCreate] = Field(default_factory=list, max_length=50)
+
+    @field_validator("restriction_code")
+    @classmethod
+    def normalize_restriction_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Restriction code is required")
+        return value
+
+    @field_validator("imposed_at", "review_due_at", "expires_at")
+    @classmethod
+    def require_restriction_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Restriction timestamps must include a timezone")
+        return value
+
+    @field_validator("reason", "scope_code", "controls")
+    @classmethod
+    def clean_restriction_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Restriction text cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_restriction_dates_and_targets(self):
+        if self.review_due_at is not None and self.review_due_at < self.imposed_at:
+            raise ValueError("Review due time cannot predate restriction imposition")
+        if self.expires_at is not None and self.expires_at < self.imposed_at:
+            raise ValueError("Restriction expiry cannot predate imposition")
+        keys = [(target.target_type, target.target_id) for target in self.targets]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Restriction targets must be unique")
+        return self
+
+
+class SafetyRestrictionManagementApprovalCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    approved_at: datetime
+
+    @field_validator("approved_at")
+    @classmethod
+    def require_restriction_approval_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Management approval timestamp must include a timezone")
+        return value
+
+
+class SafetyRestrictionClearCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cleared_at: datetime
+    clearance_notes: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("cleared_at")
+    @classmethod
+    def require_restriction_clearance_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Clearance timestamp must include a timezone")
+        return value
+
+    @field_validator("clearance_notes")
+    @classmethod
+    def clean_restriction_clearance_notes(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Clearance notes are required")
+        return value
+
+
+class SafetyOperationalRestrictionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    restriction_code: str
+    hazard_id: UUID | None
+    stop_work_action_id: UUID | None
+    restriction_type: str
+    severity: str
+    status: str
+    management_approval_required: bool
+    reason: str
+    scope_code: str | None
+    controls: str | None
+    imposed_at: datetime
+    review_due_at: datetime | None
+    expires_at: datetime | None
+    imposed_by_employee_id: UUID
+    management_approved_by_user_id: UUID | None
+    management_approved_at: datetime | None
+    cleared_by_user_id: UUID | None
+    cleared_at: datetime | None
+    clearance_notes: str | None
+    created_by_user_id: UUID
+    targets: list[SafetyRestrictionTargetRead] = Field(default_factory=list)

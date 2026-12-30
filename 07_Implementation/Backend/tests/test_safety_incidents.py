@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -6837,4 +6837,76 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
             SafetyStopWorkAction.id == action_id,
         ))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_(employee_ids)))
+        db.commit()
+
+
+
+def test_safety_operational_restriction_requires_management_approval_before_clearance(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"RESTRICT-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Restriction",
+            last_name="Subject",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/operational-restrictions"
+    created = client.post(base, json={
+        "restriction_code": f"OR-{uuid.uuid4().hex[:10]}",
+        "restriction_type": "employee_task_restricted",
+        "severity": "high",
+        "management_approval_required": True,
+        "reason": "Employee must not undertake the identified safety-critical task pending clearance.",
+        "scope_code": "TASK-EXCAVATION",
+        "controls": "Assign alternative duties until management review.",
+        "imposed_at": now.isoformat(),
+        "review_due_at": (now + timedelta(days=2)).isoformat(),
+        "imposed_by_employee_id": str(employee_id),
+        "targets": [{"target_type": "employee", "target_id": str(employee_id)}],
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    restriction_id = uuid.UUID(created.json()["id"])
+    assert created.json()["status"] == "active"
+    assert created.json()["targets"][0]["employee_id"] == str(employee_id)
+
+    clear_payload = {
+        "cleared_at": (now + timedelta(hours=2)).isoformat(),
+        "clearance_notes": "The work restriction has been reviewed and the required controls verified.",
+    }
+    blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
+    assert blocked.status_code == 409, blocked.text
+
+    approved = client.post(
+        f"{base}/{restriction_id}/management-approval",
+        json={"approved_at": (now + timedelta(hours=1)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+
+    cleared = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["status"] == "cleared"
+    assert cleared.json()["cleared_by_user_id"] == api_context["user_id"]
+
+    listed = client.get(base, params={"status": "cleared", "severity": "high"}, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == str(restriction_id) for item in listed.json())
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.company_id == company_id,
+            SafetyRestrictionTarget.restriction_id == restriction_id,
+        ))
+        db.execute(delete(SafetyOperationalRestriction).where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.id == restriction_id,
+        ))
+        db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id == employee_id))
         db.commit()

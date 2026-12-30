@@ -3561,3 +3561,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_stop_work_action_requires_management_approval_before_resumption -q` — **1 passed, 64 deselected in 9.53s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+
+## 31 December 2026 — Operational safety restriction lifecycle API validated (GREEN)
+
+- Branch: `feat/safety-operational-restriction-lifecycle-api-after-stop-work`; based on `feat/safety-stop-work-action-lifecycle-api`.
+- Added company-scoped operational restriction creation, register/detail retrieval, typed target validation, separate management approval where required, and controlled clearance. Creation, approval and clearance are audited; no migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_operational_restriction_requires_management_approval_before_clearance -q` — **1 passed, 65 deselected in 9.42s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
