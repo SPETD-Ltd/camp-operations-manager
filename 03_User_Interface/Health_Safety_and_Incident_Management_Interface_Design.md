@@ -1654,3 +1654,8 @@ Display the joint administrative assurance state of connected components' root a
 The first hazard-reporting API slice provides a company-scoped register with filters for status, severity, category, machinery asset, reporter, assignee, report-date range and text search. A new report records the reporter, time, category, severity, factual description and any immediate protective action. Optional operational links are validated within the same company. The report begins in the reported state and creation is auditable.
 
 Immediate-action text does not replace a formal stop-work record. Attachment upload, offline capture, assignment history, lifecycle transitions, notifications and role-specific field reporting remain future interface/API work. The register should present unresolved critical and high hazards prominently and retain the distinction between a reported concern and a verified resolution.
+
+
+## 8. Hazard status lifecycle
+
+The hazard detail view must present the current status and chronological status history. Authorised users may advance a hazard only through permitted transitions and must provide factual notes for each change. Resolution requires separate resolution notes, and closure is available only after resolution. The interface must make the distinction between acknowledgement, immediate protective action, assessment, corrective action, monitoring, resolution and final closure unmistakable. Closed records remain readable and cannot be silently reopened or edited through ordinary status controls.
