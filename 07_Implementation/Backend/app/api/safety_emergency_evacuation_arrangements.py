@@ -1509,6 +1509,25 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             counts[pair] = counts.get(pair, 0) + 1
         return dict(sorted(counts.items()))
 
+    def arrangement_assurance_gap_count_pair(metrics):
+        unassured_count = metrics["arrangement_count"] - metrics["assured_arrangement_count"]
+        return f"assured={metrics['assured_arrangement_count']}|unassured={unassured_count}"
+
+    def count_component_assurance_gap_count_pairs():
+        counts = {}
+        for metrics in component_metrics.values():
+            pair = arrangement_assurance_gap_count_pair(metrics)
+            counts[pair] = counts.get(pair, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def count_arrangement_component_assurance_gap_count_pairs():
+        counts = {}
+        for row in total_rows:
+            component_key = tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
+            pair = arrangement_assurance_gap_count_pair(component_metrics[component_key])
+            counts[pair] = counts.get(pair, 0) + 1
+        return dict(sorted(counts.items()))
+
     def count_component_arrangement_assurance_coverage_bands():
         counts = {}
         for metrics in component_metrics.values():
@@ -1627,6 +1646,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "component_arrangement_assurance_profile_counts": count_component_arrangement_assurance_profiles(),
         "component_arrangement_assurance_coverage_class_counts": count_component_arrangement_assurance_coverage_classes(),
         "component_arrangement_assurance_coverage_band_counts": count_component_arrangement_assurance_coverage_bands(),
+        "component_assurance_gap_count_pair_counts": count_component_assurance_gap_count_pairs(),
         "component_endpoint_count_pair_counts": count_component_endpoint_count_pairs(),
         "component_root_arrangement_type_counts": count_component_status_by("root_arrangement_type"),
         "component_terminal_arrangement_type_counts": count_component_status_by("terminal_arrangement_type"),
@@ -1668,6 +1688,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         "arrangement_component_assurance_profile_counts": count_arrangement_component_assurance_profiles(),
         "arrangement_component_assurance_coverage_class_counts": count_arrangement_component_assurance_coverage_classes(),
         "arrangement_component_assurance_coverage_band_counts": count_arrangement_component_assurance_coverage_bands(),
+        "arrangement_component_assurance_gap_count_pair_counts": count_arrangement_component_assurance_gap_count_pairs(),
         "arrangement_component_endpoint_count_pair_counts": count_arrangement_component_endpoint_count_pairs(),
         "arrangement_component_root_arrangement_type_counts": count_arrangement_component_status_values("root_arrangement_type"),
         "arrangement_component_terminal_arrangement_type_counts": count_arrangement_component_status_values("terminal_arrangement_type"),
