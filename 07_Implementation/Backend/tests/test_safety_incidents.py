@@ -6681,3 +6681,87 @@ def test_safety_hazard_risk_assessments_are_scoped_chronological_and_append_only
         ))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_hazard(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"RISKDUE-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Risk",
+            last_name="Reviewer",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    hazard_response = client.post(base, json={
+        "hazard_code": f"HAZ-DUE-{uuid.uuid4().hex[:8].upper()}",
+        "reported_at": (now - timedelta(days=40)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "Overdue risk review register regression hazard.",
+    }, headers=api_context["headers"])
+    assert hazard_response.status_code == 201, hazard_response.text
+    hazard_id = uuid.UUID(hazard_response.json()["id"])
+
+    assessment_url = f"{base}/{hazard_id}/risk-assessments"
+    common = {
+        "assessed_by_employee_id": str(employee_id),
+        "inherent_likelihood": 4,
+        "inherent_consequence": 4,
+        "controls_considered": "Guard inspected and work area isolated.",
+        "residual_likelihood": 2,
+        "residual_consequence": 4,
+        "assessment_notes": "Residual risk remains subject to periodic review.",
+    }
+    first = {
+        **common,
+        "assessed_at": (now - timedelta(days=30)).isoformat(),
+        "review_due_at": (now - timedelta(days=20)).isoformat(),
+    }
+    second = {
+        **common,
+        "assessed_at": (now - timedelta(days=10)).isoformat(),
+        "review_due_at": (now - timedelta(days=2)).isoformat(),
+    }
+    for payload in (first, second):
+        response = client.post(assessment_url, json=payload, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+    latest_id = response.json()["id"]
+
+    register = client.get(
+        f"{base}/risk-assessments/overdue?as_of={now.isoformat()}",
+        headers=api_context["headers"],
+    )
+    assert register.status_code == 200, register.text
+    assert [row["id"] for row in register.json()] == [latest_id]
+    assert register.json()[0]["review_due_at"] == second["review_due_at"]
+
+    invalid_timezone = client.get(
+        f"{base}/risk-assessments/overdue?as_of=2026-12-31T12:00:00",
+        headers=api_context["headers"],
+    )
+    assert invalid_timezone.status_code == 422, invalid_timezone.text
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_hazard_risk_assessment_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyHazardRiskAssessmentEvent).where(
+            SafetyHazardRiskAssessmentEvent.company_id == company_id,
+            SafetyHazardRiskAssessmentEvent.hazard_id == hazard_id,
+        ))
+        db.execute(text("ALTER TABLE safety_hazard_risk_assessment_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyHazard).where(
+            SafetyHazard.id == hazard_id,
+            SafetyHazard.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
