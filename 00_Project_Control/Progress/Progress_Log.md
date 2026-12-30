@@ -1,3 +1,10 @@
+## 30 December 2026 — Component assurance coverage classes validated (GREEN)
+
+- Focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`
+- Result: **1 passed, 57 deselected in 14.39s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run; draft only; no merge.
+
 ## 30 December 2026 — Component assurance coverage classes (implementation checkpoint)
 
 - Branch: `feat/safety-evacuation-component-assurance-coverage-classes`; based on `feat/safety-evacuation-component-arrangement-assurance-profiles` (draft PR #420).
