@@ -6350,3 +6350,94 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
         db.execute(delete(SafetyHazard).where(SafetyHazard.id == uuid.UUID(hazard["id"]), SafetyHazard.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+
+def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolution_evidence(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"HAZLIFE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Hazard",
+            last_name="Lifecycle",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/hazards"
+    created = client.post(base, json={
+        "hazard_code": f"HAZ-LIFE-{uuid.uuid4().hex[:8]}",
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "A hydraulic hose is leaking near an active work area.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    hazard_id = created.json()["id"]
+    transition_url = f"{base}/{hazard_id}/status"
+
+    direct_close = client.post(transition_url, json={
+        "status": "closed",
+        "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Attempted premature closure.",
+    }, headers=api_context["headers"])
+    assert direct_close.status_code == 409, direct_close.text
+
+    assigned_without_owner = client.post(transition_url, json={
+        "status": "action_assigned",
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "notes": "Assign corrective action.",
+    }, headers=api_context["headers"])
+    assert assigned_without_owner.status_code == 422, assigned_without_owner.text
+
+    acknowledged = client.post(transition_url, json={
+        "status": "acknowledged",
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "notes": "Supervisor has reviewed the report.",
+    }, headers=api_context["headers"])
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["status"] == "acknowledged"
+
+    assessed = client.post(transition_url, json={
+        "status": "under_assessment",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "notes": "Site inspection and risk assessment commenced.",
+    }, headers=api_context["headers"])
+    assert assessed.status_code == 200, assessed.text
+
+    resolved_without_notes = client.post(transition_url, json={
+        "status": "resolved",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "notes": "   ",
+    }, headers=api_context["headers"])
+    assert resolved_without_notes.status_code == 422, resolved_without_notes.text
+
+    resolved = client.post(transition_url, json={
+        "status": "resolved",
+        "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "notes": "Hose replaced, pressure tested and work area inspected.",
+    }, headers=api_context["headers"])
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+    assert resolved.json()["resolved_at"] is not None
+    assert resolved.json()["resolution_notes"] == "Hose replaced, pressure tested and work area inspected."
+
+    reopened = client.post(transition_url, json={
+        "status": "under_assessment",
+        "event_at": (now + timedelta(minutes=7)).isoformat(),
+        "notes": "Follow-up inspection identified continuing leakage.",
+    }, headers=api_context["headers"])
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "under_assessment"
+    assert reopened.json()["resolved_at"] is None
+    assert reopened.json()["resolution_notes"] is None
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id == uuid.UUID(hazard_id)))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
