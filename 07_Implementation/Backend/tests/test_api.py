@@ -20124,6 +20124,17 @@ def test_machinery_project_assignment_and_location_history(api_context):
 
     # A project-level activity suspension must block new machinery deployment.
     from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
+    restriction_imposer = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"REST-{suffix}",
+            "first_name": "Safety",
+            "last_name": "Officer",
+        },
+    )
+    assert restriction_imposer.status_code == 201, restriction_imposer.text
     restricted_asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
         headers=headers,
@@ -20140,7 +20151,7 @@ def test_machinery_project_assignment_and_location_history(api_context):
             status="active",
             reason="Project activity suspended pending a safety review.",
             imposed_at=now - timedelta(minutes=1),
-            imposed_by_employee_id=uuid.UUID(api_context["employee_id"]),
+            imposed_by_employee_id=uuid.UUID(restriction_imposer.json()["id"]),
             created_by_user_id=uuid.UUID(api_context["user_id"]),
         )
         db.add(restriction)
