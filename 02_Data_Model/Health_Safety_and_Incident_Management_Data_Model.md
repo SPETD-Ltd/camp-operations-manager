@@ -1855,3 +1855,8 @@ The supersession register summary reports the joint administrative assurance sta
 - New reports begin in `reported` status. The API preserves immediate-action text without treating it as a substitute for a formal stop-work record.
 - Creation is audited with the authenticated user and request context. Read and manage permissions are checked independently. No schema migration is required.
 - Automatic hazard-code allocation, report attachments, lifecycle transitions, assignment history, notifications and offline capture are not included in this slice.
+
+
+### 4.7 Hazard lifecycle controls
+
+Hazard status changes must follow a controlled sequence rather than allowing arbitrary status edits. The supported progression is reported, acknowledged, immediate action, assessment, assigned corrective action, monitoring, resolved and closed, with only documented forward or return-to-assessment transitions permitted. Every transition records its actor, timestamp, prior and new status, and factual notes in the audit history. Resolution requires explicit resolution notes; closure is permitted only after resolution. Closed hazards are terminal in this lifecycle slice. Acknowledgement alone never resolves a hazard.
