@@ -1,3 +1,12 @@
+## 31 December 2026 — Safety hazard risk assessment history validated (GREEN)
+
+- Branch: `feat/safety-hazard-risk-assessment-history`; based on `feat/safety-hazard-assignment-history` (draft PR #428).
+- Added immutable, company-scoped risk assessment snapshots with inherent/residual likelihood and consequence, controls considered, factual notes, assessor attribution and optional review due time. Added controlled creation and paginated chronological history retrieval, same-company active assessor validation, chronological ordering, closed-hazard protection and database append-only safeguards.
+- Migration: `f4b8d2a6c910`, following `e2c7a9d4f610`.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_hazard_risk_assessments_are_scoped_chronological_and_append_only -q` — **1 passed, 62 deselected in 11.99s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
 ## 30 December 2026 — Safety hazard assignment history (implementation checkpoint)
 
 - Branch: `feat/safety-hazard-assignment-history`; base: `feat/safety-hazard-status-history-api`.
