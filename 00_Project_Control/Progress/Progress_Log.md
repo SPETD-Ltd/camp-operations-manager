@@ -1,4 +1,11 @@
-## 30 December 2026 — Component assurance gap count-pair summaries (implementation checkpoint)
+## 30 December 2026 — Component assurance gap count-pair summaries validated (GREEN)
+
+- Branch: `feat/safety-evacuation-component-assurance-gap-count-pairs`; based on `feat/safety-evacuation-component-assurance-coverage-thresholds` (draft PR #422).
+- Added `component_assurance_gap_count_pair_counts` and `arrangement_component_assurance_gap_count_pair_counts` to the supersession register summary. Stable pair keys report assured and unassured arrangement counts; assured requires verification status `verified` and administrative currency `current`.
+- Distinct-component and arrangement-weighted distributions both reconcile against full and filtered register rows.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.18s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
 
 - Branch: `feat/safety-evacuation-component-assurance-gap-count-pairs`; based on `feat/safety-evacuation-component-assurance-coverage-thresholds` (draft PR #422).
 - Added `component_assurance_gap_count_pair_counts` and `arrangement_component_assurance_gap_count_pair_counts` to the supersession register summary. Stable pair keys report assured and unassured arrangement counts; assured requires verification status `verified` and administrative currency `current`.
