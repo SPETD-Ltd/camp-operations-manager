@@ -6736,7 +6736,7 @@ def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_haz
     latest_id = response.json()["id"]
 
     register = client.get(
-        f"{base}/risk-assessments/overdue?as_of={now.isoformat()}",
+        f"{base}/risk-assessments/overdue?as_of={now.isoformat().replace('+', '%2B')}",
         headers=api_context["headers"],
     )
     assert register.status_code == 200, register.text
