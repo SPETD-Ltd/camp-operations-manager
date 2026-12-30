@@ -1866,3 +1866,8 @@ The supersession register summary reports the joint administrative assurance sta
 ### 4.7 Hazard lifecycle controls
 
 Hazard status changes must follow a controlled sequence rather than allowing arbitrary status edits. The supported progression is reported, acknowledged, immediate action, assessment, assigned corrective action, monitoring, resolved and closed, with only documented forward or return-to-assessment transitions permitted. Every transition records its actor, timestamp, prior and new status, and factual notes in the audit history. Resolution requires explicit resolution notes; closure is permitted only after resolution. Closed hazards are terminal in this lifecycle slice. Acknowledgement alone never resolves a hazard.
+
+
+### Hazard status history retrieval
+
+The hazard status history is exposed from the append-only audit log records associated with the company-scoped hazard entity. Each history entry preserves the authenticated actor, prior and new status, operational event timestamp, server recording timestamp, factual transition notes and any assignment context. Reopening from resolved to assessment retains the previous resolution evidence in the history entry even though the current hazard record clears its active resolution fields. The read endpoint is company-scoped, requires the safety incident read permission and supports bounded offset pagination. Audit request metadata such as IP address and user-agent is not exposed through this operational history view.
