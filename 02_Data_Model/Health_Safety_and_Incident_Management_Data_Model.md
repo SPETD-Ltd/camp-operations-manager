@@ -1881,3 +1881,9 @@ Hazard responsibility is maintained on the current hazard record and every assig
 ### Hazard assignment history
 
 Hazard responsibility is maintained on the current hazard record and every assignment change is also preserved as an append-only, company-scoped assignment event. The history records the previous and new employee, operational event time, factual reason and authenticated recording user. An initial assignee supplied with the report is recorded at the report timestamp. Reassignment and unassignment require an active hazard; resolved and closed hazards cannot be reassigned, and a hazard in the action-assigned state must retain an active owner. The read API is paginated and chronologically ordered. Database constraints enforce company scope and reject mutation or truncation of assignment history.
+
+
+
+### Hazard risk assessment history
+
+Risk assessments are stored as immutable, company-scoped snapshots linked to a hazard. Each assessment records the assessor, operational assessment time, inherent likelihood and consequence, controls considered, residual likelihood and consequence, factual assessment notes, optional review due time and authenticated recording user. Likelihood and consequence use separate integer scales from 1 to 5; the system stores the component values rather than imposing an unapproved risk-matrix band or severity threshold. A new assessment must follow the hazard report and the preceding assessment chronologically. Closed hazards cannot receive new assessments. Assessment history is read-only, paginated and protected against update, delete and truncate at database level.
