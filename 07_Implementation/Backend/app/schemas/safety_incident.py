@@ -915,3 +915,115 @@ class SafetyHazardStatusHistoryRead(BaseModel):
     notes: str
     assigned_to_employee_id: UUID | None = None
     previous_resolution: dict[str, str | None] | None = None
+
+
+
+class SafetyStopWorkTargetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_type: Literal["employee", "machine", "project", "location", "department"]
+    target_id: UUID
+
+
+class SafetyStopWorkTargetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    target_type: str
+    employee_id: UUID | None
+    machinery_asset_id: UUID | None
+    project_id: UUID | None
+    project_location_id: UUID | None
+    department_id: UUID | None
+
+
+class SafetyStopWorkActionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action_code: str = Field(min_length=1, max_length=60)
+    hazard_id: UUID | None = None
+    stopped_by_employee_id: UUID
+    stopped_at: datetime
+    scope_type: Literal["employee", "machine", "team", "work_area", "project", "facility", "activity", "other"]
+    reason: str = Field(min_length=1, max_length=6000)
+    protective_measures: str | None = Field(default=None, max_length=6000)
+    management_approval_required: bool = False
+    targets: list[SafetyStopWorkTargetCreate] = Field(default_factory=list, max_length=50)
+
+    @field_validator("action_code")
+    @classmethod
+    def normalize_stop_work_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Stop-work action code is required")
+        return value
+
+    @field_validator("stopped_at")
+    @classmethod
+    def require_stop_work_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Stop-work timestamp must include a timezone")
+        return value
+
+    @field_validator("reason", "protective_measures")
+    @classmethod
+    def clean_stop_work_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Stop-work text cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def unique_stop_work_targets(self):
+        keys = [(target.target_type, target.target_id) for target in self.targets]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Stop-work targets must be unique")
+        return self
+
+
+class SafetyStopWorkResumeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resumed_by_employee_id: UUID
+    resumed_at: datetime
+    resume_notes: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("resumed_at")
+    @classmethod
+    def require_resume_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Resumption timestamp must include a timezone")
+        return value
+
+    @field_validator("resume_notes")
+    @classmethod
+    def clean_resume_notes(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Resumption notes are required")
+        return value
+
+
+class SafetyStopWorkActionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    action_code: str
+    hazard_id: UUID | None
+    stopped_by_employee_id: UUID
+    stopped_at: datetime
+    scope_type: str
+    reason: str
+    protective_measures: str | None
+    status: str
+    management_approval_required: bool
+    management_approved_by_user_id: UUID | None
+    management_approved_at: datetime | None
+    resumed_at: datetime | None
+    resumed_by_employee_id: UUID | None
+    resume_notes: str | None
+    created_by_user_id: UUID
+    targets: list[SafetyStopWorkTargetRead] = Field(default_factory=list)

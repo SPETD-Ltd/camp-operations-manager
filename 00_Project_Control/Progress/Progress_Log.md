@@ -3552,3 +3552,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added immutable company-scoped risk assessment snapshots with inherent and residual likelihood/consequence values, controls considered, factual notes, assessor attribution and optional review due time. Added controlled create and paginated chronological read APIs, timestamp ordering, active same-company assessor validation, closed-hazard protection and database append-only triggers.
 - Added regression coverage and updated the safety data model and interface design. Migration `f4b8d2a6c910` follows `e2c7a9d4f610`.
 - Focused guarded local validation pending. No CI run; draft only; no merge.
+
+
+## 31 December 2026 — Operational safety stop-work action lifecycle API validated (GREEN)
+
+- Branch: `feat/safety-stop-work-action-lifecycle-api`; based on `feat/safety-hazard-overdue-risk-review-register`.
+- Added company-scoped stop-work action creation, register/detail retrieval, typed target validation, separate management approval where required, and controlled resumption with active employee attribution, chronological timestamps and factual evidence. Creation, approval and resumption are audited; no migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_stop_work_action_requires_management_approval_before_resumption -q` — **1 passed, 64 deselected in 9.53s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.

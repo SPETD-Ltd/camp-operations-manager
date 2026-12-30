@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models import (
     AuthorisationDefinition,
     Employee,
+    Department,
     EmployeeOperationalAuthorisation,
     MachineryType,
     MachineryTypeAuthorisationRequirement,
@@ -34,6 +35,7 @@ from app.models import (
     SafetyHazardRiskAssessmentEvent,
     AuditLog,
     SafetyStopWorkAction,
+    SafetyStopWorkTarget,
     SafetyOperationalRestriction,
 )
 from app.schemas.safety_incident import (
@@ -75,6 +77,9 @@ from app.schemas.safety_incident import (
     SafetyHazardTransition,
     SafetyHazardStatusChange,
     SafetyHazardStatusHistoryRead,
+    SafetyStopWorkActionCreate,
+    SafetyStopWorkActionRead,
+    SafetyStopWorkResumeCreate,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2601,3 +2606,219 @@ def get_safety_hazard(
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.read")
     return _hazard_or_404(db, company_id, hazard_id)
+
+
+
+stop_work_router = APIRouter(
+    prefix="/companies/{company_id}/safety/stop-work-actions",
+    tags=["Safety Stop-Work Actions"],
+)
+
+
+def _stop_work_action_read(db: Session, action: SafetyStopWorkAction) -> dict:
+    return {
+        **{column.name: getattr(action, column.name) for column in action.__table__.columns},
+        "targets": db.scalars(
+            select(SafetyStopWorkTarget).where(
+                SafetyStopWorkTarget.company_id == action.company_id,
+                SafetyStopWorkTarget.stop_work_action_id == action.id,
+            ).order_by(SafetyStopWorkTarget.target_type, SafetyStopWorkTarget.id)
+        ).all(),
+    }
+
+
+@stop_work_router.post("", response_model=SafetyStopWorkActionRead, status_code=201)
+def create_safety_stop_work_action(
+    company_id: UUID,
+    payload: SafetyStopWorkActionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    stopper = db.scalar(select(Employee.id).where(
+        Employee.id == payload.stopped_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if stopper is None:
+        raise HTTPException(status_code=404, detail="Active stop-work employee not found in this company.")
+    if payload.hazard_id is not None:
+        hazard = db.scalar(select(SafetyHazard).where(
+            SafetyHazard.id == payload.hazard_id,
+            SafetyHazard.company_id == company_id,
+        ).with_for_update())
+        if hazard is None:
+            raise HTTPException(status_code=404, detail="Safety hazard not found in this company.")
+        if hazard.status in {"resolved", "closed"}:
+            raise HTTPException(status_code=409, detail="A stop-work action cannot be linked to a resolved or closed hazard.")
+
+    target_models = {
+        "employee": (Employee, "employee_id"),
+        "machine": (MachineryAsset, "machinery_asset_id"),
+        "project": (Project, "project_id"),
+        "location": (ProjectLocation, "project_location_id"),
+        "department": (Department, "department_id"),
+    }
+    for target in payload.targets:
+        model, _ = target_models[target.target_type]
+        exists = db.scalar(select(model.id).where(model.id == target.target_id, model.company_id == company_id))
+        if exists is None:
+            raise HTTPException(status_code=404, detail=f"Stop-work {target.target_type} target not found in this company.")
+
+    action = SafetyStopWorkAction(
+        company_id=company_id,
+        action_code=payload.action_code,
+        hazard_id=payload.hazard_id,
+        stopped_by_employee_id=payload.stopped_by_employee_id,
+        stopped_at=payload.stopped_at,
+        scope_type=payload.scope_type,
+        reason=payload.reason,
+        protective_measures=payload.protective_measures,
+        status="active",
+        management_approval_required=payload.management_approval_required,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(action)
+    db.flush()
+    for target in payload.targets:
+        _, field_name = target_models[target.target_type]
+        db.add(SafetyStopWorkTarget(
+            company_id=company_id,
+            stop_work_action_id=action.id,
+            target_type=target.target_type,
+            **{field_name: target.target_id},
+        ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_stop_work.created",
+        entity_type="safety_stop_work_action",
+        entity_id=action.id,
+        details={"action_code": action.action_code, "scope_type": action.scope_type, "hazard_id": str(action.hazard_id) if action.hazard_id else None, "target_count": len(payload.targets)},
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(action)
+        return _stop_work_action_read(db, action)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stop-work action code already exists or the action conflicts with an existing record.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@stop_work_router.get("", response_model=list[SafetyStopWorkActionRead])
+def list_safety_stop_work_actions(
+    company_id: UUID,
+    action_status: str | None = Query(default=None, alias="status", pattern="^(active|review_pending|resumed|cancelled)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    actions = db.scalars(
+        select(SafetyStopWorkAction).where(
+            SafetyStopWorkAction.company_id == company_id,
+            *([SafetyStopWorkAction.status == action_status] if action_status else []),
+        ).order_by(SafetyStopWorkAction.stopped_at.desc(), SafetyStopWorkAction.id.desc()).offset(offset).limit(limit)
+    ).all()
+    return [_stop_work_action_read(db, action) for action in actions]
+
+
+@stop_work_router.get("/{action_id}", response_model=SafetyStopWorkActionRead)
+def get_safety_stop_work_action(
+    company_id: UUID,
+    action_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    action = db.scalar(select(SafetyStopWorkAction).where(
+        SafetyStopWorkAction.id == action_id,
+        SafetyStopWorkAction.company_id == company_id,
+    ))
+    if action is None:
+        raise HTTPException(status_code=404, detail="Stop-work action not found.")
+    return _stop_work_action_read(db, action)
+
+
+@stop_work_router.post("/{action_id}/management-approval", response_model=SafetyStopWorkActionRead)
+def approve_safety_stop_work_resumption(
+    company_id: UUID,
+    action_id: UUID,
+    approved_at: datetime = Query(...),
+    request: Request = None,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    if approved_at.tzinfo is None or approved_at.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="Management approval timestamp must include a timezone.")
+    action = db.scalar(select(SafetyStopWorkAction).where(
+        SafetyStopWorkAction.id == action_id,
+        SafetyStopWorkAction.company_id == company_id,
+    ).with_for_update())
+    if action is None:
+        raise HTTPException(status_code=404, detail="Stop-work action not found.")
+    if action.status not in {"active", "review_pending"} or not action.management_approval_required:
+        raise HTTPException(status_code=409, detail="This stop-work action is not awaiting management approval.")
+    if approved_at < action.stopped_at:
+        raise HTTPException(status_code=422, detail="Management approval cannot predate the stop-work action.")
+    action.management_approved_by_user_id = auth.user.id
+    action.management_approved_at = approved_at
+    record_audit_event(db, actor_user_id=auth.user.id, company_id=company_id, action="safety_stop_work.resumption_approved", entity_type="safety_stop_work_action", entity_id=action.id, details={"approved_at": approved_at.isoformat()}, ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None)
+    db.commit()
+    db.refresh(action)
+    return _stop_work_action_read(db, action)
+
+
+@stop_work_router.post("/{action_id}/resume", response_model=SafetyStopWorkActionRead)
+def resume_safety_stop_work_action(
+    company_id: UUID,
+    action_id: UUID,
+    payload: SafetyStopWorkResumeCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    action = db.scalar(select(SafetyStopWorkAction).where(
+        SafetyStopWorkAction.id == action_id,
+        SafetyStopWorkAction.company_id == company_id,
+    ).with_for_update())
+    if action is None:
+        raise HTTPException(status_code=404, detail="Stop-work action not found.")
+    if action.status not in {"active", "review_pending"}:
+        raise HTTPException(status_code=409, detail="Only an active stop-work action can be resumed.")
+    if payload.resumed_at <= action.stopped_at:
+        raise HTTPException(status_code=422, detail="Resumption must occur after the stop-work action.")
+    if action.management_approval_required and action.management_approved_by_user_id is None:
+        raise HTTPException(status_code=409, detail="Management approval is required before work can resume.")
+    resumer = db.scalar(select(Employee.id).where(
+        Employee.id == payload.resumed_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if resumer is None:
+        raise HTTPException(status_code=404, detail="Active resuming employee not found in this company.")
+    action.status = "resumed"
+    action.resumed_at = payload.resumed_at
+    action.resumed_by_employee_id = payload.resumed_by_employee_id
+    action.resume_notes = payload.resume_notes
+    record_audit_event(db, actor_user_id=auth.user.id, company_id=company_id, action="safety_stop_work.resumed", entity_type="safety_stop_work_action", entity_id=action.id, details={"resumed_at": payload.resumed_at.isoformat(), "resumed_by_employee_id": str(payload.resumed_by_employee_id)}, ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None)
+    try:
+        db.commit()
+        db.refresh(action)
+        return _stop_work_action_read(db, action)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stop-work resumption conflicts with required evidence.")
+    except Exception:
+        db.rollback()
+        raise
