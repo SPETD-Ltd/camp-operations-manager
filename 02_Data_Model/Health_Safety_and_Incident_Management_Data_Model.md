@@ -1899,3 +1899,20 @@ The existing stop-work persistence model is now exposed through a company-scoped
 - Resumption requires an active company employee, a timestamp strictly after the stop time and non-empty recorded resumption evidence. Where management approval is required, a separate authenticated approval must be recorded first.
 - Creation, approval and resumption are audited. Read and manage permissions are enforced independently. Existing database constraints remain authoritative; no migration is required for this API slice.
 - This API records and governs the stop-work decision. It does not itself clear linked operational restrictions or establish that machinery or an activity is safe; those controls remain separate release gates.
+
+
+
+---
+
+# Implementation Addendum — Operational Restriction Lifecycle API (31 December 2026)
+
+**Status:** Company-scoped operational restriction API implemented; focused local validation pending.
+
+- Added create, list and detail endpoints for formal operational restrictions using the existing `safety_operational_restrictions` and `safety_restriction_targets` tables.
+- Restriction creation validates an active same-company imposing employee, optional same-company open hazard and non-cancelled stop-work source, and every typed employee/machine/project/location/department target.
+- Restriction type, severity, code, reason, scope, controls, imposition time, review due time and expiry are recorded. All supplied timestamps must be timezone-aware; review and expiry cannot predate imposition.
+- Added explicit management approval when required, followed by evidence-backed clearance. Clearance is blocked until required approval exists and requires a timestamp and non-empty notes.
+- Create, approval and clearance actions generate audit events. Company-scoped listing supports status/severity filters and bounded pagination.
+- No schema migration was required. Existing database machinery interlocks remain authoritative: clearing a restriction does not itself declare machinery ready or bypass subsequent readiness checks.
+
+**Boundary:** The endpoints use the existing `safety.incidents.manage` permission for restriction creation and management approval/clearance, and `safety.incidents.read` for retrieval. Fine-grained Team Clerk, Team Leader and General Manager permission allocation remains governed by the role catalogue and must be configured consistently before production use.
