@@ -2373,6 +2373,20 @@ def assign_machinery_operator(
     _require_no_operator_safety_restrictions(
         db, company_id, employee.id, asset_id, machinery_type, payload.start_at, payload.end_at
     )
+    current_location_event = db.scalar(
+        select(MachineryLocationEvent).where(
+            MachineryLocationEvent.company_id == company_id,
+            MachineryLocationEvent.machinery_asset_id == asset_id,
+            MachineryLocationEvent.effective_at <= payload.start_at,
+        ).order_by(
+            MachineryLocationEvent.effective_at.desc(),
+            MachineryLocationEvent.id.desc(),
+        ).limit(1)
+    )
+    if current_location_event is not None and current_location_event.to_location_id is not None:
+        _require_no_location_safety_restriction(
+            db, company_id, current_location_event.to_location_id, payload.start_at
+        )
     valid_operator_grants = _valid_operator_authorisations(
         db, company_id, employee.id, machinery_type, payload.start_at, payload.end_at
     )
