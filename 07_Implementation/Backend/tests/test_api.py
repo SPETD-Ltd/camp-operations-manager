@@ -7568,6 +7568,49 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     )
     assert routine_started.status_code == 200, routine_started.text
 
+    project_completion_restriction_at = datetime.now(timezone.utc) - timedelta(seconds=2)
+    with SessionLocal() as db:
+        project_completion_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"PROJECT-COMPLETE-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="activity_suspended",
+            severity="high",
+            status="active",
+            reason="Temporary project suspension for completion-report interlock test.",
+            imposed_at=project_completion_restriction_at,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(project_completion_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=project_completion_restriction.id,
+            target_type="project",
+            project_id=uuid.UUID(project_id),
+        ))
+        db.commit()
+        project_completion_restriction_id = project_completion_restriction.id
+
+    project_restricted_completion = client.post(
+        f"{tasks_url}/{routine_task_id}/completion-reports",
+        headers=headers,
+        json={
+            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "reported_by_employee_id": support_employee_id,
+            "work_performed": "Completed the routine inspection during the project suspension.",
+        },
+    )
+    assert project_restricted_completion.status_code == 409, project_restricted_completion.text
+    assert "safety restriction" in project_restricted_completion.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == project_completion_restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, project_completion_restriction_id))
+        db.commit()
+
     routine_completion = client.post(
         f"{tasks_url}/{routine_task_id}/completion-reports",
         headers=headers,
@@ -7636,6 +7679,49 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         headers=headers,
     )
     assert len(progress_history.json()) == 1
+
+    employee_completion_restriction_at = datetime.now(timezone.utc) - timedelta(seconds=2)
+    with SessionLocal() as db:
+        employee_completion_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"EMP-COMPLETE-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="review_pending",
+            reason="Temporary employee restriction for completion-report interlock test.",
+            imposed_at=employee_completion_restriction_at,
+            imposed_by_employee_id=uuid.UUID(support_employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(employee_completion_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=employee_completion_restriction.id,
+            target_type="employee",
+            employee_id=uuid.UUID(employee_id),
+        ))
+        db.commit()
+        employee_completion_restriction_id = employee_completion_restriction.id
+
+    employee_restricted_completion = client.post(
+        f"{tasks_url}/{task_id}/completion-reports",
+        headers=headers,
+        json={
+            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "reported_by_employee_id": employee_id,
+            "work_performed": "Completed the access preparation while the employee restriction was active.",
+        },
+    )
+    assert employee_restricted_completion.status_code == 409, employee_restricted_completion.text
+    assert "safety restriction" in employee_restricted_completion.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == employee_completion_restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, employee_completion_restriction_id))
+        db.commit()
 
     first_completion = client.post(
         f"{tasks_url}/{task_id}/completion-reports",
