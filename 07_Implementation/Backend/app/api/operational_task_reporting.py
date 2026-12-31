@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.authorization import require_project_permission
@@ -99,7 +99,7 @@ def _require_no_completion_safety_restriction(db, company_id, project_id, employ
             SafetyOperationalRestriction.imposed_at <= completed_at,
             (SafetyOperationalRestriction.expires_at.is_(None))
             | (SafetyOperationalRestriction.expires_at >= completed_at),
-            *targets,
+            or_(*targets),
         )
         .limit(1)
     )
