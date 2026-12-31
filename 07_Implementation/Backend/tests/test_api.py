@@ -7440,12 +7440,61 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert acknowledged.status_code == 200, acknowledged.text
     assert acknowledged.json()["status"] == "acknowledged"
 
+    start_restriction_at = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        start_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"TASK-START-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="active",
+            reason="Temporary employee restriction for task start interlock test.",
+            imposed_at=start_restriction_at,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(start_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=start_restriction.id,
+            target_type="employee",
+            employee_id=uuid.UUID(employee_id),
+        ))
+        db.commit()
+        start_restriction_id = start_restriction.id
+
+    employee_restricted_start = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "A restricted employee must not start the task."},
+    )
+    assert employee_restricted_start.status_code == 409, employee_restricted_start.text
+    assert "safety restriction" in employee_restricted_start.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == start_restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, start_restriction_id))
+        db.commit()
+
     dependency_blocked_start = client.post(
         f"{tasks_url}/{task_id}/status",
         headers=headers,
         json={"new_status": "in_progress", "reason": "The prerequisite inspection is not complete yet."},
     )
     assert dependency_blocked_start.status_code == 409
+
+    routine_assigned = client.post(
+        f"{tasks_url}/{routine_task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "reason": "Assign the support worker before the project suspension takes effect.",
+        },
+    )
+    assert routine_assigned.status_code == 200, routine_assigned.text
 
     project_restriction_at = datetime.now(timezone.utc)
     with SessionLocal() as db:
@@ -7495,6 +7544,14 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert project_restricted_contributor.status_code == 409, project_restricted_contributor.text
     assert "safety restriction" in project_restricted_contributor.json()["detail"].lower()
 
+    project_restricted_start = client.post(
+        f"{tasks_url}/{routine_task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "A suspended project must not start task work."},
+    )
+    assert project_restricted_start.status_code == 409, project_restricted_start.text
+    assert "safety restriction" in project_restricted_start.json()["detail"].lower()
+
     with SessionLocal() as db:
         db.execute(
             delete(SafetyRestrictionTarget).where(
@@ -7503,16 +7560,6 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         )
         db.delete(db.get(SafetyOperationalRestriction, project_restriction_id))
         db.commit()
-
-    routine_assigned = client.post(
-        f"{tasks_url}/{routine_task_id}/assign",
-        headers=headers,
-        json={
-            "employee_id": support_employee_id,
-            "reason": "Assign the support worker to complete the prerequisite inspection.",
-        },
-    )
-    assert routine_assigned.status_code == 200, routine_assigned.text
 
     routine_started = client.post(
         f"{tasks_url}/{routine_task_id}/status",

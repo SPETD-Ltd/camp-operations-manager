@@ -782,6 +782,11 @@ def change_task_status(
             detail=f"The task cannot move from {task.status} to {payload.new_status}.",
         )
     if payload.new_status == "in_progress":
+        if task.responsible_employee_id is not None:
+            _require_no_task_assignment_safety_restriction(
+                db, company_id, project_id, task.responsible_employee_id,
+                datetime.now(timezone.utc),
+            )
         if (
             task.acknowledgement_required
             and task.actual_start_at is None
