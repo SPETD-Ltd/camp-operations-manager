@@ -14,6 +14,8 @@ from app.models import (
     OperationalTaskDependency,
     OperationalTaskProgressUpdate,
     OperationalTaskStatusHistory,
+    SafetyOperationalRestriction,
+    SafetyRestrictionTarget,
 )
 from app.schemas.operational_task_reporting import (
     OperationalTaskCompletionDecision,
@@ -68,6 +70,44 @@ def _get_task(db, company_id, project_id, task_id, *, lock=False):
         raise HTTPException(status_code=404, detail="Task not found.")
     return task
 
+
+
+def _require_no_completion_safety_restriction(db, company_id, project_id, employee_id, completed_at):
+    targets = [
+        (
+            (SafetyRestrictionTarget.target_type == "project")
+            & (SafetyRestrictionTarget.project_id == project_id)
+            & (SafetyOperationalRestriction.restriction_type == "activity_suspended")
+        )
+    ]
+    if employee_id is not None:
+        targets.append(
+            (SafetyRestrictionTarget.target_type == "employee")
+            & (SafetyRestrictionTarget.employee_id == employee_id)
+            & (SafetyOperationalRestriction.restriction_type == "employee_task_restricted")
+        )
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= completed_at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= completed_at),
+            *targets,
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An effective safety restriction prevents certifying task completion at the recorded completion time.",
+        )
 
 def _validate_reporter_employee(db, company_id, employee_id):
     if employee_id is None:
@@ -317,6 +357,9 @@ def submit_task_completion_report(
         raise HTTPException(status_code=422, detail="Actual completion time cannot be in the future.")
     if task.actual_start_at is not None and actual_completion_at < task.actual_start_at:
         raise HTTPException(status_code=422, detail="Actual completion cannot precede the task's actual start.")
+    _require_no_completion_safety_restriction(
+        db, company_id, project_id, task.responsible_employee_id, actual_completion_at
+    )
 
     report_number = (latest.report_number + 1) if latest is not None else 1
     report_status = "pending_verification" if task.verification_required else "not_required"
