@@ -1298,3 +1298,8 @@ The model will be considered sufficiently defined for technical design when:
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Completion:** All four parts drafted; subject to future technical review and formal approval.
+
+
+## Implementation Addendum — Safety restriction interlock for operational task assignment (31 December 2026)
+
+Assigning an accountable employee to an operational task now checks active and review-pending formal safety restrictions at the time of assignment. An effective employee-targeted `employee_task_restricted` restriction blocks assignment to the employee; an effective project-targeted `activity_suspended` restriction blocks task assignment within that project. The check is company-scoped. Existing task assignment history is preserved, and the interlock does not remove or rewrite earlier assignments.
