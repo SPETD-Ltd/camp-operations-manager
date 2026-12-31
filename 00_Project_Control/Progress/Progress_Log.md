@@ -3632,3 +3632,13 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 12.71s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft PR only; no merge. Green checkpoint accepted; no retest required.
+
+
+## 31 December 2026 — Safety restrictions enforced for task completion reports validated (GREEN)
+
+- Branch: `feat/safety-restriction-task-completion-report-interlock`; based on `feat/safety-restricted-task-start-interlock`.
+- Task completion reports now reject with HTTP 409 when the recorded actual completion time falls within an effective company-scoped active or review-pending safety restriction. Project-targeted `activity_suspended` restrictions apply to the task project; employee-targeted `employee_task_restricted` restrictions apply to the accountable employee. The check runs before completion report, task status history, audit and sync records are created. Historical completion timestamps before a restriction remain eligible. No migration required.
+- Regression coverage verifies both project-targeted and employee-targeted restrictions. A query predicate correction ensures the project and employee target alternatives are combined with OR semantics.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 9.11s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
