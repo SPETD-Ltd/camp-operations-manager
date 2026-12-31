@@ -965,7 +965,7 @@ The completion workflow should support:
 
 Where work is unsatisfactory, it should be possible to return the task for correction without deleting the original completion report.
 
-The system must preserve who reported completion, who verified it and what decision was made.
+The system must preserve who reported completion, who verified it and what decision was made. The authenticated user who submitted a completion report must not independently verify or return that same report; the verification decision must be made by a different authenticated user.
 
 **End of Part 3 of 4**
 # Part 4 — Reporting, Governance, Data Relationships and Implementation Requirements

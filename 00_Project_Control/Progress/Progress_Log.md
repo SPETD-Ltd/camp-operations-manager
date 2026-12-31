@@ -1,3 +1,13 @@
+## 31 December 2026 — Operational task independent completion verification interlock validated (GREEN)
+
+- Branch: `feat/operational-task-independent-verification-interlock`; based on `feat/safety-restriction-task-completion-reporter-interlock` (draft PR #440).
+- Completion-report decisions now reject both verification and return when the authenticated decision-maker is the same user recorded as the report submitter. The guard runs while the report is pending verification and before task status or decision writes.
+- Regression coverage confirms self-verification is rejected with HTTP 409 and validates that an independent company member can return and verify reports. The test fixture creates a separate user with a company membership to satisfy the report's company-scoped reporter foreign key.
+- Updated the operational scheduling/work planning/task management data model to document independent management verification.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 12.96s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
 ## 31 December 2026 — Safety restriction completion reporter interlock validated (GREEN)
 
 - Branch: `feat/safety-restriction-task-completion-reporter-interlock`; based on `feat/safety-restriction-task-completion-report-interlock` (draft PR #439).
