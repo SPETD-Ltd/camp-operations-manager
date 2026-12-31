@@ -3613,3 +3613,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 12.51s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+## 31 December 2026 — Safety restrictions enforced for task contributor additions (GREEN)
+
+- Branch: `feat/safety-employee-restriction-task-contributor-assignment-interlock`; based on `feat/safety-employee-restriction-operational-task-assignment-interlock`.
+- New task contributor creation now applies the effective company-scoped safety restriction interlock. An active or review-pending employee-targeted `employee_task_restricted` restriction blocks adding that employee as a contributor. A project-targeted `activity_suspended` restriction blocks new contributor additions on that project. Existing contributor end-history remains available.
+- Regression coverage verifies both employee and project restrictions reject contributor additions.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 12.87s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
