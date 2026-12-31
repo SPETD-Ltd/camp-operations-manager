@@ -1921,3 +1921,8 @@ The existing stop-work persistence model is now exposed through a company-scoped
 ## Implementation Addendum — Project-target restriction interlock for machinery deployment (31 December 2026)
 
 Machinery project assignment now checks current formal safety restrictions targeting the selected project. An active or review-pending `activity_suspended` restriction blocks a new machinery assignment when its imposition time is at or before the assignment start and its expiry is absent or not earlier than that start. The check is company-scoped and uses the typed project target, so restrictions on another project do not block deployment. Ending an existing assignment remains permitted so equipment can be withdrawn from a suspended project. This interlock does not replace separate machine-, employee- or location-target controls.
+
+
+## Implementation Addendum — Location-target restriction interlock for machinery movements (31 December 2026)
+
+Machinery arrival and transfer events now check formal location-target restrictions before recording entry into a registered destination. An active or review-pending `location_access_restricted` restriction blocks entry when it is effective at the movement timestamp; restriction and location matching are company-scoped. Movement out of a restricted location remains available so machinery can be withdrawn. This control does not replace the separate machine-, employee- or project-target interlocks.

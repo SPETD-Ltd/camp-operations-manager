@@ -633,6 +633,10 @@ def record_machinery_location_event(
         raise HTTPException(status_code=422, detail="Arrival and transfer events require a registered destination location.")
     if payload.event_type in {"departure", "external_service"} and not payload.external_location_name:
         raise HTTPException(status_code=422, detail="This location event requires an external location name.")
+    if payload.event_type in {"arrival", "transfer"} and destination is not None:
+        _require_no_location_safety_restriction(
+            db, company_id, destination.id, payload.effective_at
+        )
     from_location_id = latest.to_location_id if latest is not None else None
     if from_location_id is not None and from_location_id == payload.to_location_id:
         raise HTTPException(status_code=409, detail="The machinery asset is already recorded at this location.")
@@ -783,6 +787,34 @@ def _require_no_project_safety_restrictions(db, company_id, project_id, at):
         raise HTTPException(
             status_code=409,
             detail="An active safety restriction suspends activity on this project; machinery cannot be assigned.",
+        )
+
+
+def _require_no_location_safety_restriction(db, company_id, location_id, at):
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.restriction_type == "location_access_restricted",
+            SafetyOperationalRestriction.imposed_at <= at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= at),
+            SafetyRestrictionTarget.company_id == company_id,
+            SafetyRestrictionTarget.target_type == "location",
+            SafetyRestrictionTarget.project_location_id == location_id,
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An active safety restriction prohibits machinery access to this location.",
         )
 
 

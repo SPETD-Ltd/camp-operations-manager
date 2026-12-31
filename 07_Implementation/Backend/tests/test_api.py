@@ -20172,6 +20172,54 @@ def test_machinery_project_assignment_and_location_history(api_context):
     assert blocked_assignment.status_code == 409, blocked_assignment.text
     assert "safety restriction suspends activity" in blocked_assignment.json()["detail"].lower()
 
+    # A location-access restriction blocks machinery entering the restricted location.
+    with SessionLocal() as db:
+        location_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"LOCATION-REST-{suffix}",
+            restriction_type="location_access_restricted",
+            severity="high",
+            status="active",
+            reason="Restricted area pending safety inspection.",
+            imposed_at=now - timedelta(minutes=1),
+            imposed_by_employee_id=uuid.UUID(restriction_imposer.json()["id"]),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(location_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=location_restriction.id,
+            target_type="location",
+            project_location_id=uuid.UUID(second_location.json()["id"]),
+        ))
+        db.commit()
+    location_restricted_asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"ML-R-{suffix}", "name": "Restricted Location Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert location_restricted_asset.status_code == 201, location_restricted_asset.text
+    restricted_location_url = (
+        f"/api/v1/companies/{company_id}/machinery/assets/{location_restricted_asset.json()['id']}/location-events"
+    )
+    permitted_arrival = client.post(
+        restricted_location_url, headers=headers,
+        json={"event_type": "arrival", "to_location_id": first_location.json()["id"],
+              "effective_at": (now + timedelta(minutes=10)).isoformat(),
+              "reason": "Arrival at unrestricted workshop"},
+    )
+    assert permitted_arrival.status_code == 201, permitted_arrival.text
+    blocked_transfer = client.post(
+        restricted_location_url, headers=headers,
+        json={"event_type": "transfer", "to_location_id": second_location.json()["id"],
+              "effective_at": (now + timedelta(minutes=15)).isoformat(),
+              "reason": "Attempted entry into restricted work area"},
+    )
+    assert blocked_transfer.status_code == 409, blocked_transfer.text
+    assert "safety restriction" in blocked_transfer.json()["detail"].lower()
+
 
 def test_machinery_operational_status_history_and_as_of_lookup(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
