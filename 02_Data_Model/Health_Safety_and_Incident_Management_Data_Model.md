@@ -1931,3 +1931,8 @@ Machinery arrival and transfer events now check formal location-target restricti
 ## Implementation Addendum — Location-target restriction interlock for machinery operator assignment (31 December 2026)
 
 Creating a machinery operator assignment now checks the asset's latest recorded location at the assignment start time. If that location is covered by an effective active or review-pending `location_access_restricted` restriction, the assignment is rejected. The check uses company-scoped location events and typed restriction targets. Assets without a recorded location, or whose latest event records departure to an external location, are not treated as being inside a registered restricted location. Existing employee-, machine-, project- and movement-level restriction controls remain separate.
+
+
+## Implementation Addendum — Operational task assignment interlock (31 December 2026)
+
+The operational task API now enforces formal employee-targeted task restrictions and project-targeted activity suspensions when assigning an accountable task owner. Active and review-pending restrictions are evaluated at the assignment timestamp, with company-scoped typed targets. The control prevents new assignment; it does not rewrite existing task history or independently resume suspended work.
