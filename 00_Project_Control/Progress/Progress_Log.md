@@ -3597,3 +3597,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.56s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+
+## 31 December 2026 — Employee and project safety restriction operational task assignment interlock (implementation checkpoint)
+
+- Branch: `feat/safety-employee-restriction-operational-task-assignment-interlock`; based on `feat/safety-location-restriction-operator-assignment-interlock`.
+- Added a company-scoped check before assigning an accountable employee to an operational task. An effective active or review-pending employee-targeted `employee_task_restricted` restriction blocks that employee's assignment; an effective project-targeted `activity_suspended` restriction blocks task assignment within that project.
+- Added a focused regression scenario for employee-targeted restriction enforcement and updated the operational task and safety data models.
+- No migration required. Focused guarded local validation pending. No CI run; draft only; no merge.
