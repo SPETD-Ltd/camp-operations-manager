@@ -21,6 +21,8 @@ from app.models import (
     Project,
     ProjectLocation,
     ProjectLocationAssignment,
+    SafetyOperationalRestriction,
+    SafetyRestrictionTarget,
 )
 from app.schemas.operational_tasks import (
     OperationalTaskAcknowledge,
@@ -282,6 +284,42 @@ def _validate_task_structure(
 
     return stage_id
 
+
+
+def _require_no_task_assignment_safety_restriction(db, company_id, project_id, employee_id, at):
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= at),
+            (
+                (
+                    (SafetyRestrictionTarget.target_type == "employee")
+                    & (SafetyRestrictionTarget.employee_id == employee_id)
+                    & (SafetyOperationalRestriction.restriction_type == "employee_task_restricted")
+                )
+                | (
+                    (SafetyRestrictionTarget.target_type == "project")
+                    & (SafetyRestrictionTarget.project_id == project_id)
+                    & (SafetyOperationalRestriction.restriction_type == "activity_suspended")
+                )
+            ),
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An active safety restriction prevents assigning this employee to the task or suspends activity on the project.",
+        )
 
 def _validate_employee(db, company_id, employee_id):
     employee = db.scalar(
@@ -596,6 +634,9 @@ def assign_task(
             detail="Only an approved or currently assigned task can be assigned or reassigned.",
         )
     employee = _validate_employee(db, company_id, payload.employee_id)
+    _require_no_task_assignment_safety_restriction(
+        db, company_id, project_id, employee.id, datetime.now(timezone.utc)
+    )
     if task.responsible_employee_id == employee.id:
         raise HTTPException(status_code=409, detail="This employee is already the accountable task owner.")
     active_contributor = db.scalar(
