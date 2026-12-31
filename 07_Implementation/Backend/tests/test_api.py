@@ -7783,6 +7783,30 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert first_completion.json()["status"] == "pending_verification"
     assert first_completion.json()["verification_required"] is True
 
+    self_verification = client.post(
+        f"{tasks_url}/{task_id}/completion-reports/{first_completion.json()['id']}/decision",
+        headers=headers,
+        json={
+            "decision": "return",
+            "reason": "A report submitter must not independently verify their own submission.",
+        },
+    )
+    assert self_verification.status_code == 409, self_verification.text
+    assert "cannot independently verify" in self_verification.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        independent_reporter = User(
+            username=f"independent_reporter_{suffix.lower()}",
+            email=f"independent_reporter_{suffix.lower()}@example.invalid",
+            password_hash=hash_password("Test-Password-2026!"),
+            is_active=True,
+        )
+        db.add(independent_reporter)
+        db.flush()
+        stored_report = db.get(OperationalTaskCompletionReport, uuid.UUID(first_completion.json()["id"]))
+        stored_report.reported_by_user_id = independent_reporter.id
+        db.commit()
+
     returned_report = client.post(
         f"{tasks_url}/{task_id}/completion-reports/{first_completion.json()['id']}/decision",
         headers=headers,
