@@ -138,6 +138,33 @@ def _require_no_progress_reporter_safety_restriction(db, company_id, employee_id
         )
 
 
+def _require_no_suspended_project_progress_update(db, company_id, project_id, reported_at):
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.restriction_type == "activity_suspended",
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= reported_at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= reported_at),
+            SafetyRestrictionTarget.target_type == "project",
+            SafetyRestrictionTarget.project_id == project_id,
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An effective safety restriction prevents recording task progress for this suspended project.",
+        )
+
+
 def _validate_reporter_employee(db, company_id, employee_id):
     if employee_id is None:
         return
@@ -226,6 +253,9 @@ def create_task_progress_update(
     now = datetime.now(timezone.utc)
     _require_no_progress_reporter_safety_restriction(
         db, company_id, payload.reported_by_employee_id, now
+    )
+    _require_no_suspended_project_progress_update(
+        db, company_id, project_id, now
     )
     current_number = db.scalar(
         select(func.max(OperationalTaskProgressUpdate.update_number)).where(

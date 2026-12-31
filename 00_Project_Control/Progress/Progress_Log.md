@@ -1,3 +1,13 @@
+## 31 December 2026 — Suspended-project operational task progress interlock validated (GREEN)
+
+- Branch: `feat/safety-suspended-project-task-progress-interlock`; based on `feat/safety-restricted-task-progress-reporter-interlock` (draft PR #442).
+- Operational task progress updates are now rejected with HTTP 409 when the task's project is covered by an effective company-scoped, project-targeted `activity_suspended` restriction in active or review-pending status. The restriction is evaluated at the server-recorded progress update time and checked before update-number allocation or progress, audit and sync writes.
+- Regression coverage confirms a suspended project cannot receive a progress update and no progress record is persisted; the existing unrestricted reporting flow remains covered.
+- Updated the operational scheduling/work planning/task management data model. No migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 14.37s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
 ## 31 December 2026 — Operational task independent completion verification interlock validated (GREEN)
 
 - Branch: `feat/operational-task-independent-verification-interlock`; based on `feat/safety-restriction-task-completion-reporter-interlock` (draft PR #440).

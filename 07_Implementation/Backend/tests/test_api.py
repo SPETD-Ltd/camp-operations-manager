@@ -7704,6 +7704,54 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         db.delete(db.get(SafetyOperationalRestriction, progress_restriction_id))
         db.commit()
 
+    project_progress_restriction_at = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        project_progress_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"PROJECT-PROGRESS-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="activity_suspended",
+            severity="high",
+            status="active",
+            reason="Project suspension for task progress update interlock test.",
+            imposed_at=project_progress_restriction_at,
+            imposed_by_employee_id=uuid.UUID(support_employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(project_progress_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=project_progress_restriction.id,
+            target_type="project",
+            project_id=uuid.UUID(project_id),
+        ))
+        db.commit()
+        project_progress_restriction_id = project_progress_restriction.id
+
+    project_restricted_progress_update = client.post(
+        f"{tasks_url}/{task_id}/progress-updates",
+        headers=headers,
+        json={
+            "reported_by_employee_id": support_employee_id,
+            "work_completed": "Attempted progress update during project suspension.",
+            "comments": "This report must be rejected.",
+        },
+    )
+    assert project_restricted_progress_update.status_code == 409, project_restricted_progress_update.text
+    assert "safety restriction" in project_restricted_progress_update.json()["detail"].lower()
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(func.count(OperationalTaskProgressUpdate.id)).where(
+                OperationalTaskProgressUpdate.company_id == uuid.UUID(company_id),
+                OperationalTaskProgressUpdate.task_id == uuid.UUID(task_id),
+            )
+        ) == 0
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == project_progress_restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, project_progress_restriction_id))
+        db.commit()
+
     progress_update = client.post(
         f"{tasks_url}/{task_id}/progress-updates",
         headers=headers,
