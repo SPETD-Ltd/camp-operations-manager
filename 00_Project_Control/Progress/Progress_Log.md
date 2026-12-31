@@ -3588,3 +3588,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_project_assignment_and_location_history -q` — **1 passed, 252 deselected in 11.20s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft PR pending; no merge. Green checkpoint accepted; no retest required.
+
+
+## 31 December 2026 — Location safety restriction machinery operator assignment interlock validated (GREEN)
+
+- Branch: `feat/safety-location-restriction-operator-assignment-interlock`; based on `feat/safety-location-restriction-machinery-transfer-interlock`.
+- Machinery operator assignment is rejected with HTTP 409 when the machinery asset's latest recorded registered location at the assignment start time is covered by an effective active or review-pending `location_access_restricted` operational restriction. Location and restriction checks are company-scoped. No location event or an external-departure state is not treated as an inside restricted location.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.56s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.

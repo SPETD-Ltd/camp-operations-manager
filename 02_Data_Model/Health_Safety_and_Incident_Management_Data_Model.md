@@ -1926,3 +1926,8 @@ Machinery project assignment now checks current formal safety restrictions targe
 ## Implementation Addendum — Location-target restriction interlock for machinery movements (31 December 2026)
 
 Machinery arrival and transfer events now check formal location-target restrictions before recording entry into a registered destination. An active or review-pending `location_access_restricted` restriction blocks entry when it is effective at the movement timestamp; restriction and location matching are company-scoped. Movement out of a restricted location remains available so machinery can be withdrawn. This control does not replace the separate machine-, employee- or project-target interlocks.
+
+
+## Implementation Addendum — Location-target restriction interlock for machinery operator assignment (31 December 2026)
+
+Creating a machinery operator assignment now checks the asset's latest recorded location at the assignment start time. If that location is covered by an effective active or review-pending `location_access_restricted` restriction, the assignment is rejected. The check uses company-scoped location events and typed restriction targets. Assets without a recorded location, or whose latest event records departure to an external location, are not treated as being inside a registered restricted location. Existing employee-, machine-, project- and movement-level restriction controls remain separate.

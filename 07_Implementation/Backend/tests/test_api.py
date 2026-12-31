@@ -22499,6 +22499,67 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert active_supervisor_history.status_code == 200, active_supervisor_history.text
     assert active_supervisor_history.json() == []
 
+    # A location-access restriction also blocks assigning an operator to machinery
+    # already recorded inside the restricted location.
+    with SessionLocal() as db:
+        db.query(Employee).filter(
+            Employee.id == uuid.UUID(employee_id),
+            Employee.company_id == uuid.UUID(company_id),
+        ).update({Employee.is_active: True})
+        db.commit()
+    with SessionLocal() as db:
+        db.query(MachineryAsset).filter(
+            MachineryAsset.id == uuid.UUID(asset.json()["id"]),
+            MachineryAsset.company_id == uuid.UUID(company_id),
+        ).update({MachineryAsset.lifecycle_status: "active"})
+        db.commit()
+    from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
+    location = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={"code": f"OP-LOC-{suffix}", "name": "Restricted operator work area"},
+    )
+    assert location.status_code == 201, location.text
+    location_event_url = (
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/location-events"
+    )
+    arrival = client.post(
+        location_event_url, headers=headers,
+        json={"event_type": "arrival", "to_location_id": location.json()["id"],
+              "effective_at": (now + timedelta(minutes=10)).isoformat(),
+              "reason": "Recorded arrival before the area restriction"},
+    )
+    assert arrival.status_code == 201, arrival.text
+    with SessionLocal() as db:
+        location_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"OP-LOC-REST-{suffix}",
+            restriction_type="location_access_restricted",
+            severity="high",
+            status="active",
+            reason="Access restricted pending safety inspection.",
+            imposed_at=now + timedelta(minutes=11),
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(location_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=location_restriction.id,
+            target_type="location",
+            project_location_id=uuid.UUID(location.json()["id"]),
+        ))
+        db.commit()
+    location_blocked_assignment = client.post(
+        url, headers=headers,
+        json={"employee_id": employee_id, "assignment_type": "independent",
+              "authorisation_id": grant.json()["id"],
+              "start_at": (now + timedelta(minutes=12)).isoformat()},
+    )
+    assert location_blocked_assignment.status_code == 409, location_blocked_assignment.text
+    assert "safety restriction" in location_blocked_assignment.json()["detail"].lower()
+
 
 def test_machinery_operational_status_history_and_current_status(api_context):
     company_id = api_context["company"]["id"]
