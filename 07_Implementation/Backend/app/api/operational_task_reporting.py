@@ -109,6 +109,35 @@ def _require_no_completion_safety_restriction(db, company_id, project_id, employ
             detail="An effective safety restriction prevents certifying task completion at the recorded completion time.",
         )
 
+def _require_no_progress_reporter_safety_restriction(db, company_id, employee_id, reported_at):
+    if employee_id is None:
+        return
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= reported_at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= reported_at),
+            SafetyRestrictionTarget.target_type == "employee",
+            SafetyRestrictionTarget.employee_id == employee_id,
+            SafetyOperationalRestriction.restriction_type == "employee_task_restricted",
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An effective safety restriction prevents recording a progress update under this employee's name.",
+        )
+
+
 def _validate_reporter_employee(db, company_id, employee_id):
     if employee_id is None:
         return
@@ -194,13 +223,16 @@ def create_task_progress_update(
             detail="Progress updates can only be recorded for work that has started and is not closed.",
         )
     _validate_reporter_employee(db, company_id, payload.reported_by_employee_id)
+    now = datetime.now(timezone.utc)
+    _require_no_progress_reporter_safety_restriction(
+        db, company_id, payload.reported_by_employee_id, now
+    )
     current_number = db.scalar(
         select(func.max(OperationalTaskProgressUpdate.update_number)).where(
             OperationalTaskProgressUpdate.company_id == company_id,
             OperationalTaskProgressUpdate.task_id == task_id,
         )
     ) or 0
-    now = datetime.now(timezone.utc)
     update = OperationalTaskProgressUpdate(
         company_id=company_id,
         project_id=project_id,
