@@ -7356,6 +7356,47 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
             assert "added_by_user_id" not in event.payload
             assert "ended_by_user_id" not in event.payload
 
+    restriction_at = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"TASK-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="active",
+            reason="Temporary safety restriction for task assignment interlock test.",
+            imposed_at=restriction_at,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        restriction_target = SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=restriction.id,
+            target_type="employee",
+            employee_id=uuid.UUID(employee_id),
+        )
+        db.add(restriction_target)
+        db.commit()
+        restriction_id = restriction.id
+
+    restricted_assignment = client.post(
+        f"{tasks_url}/{task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "reason": "A restricted employee must not be assigned to this task.",
+        },
+    )
+    assert restricted_assignment.status_code == 409, restricted_assignment.text
+    assert "safety restriction" in restricted_assignment.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        db.delete(db.get(SafetyRestrictionTarget, (restriction_target.id,)))
+        db.delete(db.get(SafetyOperationalRestriction, restriction_id))
+        db.commit()
+
     assigned = client.post(
         f"{tasks_url}/{task_id}/assign",
         headers=headers,
