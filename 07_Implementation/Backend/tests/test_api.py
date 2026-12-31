@@ -7803,6 +7803,7 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         )
         db.add(independent_reporter)
         db.flush()
+        independent_reporter_id = independent_reporter.id
         stored_report = db.get(OperationalTaskCompletionReport, uuid.UUID(first_completion.json()["id"]))
         stored_report.reported_by_user_id = independent_reporter.id
         db.commit()
@@ -7835,6 +7836,13 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     )
     assert second_completion.status_code == 201, second_completion.text
     assert second_completion.json()["report_number"] == 2
+
+    with SessionLocal() as db:
+        stored_second_report = db.get(
+            OperationalTaskCompletionReport, uuid.UUID(second_completion.json()["id"])
+        )
+        stored_second_report.reported_by_user_id = independent_reporter_id
+        db.commit()
 
     verified_report = client.post(
         f"{tasks_url}/{task_id}/completion-reports/{second_completion.json()['id']}/decision",
