@@ -1311,3 +1311,8 @@ Task contributor creation is subject to the same effective safety restrictions t
 ## Safety restriction enforcement when operational task work starts
 
 A transition into the `in_progress` state must re-evaluate effective operational safety restrictions at the time work is about to start, rather than relying only on the restrictions checked when the employee was assigned. An active or review-pending employee-targeted `employee_task_restricted` restriction prevents the assigned employee from starting the task. A project-targeted `activity_suspended` restriction prevents task work from starting anywhere within the affected project. The API rejects the transition with HTTP 409 before recording a start timestamp, status history entry, audit event or sync event. This check applies to initial starts and resumptions into `in_progress`.
+
+
+### Safety restriction interlock for operational task completion reporting
+
+Completion-report submission evaluates effective safety restrictions at the report's recorded `actual_completion_at`, not merely at the later submission time. An active or review-pending project-targeted `activity_suspended` restriction or accountable-employee-targeted `employee_task_restricted` restriction blocks certification of work completed during the restriction window. Historical completion that genuinely predates the restriction remains recordable, preserving the distinction between when work was completed and when the report was entered. The check is company-scoped and occurs before a completion report, task status history, audit event or sync event is created.
