@@ -360,6 +360,10 @@ def submit_task_completion_report(
     _require_no_completion_safety_restriction(
         db, company_id, project_id, task.responsible_employee_id, actual_completion_at
     )
+    if payload.reported_by_employee_id != task.responsible_employee_id:
+        _require_no_completion_safety_restriction(
+            db, company_id, project_id, payload.reported_by_employee_id, actual_completion_at
+        )
 
     report_number = (latest.report_number + 1) if latest is not None else 1
     report_status = "pending_verification" if task.verification_required else "not_required"
