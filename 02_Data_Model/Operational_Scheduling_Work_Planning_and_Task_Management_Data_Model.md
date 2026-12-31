@@ -1303,3 +1303,7 @@ The model will be considered sufficiently defined for technical design when:
 ## Implementation Addendum — Safety restriction interlock for operational task assignment (31 December 2026)
 
 Assigning an accountable employee to an operational task now checks active and review-pending formal safety restrictions at the time of assignment. An effective employee-targeted `employee_task_restricted` restriction blocks assignment to the employee; an effective project-targeted `activity_suspended` restriction blocks task assignment within that project. The check is company-scoped. Existing task assignment history is preserved, and the interlock does not remove or rewrite earlier assignments.
+
+## Safety restriction enforcement for task contributors
+
+Task contributor creation is subject to the same effective safety restrictions that govern accountable task assignment. Before a contributor record is created, the API checks company-scoped operational restrictions in active or review-pending status at the contributor-addition timestamp. An employee-targeted `employee_task_restricted` restriction prevents that employee from being added as a contributor. A project-targeted `activity_suspended` restriction prevents new contributor records for tasks in that project. Ending an existing contributor record remains available so that participation can be withdrawn and history preserved. Rejected additions create no contributor record or sync event.

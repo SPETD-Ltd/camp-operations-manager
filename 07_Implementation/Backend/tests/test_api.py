@@ -7392,6 +7392,18 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert restricted_assignment.status_code == 409, restricted_assignment.text
     assert "safety restriction" in restricted_assignment.json()["detail"].lower()
 
+    restricted_contributor = client.post(
+        f"{tasks_url}/{task_id}/contributors",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "contribution_role": "support",
+            "notes": "A restricted employee must not be added as a task contributor.",
+        },
+    )
+    assert restricted_contributor.status_code == 409, restricted_contributor.text
+    assert "safety restriction" in restricted_contributor.json()["detail"].lower()
+
     with SessionLocal() as db:
         db.execute(
             delete(SafetyRestrictionTarget).where(
@@ -7470,6 +7482,18 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     )
     assert project_restricted_assignment.status_code == 409, project_restricted_assignment.text
     assert "safety restriction" in project_restricted_assignment.json()["detail"].lower()
+
+    project_restricted_contributor = client.post(
+        f"{tasks_url}/{routine_task_id}/contributors",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "contribution_role": "support",
+            "notes": "A suspended project must not receive new task contributors.",
+        },
+    )
+    assert project_restricted_contributor.status_code == 409, project_restricted_contributor.text
+    assert "safety restriction" in project_restricted_contributor.json()["detail"].lower()
 
     with SessionLocal() as db:
         db.execute(
