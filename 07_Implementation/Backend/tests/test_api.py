@@ -7803,6 +7803,14 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         )
         db.add(independent_reporter)
         db.flush()
+        db.add(
+            CompanyMembership(
+                user_id=independent_reporter.id,
+                company_id=uuid.UUID(company_id),
+                is_active=True,
+            )
+        )
+        db.flush()
         independent_reporter_id = independent_reporter.id
         stored_report = db.get(OperationalTaskCompletionReport, uuid.UUID(first_completion.json()["id"]))
         stored_report.reported_by_user_id = independent_reporter.id
