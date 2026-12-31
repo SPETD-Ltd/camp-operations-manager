@@ -1,3 +1,12 @@
+## 31 December 2026 — Safety restriction completion reporter interlock validated (GREEN)
+
+- Branch: `feat/safety-restriction-task-completion-reporter-interlock`; based on `feat/safety-restriction-task-completion-report-interlock` (draft PR #439).
+- Completion-report submission now checks effective company-scoped restrictions against both the task's accountable employee and the employee identified as the reporter. An active or review-pending employee-targeted `employee_task_restricted` restriction blocks a restricted reporter from certifying another employee's task completion. When reporter and accountable employee are the same person, the check is performed once. Existing project-targeted `activity_suspended` enforcement remains in place. Checks use the actual completion timestamp and run before report, status-history, audit or sync records are created. No migration required.
+- Regression coverage verifies that a restricted reporter cannot submit another employee's completion report.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 13.78s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
 ## 31 December 2026 — Safety hazard risk assessment history validated (GREEN)
 
 - Branch: `feat/safety-hazard-risk-assessment-history`; based on `feat/safety-hazard-assignment-history` (draft PR #428).
