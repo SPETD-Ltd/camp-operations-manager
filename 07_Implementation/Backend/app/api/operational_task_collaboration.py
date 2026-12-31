@@ -13,6 +13,8 @@ from app.models import (
     OperationalTask,
     OperationalTaskContributor,
     OperationalTaskDependency,
+    SafetyOperationalRestriction,
+    SafetyRestrictionTarget,
 )
 from app.schemas.operational_task_collaboration import (
     TaskContributorCreate,
@@ -67,6 +69,42 @@ def _get_task(db, company_id, project_id, task_id, *, lock=False):
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found.")
     return task
+
+
+def _require_no_task_contributor_safety_restriction(db, company_id, project_id, employee_id, at):
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= at),
+            (
+                (
+                    (SafetyRestrictionTarget.target_type == "employee")
+                    & (SafetyRestrictionTarget.employee_id == employee_id)
+                    & (SafetyOperationalRestriction.restriction_type == "employee_task_restricted")
+                )
+                | (
+                    (SafetyRestrictionTarget.target_type == "project")
+                    & (SafetyRestrictionTarget.project_id == project_id)
+                    & (SafetyOperationalRestriction.restriction_type == "activity_suspended")
+                )
+            ),
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An active safety restriction prevents adding this employee as a task contributor or suspends activity on the project.",
+        )
 
 
 def _get_active_employee(db, company_id, employee_id):
@@ -127,6 +165,9 @@ def add_task_contributor(
     if task.status in {"cancelled", "completed", "verified"}:
         raise HTTPException(status_code=409, detail="A closed task cannot receive contributors.")
     employee = _get_active_employee(db, company_id, payload.employee_id)
+    _require_no_task_contributor_safety_restriction(
+        db, company_id, project_id, employee.id, datetime.now(timezone.utc)
+    )
     if task.responsible_employee_id == employee.id:
         raise HTTPException(
             status_code=409,
