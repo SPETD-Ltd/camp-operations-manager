@@ -1321,3 +1321,7 @@ Completion-report submission evaluates effective safety restrictions at the repo
 
 When a progress update identifies an employee as its reporting person, the API checks company-scoped employee-targeted `employee_task_restricted` restrictions at the server-recorded reporting time. An active or review-pending restriction that is effective at that time prevents the employee from being named as the progress reporter. The check occurs before the progress update number is allocated and before the progress record, audit event or sync event is written. Management may still record a progress update without attributing it to a restricted employee. This preserves administrative reporting while preventing a restricted employee from being represented as the person reporting progress during the restriction period.
 
+## Project suspension interlock for operational task progress updates
+
+A task progress update cannot be recorded while an effective project-targeted `activity_suspended` safety restriction applies to the task's project. The API evaluates active and review-pending restrictions at the server-recorded progress reporting time, using company-scoped project targets and restriction effective/expiry timestamps. This check is performed before allocating the update number or writing the progress record, audit event, or sync event. The restriction prevents progress reporting for the suspended project regardless of which employee is named as reporter; administrative access to historical progress records remains available.
+
