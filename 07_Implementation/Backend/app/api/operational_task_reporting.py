@@ -453,6 +453,11 @@ def decide_task_completion_report(
             status_code=409,
             detail="This completion report is not awaiting independent verification.",
         )
+    if report.reported_by_user_id == auth.user.id:
+        raise HTTPException(
+            status_code=409,
+            detail="The user who submitted a completion report cannot independently verify that report.",
+        )
     if task.status != "completed":
         raise HTTPException(status_code=409, detail="The task is not awaiting completion verification.")
 
