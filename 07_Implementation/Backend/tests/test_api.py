@@ -7393,7 +7393,11 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert "safety restriction" in restricted_assignment.json()["detail"].lower()
 
     with SessionLocal() as db:
-        db.delete(restriction_target)
+        db.execute(
+            delete(SafetyRestrictionTarget).where(
+                SafetyRestrictionTarget.restriction_id == restriction_id
+            )
+        )
         db.delete(db.get(SafetyOperationalRestriction, restriction_id))
         db.commit()
 
@@ -7468,7 +7472,11 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert "safety restriction" in project_restricted_assignment.json()["detail"].lower()
 
     with SessionLocal() as db:
-        db.delete(project_restriction_target)
+        db.execute(
+            delete(SafetyRestrictionTarget).where(
+                SafetyRestrictionTarget.restriction_id == project_restriction_id
+            )
+        )
         db.delete(db.get(SafetyOperationalRestriction, project_restriction_id))
         db.commit()
 
