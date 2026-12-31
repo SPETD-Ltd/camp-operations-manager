@@ -7393,7 +7393,7 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert "safety restriction" in restricted_assignment.json()["detail"].lower()
 
     with SessionLocal() as db:
-        db.delete(db.get(SafetyRestrictionTarget, (restriction_target.id,)))
+        db.delete(restriction_target)
         db.delete(db.get(SafetyOperationalRestriction, restriction_id))
         db.commit()
 
@@ -7430,6 +7430,47 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         json={"new_status": "in_progress", "reason": "The prerequisite inspection is not complete yet."},
     )
     assert dependency_blocked_start.status_code == 409
+
+    project_restriction_at = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        project_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"PROJECT-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="activity_suspended",
+            severity="high",
+            status="review_pending",
+            reason="Temporary project activity suspension for task assignment interlock test.",
+            imposed_at=project_restriction_at,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(project_restriction)
+        db.flush()
+        project_restriction_target = SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=project_restriction.id,
+            target_type="project",
+            project_id=uuid.UUID(project_id),
+        )
+        db.add(project_restriction_target)
+        db.commit()
+        project_restriction_id = project_restriction.id
+
+    project_restricted_assignment = client.post(
+        f"{tasks_url}/{routine_task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "reason": "A suspended project must not receive new task assignments.",
+        },
+    )
+    assert project_restricted_assignment.status_code == 409, project_restricted_assignment.text
+    assert "safety restriction" in project_restricted_assignment.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        db.delete(project_restriction_target)
+        db.delete(db.get(SafetyOperationalRestriction, project_restriction_id))
+        db.commit()
 
     routine_assigned = client.post(
         f"{tasks_url}/{routine_task_id}/assign",
