@@ -22502,6 +22502,12 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     # A location-access restriction also blocks assigning an operator to machinery
     # already recorded inside the restricted location.
     with SessionLocal() as db:
+        db.query(Employee).filter(
+            Employee.id == uuid.UUID(employee_id),
+            Employee.company_id == uuid.UUID(company_id),
+        ).update({Employee.is_active: True})
+        db.commit()
+    with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),
             MachineryAsset.company_id == uuid.UUID(company_id),
