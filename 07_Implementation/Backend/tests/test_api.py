@@ -7723,6 +7723,49 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         db.delete(db.get(SafetyOperationalRestriction, employee_completion_restriction_id))
         db.commit()
 
+    reporter_completion_restriction_at = datetime.now(timezone.utc) - timedelta(seconds=2)
+    with SessionLocal() as db:
+        reporter_completion_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"REPORTER-COMPLETE-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="active",
+            reason="Restricted employee cannot certify another employee's task completion.",
+            imposed_at=reporter_completion_restriction_at,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(reporter_completion_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=reporter_completion_restriction.id,
+            target_type="employee",
+            employee_id=uuid.UUID(support_employee_id),
+        ))
+        db.commit()
+        reporter_completion_restriction_id = reporter_completion_restriction.id
+
+    restricted_reporter_completion = client.post(
+        f"{tasks_url}/{task_id}/completion-reports",
+        headers=headers,
+        json={
+            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "reported_by_employee_id": support_employee_id,
+            "work_performed": "A restricted reporting employee attempted to certify another employee's task.",
+        },
+    )
+    assert restricted_reporter_completion.status_code == 409, restricted_reporter_completion.text
+    assert "safety restriction" in restricted_reporter_completion.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == reporter_completion_restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, reporter_completion_restriction_id))
+        db.commit()
+
     first_completion = client.post(
         f"{tasks_url}/{task_id}/completion-reports",
         headers=headers,
