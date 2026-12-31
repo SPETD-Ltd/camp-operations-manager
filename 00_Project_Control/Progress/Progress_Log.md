@@ -3661,3 +3661,14 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 9.11s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+## 31 December 2026 — Safety restriction interlock for task progress reporter attribution validated (GREEN)
+
+- Branch: `feat/safety-restricted-task-progress-reporter-interlock`; based on `feat/operational-task-independent-verification-interlock` (draft PR #441).
+- Added a company-scoped, effective-time check for employee-targeted `employee_task_restricted` restrictions when an operational task progress update names its reporting employee.
+- Active and review-pending restrictions are enforced before allocating the update number or writing the progress record, audit event, or sync event.
+- Regression coverage confirms a restricted reporter receives HTTP 409 and no progress update is persisted; the unrestricted progress-reporting path remains covered.
+- Updated the operational scheduling/work planning data model. No migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 13.44s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
