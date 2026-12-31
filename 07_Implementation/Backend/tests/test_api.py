@@ -7486,6 +7486,16 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     )
     assert dependency_blocked_start.status_code == 409
 
+    routine_assigned = client.post(
+        f"{tasks_url}/{routine_task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "reason": "Assign the support worker before the project suspension takes effect.",
+        },
+    )
+    assert routine_assigned.status_code == 200, routine_assigned.text
+
     project_restriction_at = datetime.now(timezone.utc)
     with SessionLocal() as db:
         project_restriction = SafetyOperationalRestriction(
@@ -7521,16 +7531,6 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     )
     assert project_restricted_assignment.status_code == 409, project_restricted_assignment.text
     assert "safety restriction" in project_restricted_assignment.json()["detail"].lower()
-
-    routine_assigned = client.post(
-        f"{tasks_url}/{routine_task_id}/assign",
-        headers=headers,
-        json={
-            "employee_id": support_employee_id,
-            "reason": "Assign the support worker before the project suspension takes effect.",
-        },
-    )
-    assert routine_assigned.status_code == 200, routine_assigned.text
 
     project_restricted_contributor = client.post(
         f"{tasks_url}/{routine_task_id}/contributors",
