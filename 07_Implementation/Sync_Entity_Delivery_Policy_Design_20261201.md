@@ -130,7 +130,7 @@ Every inbound change must be revalidated centrally against:
 
 The server must apply accepted changes through the same domain service/business rules used by online APIs, in the same transaction as the outbox event. The sync transport must not write arbitrary client payloads directly into ORM models or tables.
 
-origin_user_id is attribution data, not proof of authority. A client-supplied identity must never impersonate another employee or manager. Any future delegated/offline identity mechanism requires its own signed credential and revocation design.
+origin_user_id is attribution data, not proof of authority. A client-supplied identity must never impersonate another employee or manager. When an inbound change is centrally accepted, the outbox actor remains the authenticated submitter recorded in `SyncChange.actor_user_id`; the originating identity remains available only through the linked `SyncChange.origin_user_id`. Any future delegated/offline identity mechanism requires its own signed credential and revocation design.
 
 ## 9. Payload and relationship integrity
 
