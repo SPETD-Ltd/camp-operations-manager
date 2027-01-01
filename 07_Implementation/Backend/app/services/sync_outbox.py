@@ -309,7 +309,7 @@ def record_sync_outbox_event(
                 and source_change.entity_id == entity_id
                 and source_change.operation_type == operation_type
                 and source_change.payload == submitted_payload
-                and source_change.origin_user_id == actor_user_id
+                and source_change.actor_user_id == actor_user_id
                 and source_change.occurred_at == occurred_at
             )
             if not same_event:
