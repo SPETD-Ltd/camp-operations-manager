@@ -116,6 +116,8 @@ The server cannot remotely erase a device that remains disconnected. This residu
 
 A device being allowed to receive an entity does not automatically mean it may change that entity offline.
 
+The inbound change-receipt endpoint is restricted to registered GM desktop devices. Android devices cannot submit inbound changes, including for entity types whose GM inbound-ledger policy is enabled. The current `received` status is only transport acceptance into the durable inbox; it is not business acceptance or permission to mutate the authoritative record. The central business-service processor remains unimplemented, and no inbound payload is applied directly to ORM models or tables.
+
 Every inbound change must be revalidated centrally against:
 
 - The authenticated user and active membership.
