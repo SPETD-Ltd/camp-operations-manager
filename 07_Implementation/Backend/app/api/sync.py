@@ -427,6 +427,11 @@ def receive_changes(
         device_credential=device_credential,
         request=request,
     )
+    if device.device_type != "gm_desktop":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Inbound change submission is not enabled for Android devices.",
+        )
 
     results = []
 
