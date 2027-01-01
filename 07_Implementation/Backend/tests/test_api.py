@@ -7656,6 +7656,54 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert resumed.status_code == 200, resumed.text
     assert resumed.json()["status"] == "in_progress"
 
+    accountable_progress_restriction_at = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        accountable_progress_restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"ACCOUNTABLE-PROGRESS-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="active",
+            reason="Employee restriction for accountable task progress interlock test.",
+            imposed_at=accountable_progress_restriction_at,
+            imposed_by_employee_id=uuid.UUID(support_employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(accountable_progress_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=accountable_progress_restriction.id,
+            target_type="employee",
+            employee_id=uuid.UUID(employee_id),
+        ))
+        db.commit()
+        accountable_progress_restriction_id = accountable_progress_restriction.id
+
+    restricted_accountable_progress_update = client.post(
+        f"{tasks_url}/{task_id}/progress-updates",
+        headers=headers,
+        json={
+            "reported_by_employee_id": support_employee_id,
+            "work_completed": "Attempted progress update for a restricted accountable employee.",
+            "comments": "A different, unrestricted employee is reporting this update.",
+        },
+    )
+    assert restricted_accountable_progress_update.status_code == 409, restricted_accountable_progress_update.text
+    assert "safety restriction" in restricted_accountable_progress_update.json()["detail"].lower()
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(func.count(OperationalTaskProgressUpdate.id)).where(
+                OperationalTaskProgressUpdate.company_id == uuid.UUID(company_id),
+                OperationalTaskProgressUpdate.task_id == uuid.UUID(task_id),
+            )
+        ) == 0
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == accountable_progress_restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, accountable_progress_restriction_id))
+        db.commit()
+
     progress_restriction_at = datetime.now(timezone.utc)
     with SessionLocal() as db:
         progress_restriction = SafetyOperationalRestriction(

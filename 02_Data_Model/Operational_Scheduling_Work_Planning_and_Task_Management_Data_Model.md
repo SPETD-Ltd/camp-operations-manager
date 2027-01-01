@@ -1325,3 +1325,8 @@ When a progress update identifies an employee as its reporting person, the API c
 
 A task progress update cannot be recorded while an effective project-targeted `activity_suspended` safety restriction applies to the task's project. The API evaluates active and review-pending restrictions at the server-recorded progress reporting time, using company-scoped project targets and restriction effective/expiry timestamps. This check is performed before allocating the update number or writing the progress record, audit event, or sync event. The restriction prevents progress reporting for the suspended project regardless of which employee is named as reporter; administrative access to historical progress records remains available.
 
+
+
+## Safety restriction interlock for task progress and accountable employees
+
+Recording a progress update must revalidate the task's accountable employee against effective safety restrictions at the server-recorded reporting time. An active or review-pending, company-scoped `employee_task_restricted` restriction targeting the task's accountable employee prevents the progress update, even when a different unrestricted employee is named as the reporter. The check is performed before allocating the update number or writing the progress record, audit event or sync event. Historical progress records remain readable. This is separate from the reporter-attribution restriction and the project-suspension interlock.

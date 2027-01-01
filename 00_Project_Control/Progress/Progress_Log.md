@@ -3682,3 +3682,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 13.44s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+## 2 January 2027 — Accountable employee safety restriction interlock for task progress validated (GREEN)
+
+- Branch: `feat/safety-restricted-task-progress-accountable-employee-interlock`; based on `feat/safety-suspended-project-task-progress-interlock`.
+- Operational task progress updates now reject with HTTP 409 when the task's accountable employee is covered by an effective company-scoped `employee_task_restricted` safety restriction, even when a different unrestricted employee is named as the reporter. Active and review-pending restrictions are evaluated at the server-recorded update time before update-number allocation or progress, audit and sync writes.
+- Added regression coverage for the accountable-employee/reporter distinction and updated the operational scheduling/work planning data model. No migration required.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 13.60s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.

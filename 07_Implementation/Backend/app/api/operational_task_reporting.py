@@ -138,6 +138,35 @@ def _require_no_progress_reporter_safety_restriction(db, company_id, employee_id
         )
 
 
+def _require_no_progress_accountable_employee_safety_restriction(db, company_id, employee_id, reported_at):
+    if employee_id is None:
+        return
+    restriction = db.scalar(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= reported_at,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= reported_at),
+            SafetyRestrictionTarget.target_type == "employee",
+            SafetyRestrictionTarget.employee_id == employee_id,
+            SafetyOperationalRestriction.restriction_type == "employee_task_restricted",
+        )
+        .limit(1)
+    )
+    if restriction is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An effective safety restriction prevents recording progress for this task's accountable employee.",
+        )
+
+
 def _require_no_suspended_project_progress_update(db, company_id, project_id, reported_at):
     restriction = db.scalar(
         select(SafetyOperationalRestriction)
@@ -253,6 +282,9 @@ def create_task_progress_update(
     now = datetime.now(timezone.utc)
     _require_no_progress_reporter_safety_restriction(
         db, company_id, payload.reported_by_employee_id, now
+    )
+    _require_no_progress_accountable_employee_safety_restriction(
+        db, company_id, task.responsible_employee_id, now
     )
     _require_no_suspended_project_progress_update(
         db, company_id, project_id, now
