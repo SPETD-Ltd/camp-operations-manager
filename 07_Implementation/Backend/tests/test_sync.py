@@ -44,7 +44,11 @@ def _register_device(context, installation_id=None, device_type="gm_desktop"):
         headers=context["headers"],
         json={
             "installation_id": str(installation_id),
-            "device_name": "Test GM Computer" if device_type == "gm_desktop" else "Test Android Device",
+            "device_name": (
+                "Test GM Computer"
+                if device_type == "gm_desktop"
+                else "Test Android Device"
+            ),
             "device_type": device_type,
             "platform": "Linux" if device_type == "gm_desktop" else "Android",
             "app_version": "test",
