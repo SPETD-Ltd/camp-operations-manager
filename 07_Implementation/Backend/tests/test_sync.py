@@ -36,7 +36,7 @@ from app.sync_policy import (
 from tests.test_api import api_context, client
 
 
-def _register_device(context, installation_id=None):
+def _register_device(context, installation_id=None, device_type="gm_desktop"):
     installation_id = installation_id or uuid.uuid4()
     credential = secrets.token_urlsafe(32)
     response = client.post(
@@ -44,9 +44,9 @@ def _register_device(context, installation_id=None):
         headers=context["headers"],
         json={
             "installation_id": str(installation_id),
-            "device_name": "Test GM Computer",
-            "device_type": "gm_desktop",
-            "platform": "Linux",
+            "device_name": "Test GM Computer" if device_type == "gm_desktop" else "Test Android Device",
+            "device_type": device_type,
+            "platform": "Linux" if device_type == "gm_desktop" else "Android",
             "app_version": "test",
             "device_credential": credential,
         },
@@ -226,6 +226,28 @@ def test_conflicting_batch_is_rolled_back_atomically(api_context):
             )
         )
         assert new_record is None
+
+
+def test_android_device_cannot_submit_inbound_changes(api_context):
+    device = _register_device(api_context, device_type="android")
+    change = _change()
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=_device_headers(api_context, device),
+        json={"changes": [change]},
+    )
+
+    assert response.status_code == 403, response.text
+    assert "not enabled for Android" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        stored = db.scalar(
+            select(SyncChange).where(
+                SyncChange.device_id == uuid.UUID(device["id"]),
+                SyncChange.change_id == uuid.UUID(change["change_id"]),
+            )
+        )
+        assert stored is None
 
 
 def test_sync_change_receipt_is_idempotent(api_context):
