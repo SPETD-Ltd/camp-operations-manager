@@ -665,6 +665,79 @@ def test_sync_change_records_originator_separately_and_allows_inactive_membershi
             db.commit()
 
 
+def test_inbound_outbox_event_uses_authenticated_actor_not_origin_attribution(
+    api_context,
+):
+    suffix = uuid.uuid4().hex[:12]
+    origin_user = User(
+        username=f"sync_event_origin_{suffix}",
+        password_hash="test-only-not-a-real-password-hash",
+        is_active=False,
+    )
+    with SessionLocal() as db:
+        db.add(origin_user)
+        db.flush()
+        origin_membership = CompanyMembership(
+            user_id=origin_user.id,
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            is_active=False,
+        )
+        db.add(origin_membership)
+        db.commit()
+        origin_id = origin_user.id
+        membership_id = origin_membership.id
+
+    try:
+        device = _register_device(api_context)
+        change = _change()
+        change["origin_user_id"] = str(origin_id)
+        response = client.post(
+            f"/api/v1/sync/devices/{device['id']}/changes",
+            headers=_device_headers(api_context, device),
+            json={"changes": [change]},
+        )
+        assert response.status_code == 200, response.text
+
+        with SessionLocal() as db:
+            stored = db.scalar(
+                select(SyncChange).where(
+                    SyncChange.device_id == uuid.UUID(device["id"]),
+                    SyncChange.change_id == uuid.UUID(change["change_id"]),
+                )
+            )
+            assert stored is not None
+            authenticated_actor_id = uuid.UUID(api_context["user_id"])
+            assert stored.actor_user_id == authenticated_actor_id
+            assert stored.origin_user_id == origin_id
+            event = record_sync_outbox_event(
+                db,
+                company_id=stored.company_id,
+                entity_type=stored.entity_type,
+                entity_id=stored.entity_id,
+                operation_type=stored.operation_type,
+                payload=stored.payload,
+                actor_user_id=stored.actor_user_id,
+                occurred_at=stored.occurred_at,
+                origin_device_id=stored.device_id,
+                source_change_id=stored.id,
+            )
+            assert event.actor_user_id == authenticated_actor_id
+            assert stored.status == "accepted"
+            db.rollback()
+    finally:
+        with SessionLocal() as db:
+            db.query(SyncChange).filter(
+                SyncChange.origin_user_id == origin_id
+            ).delete(synchronize_session=False)
+            db.query(CompanyMembership).filter(
+                CompanyMembership.id == membership_id
+            ).delete(synchronize_session=False)
+            db.query(User).filter(User.id == origin_id).delete(
+                synchronize_session=False
+            )
+            db.commit()
+
+
 def test_sync_change_rejects_originator_without_company_membership(api_context):
     suffix = uuid.uuid4().hex[:12]
     outsider = User(
