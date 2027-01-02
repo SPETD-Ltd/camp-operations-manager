@@ -63,5 +63,5 @@ print(f"DATABASE SAFETY CHECK PASSED: {database} as {user} on {host}:{port}")
 PY
 
 echo "Applying all Alembic migrations to the isolated test database..."
-.venv/bin/alembic upgrade heads
+.venv/bin/alembic upgrade head
 echo "TEST DATABASE MIGRATION COMPLETED SUCCESSFULLY."
