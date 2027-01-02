@@ -11,7 +11,7 @@ from test_api import client
 
 from app.database import SessionLocal
 from app.models.safety_incident import SAFETY_INCIDENT_EVENT_TYPES
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget, AuditLog, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
 def _delete_action_history_for_test(db, incident_id):
@@ -7016,7 +7016,6 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
     approval_started_at = datetime.now(timezone.utc)
     approved = client.post(
         f"{base}/{action_id}/management-approval",
-        params={"approved_at": (now + timedelta(minutes=1)).isoformat()},
         headers=approver["headers"],
     )
     approval_finished_at = datetime.now(timezone.utc)
@@ -7024,6 +7023,16 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
     assert approved.json()["management_approved_by_user_id"] == approver["user_id"]
     recorded_approval_at = datetime.fromisoformat(approved.json()["management_approved_at"])
     assert approval_started_at <= recorded_approval_at <= approval_finished_at
+    with SessionLocal() as db:
+        stop_approval_audit = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "safety_stop_work.resumption_approved",
+                AuditLog.entity_id == action_id,
+            )
+        )
+        assert stop_approval_audit is not None
+        assert datetime.fromisoformat(stop_approval_audit.details["approved_at"]) == recorded_approval_at
+        assert "claimed_approved_at" not in stop_approval_audit.details
 
     resumed = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
     assert resumed.status_code == 200, resumed.text
@@ -7087,7 +7096,6 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert created.json()["targets"][0]["employee_id"] == str(employee_id)
 
     clear_payload = {
-        "cleared_at": (now + timedelta(minutes=2)).isoformat(),
         "clearance_notes": "The work restriction has been reviewed and the required controls verified.",
     }
     blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
@@ -7101,7 +7109,7 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
 
     self_approval = client.post(
         f"{base}/{restriction_id}/management-approval",
-        json={"approved_at": (now + timedelta(minutes=1)).isoformat()},
+        json={},
         headers=api_context["headers"],
     )
     assert self_approval.status_code == 409, self_approval.text
@@ -7116,7 +7124,7 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     approval_started_at = datetime.now(timezone.utc)
     approved = client.post(
         f"{base}/{restriction_id}/management-approval",
-        json={"approved_at": (now + timedelta(minutes=1)).isoformat()},
+        json={},
         headers=approver["headers"],
     )
     approval_finished_at = datetime.now(timezone.utc)
@@ -7124,6 +7132,16 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert approved.json()["management_approved_by_user_id"] == approver["user_id"]
     recorded_approval_at = datetime.fromisoformat(approved.json()["management_approved_at"])
     assert approval_started_at <= recorded_approval_at <= approval_finished_at
+    with SessionLocal() as db:
+        restriction_approval_audit = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "safety_operational_restriction.clearance_approved",
+                AuditLog.entity_id == restriction_id,
+            )
+        )
+        assert restriction_approval_audit is not None
+        assert datetime.fromisoformat(restriction_approval_audit.details["approved_at"]) == recorded_approval_at
+        assert "claimed_approved_at" not in restriction_approval_audit.details
 
     future_clearance = client.post(
         f"{base}/{restriction_id}/clear",
@@ -7141,6 +7159,16 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert cleared.status_code == 200, cleared.text
     recorded_clearance_at = datetime.fromisoformat(cleared.json()["cleared_at"])
     assert clearance_started_at <= recorded_clearance_at <= clearance_finished_at
+    with SessionLocal() as db:
+        restriction_clearance_audit = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "safety_operational_restriction.cleared",
+                AuditLog.entity_id == restriction_id,
+            )
+        )
+        assert restriction_clearance_audit is not None
+        assert datetime.fromisoformat(restriction_clearance_audit.details["cleared_at"]) == recorded_clearance_at
+        assert "claimed_cleared_at" not in restriction_clearance_audit.details
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["status"] == "cleared"
     assert cleared.json()["cleared_by_user_id"] == approver["user_id"]
