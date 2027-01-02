@@ -3775,3 +3775,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - The authorisation row is locked during the check. The training API regression covers work before a later suspension, work during the suspended period, and rejection of attendance after a final participation outcome.
 - **Validation:** 1 passed in 10.85s; guarded database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; Alembic reported no new upgrade operations; Python compilation and `git diff --check` passed. No migration required.
 - No PR/CI operation or merge was performed.
+
+
+## 2 January 2027 — Document upload archive lifecycle and lock ordering
+
+- Archiving or withdrawing a document now fails its open/assembling upload sessions, marks their uploading versions failed, and records cancellation audit events. Quarantined/verified uploads remain eligible for idempotent scan finalisation.
+- Upload mutations and archive now follow document → session → version lock order. The session is re-read under lock after the parent document is locked, and new-session creation no longer locks version before the existing session.
+- Regression coverage verifies archive cancellation, rejection of subsequent chunks/finalisation, no scan job for cancelled uploads, and successful retry of an already-quarantined upload after archive.
+- **Validation:** 4 passed in 22.63s; guarded database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; Alembic reported no new upgrade operations; Python compilation and `git diff --check` passed. No migration required.
+- Test-only teardown bypasses the append-only DocumentVersion trigger for isolated fixture cleanup; production protections are unchanged. No PR/CI operation or merge was performed.
