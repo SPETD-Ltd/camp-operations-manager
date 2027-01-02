@@ -606,3 +606,18 @@ The source inventory also found 8 calls to SQL `CURRENT_DATE` via SQLAlchemy `fu
 This means the confirmed review surface is **37 current-date dependencies across 17 backend files** (29 Python `date.today()` calls plus 8 database `CURRENT_DATE` calls). This count is the reviewed set, not a claim that every occurrence must be replaced. In particular, PostgreSQL `CURRENT_DATE` follows the database session timezone, while Python `date.today()` follows the host process timezone. A server/database timezone mismatch can therefore produce inconsistent workforce scope and daily sync-scope refresh decisions near midnight.
 
 The eventual implementation should provide one explicit business-date value/rule to both application and database paths, or deliberately set and verify a consistent database session timezone. Include midnight-boundary tests for authorisation scope, assignment visibility and sync snapshot/ledger revalidation. Do not solve this by blindly changing the PostgreSQL server timezone or by substituting UTC dates for operational dates.
+
+
+## CLAUDE-006 / separation-of-duties policy reconciliation
+
+A further source check confirms that several important independent-actor safeguards already exist. Q-SEC-001 is therefore **not** a finding that the code has no segregation of duties; it records that the rules are module-specific and no complete cross-module approval matrix has been established.
+
+Verified examples on the current branch:
+
+- Operational task completion reports: the authenticated user who submitted a report cannot independently verify that same report.
+- Safety corrective actions: the data model requires effectiveness verification by an active employee other than the assigned action employee, with immutable verification history.
+- Inventory stock counts: the preparer cannot review their own count; the recorded reviewer must post the reconciliation.
+- Inventory stock adjustments: the preparer cannot review their own adjustment; the reviewer must post the adjustment.
+- Other inventory flows also distinguish receiving, posting and acknowledgement actors in specific workflows.
+
+These existing distinctions must be preserved. In particular, the stock-count/adjustment rule that the reviewer posts their own reviewed reconciliation is an established two-stage control, not an accidental violation to be "fixed" by imposing a universal third-person posting rule. The open question is to document the required actor combinations per operation, identify gaps against approved policy, and add controls only where the product's existing workflow calls for them.
