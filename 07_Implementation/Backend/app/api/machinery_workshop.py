@@ -2916,7 +2916,6 @@ def create_machinery_fuel_issue(
     require_company_permission(db, auth, company_id, "machinery.manage")
     require_company_permission(db, auth, company_id, "inventory.issues.read")
     _asset(db, company_id, asset_id)
-    employee = _employee(db, company_id, payload.operator_employee_id, effective_date=movement[2].issued_at.date())
     movement = db.execute(
         select(
             InventoryStockTransactionLine,
@@ -2964,6 +2963,12 @@ def create_machinery_fuel_issue(
     if movement is None:
         raise HTTPException(404, "Posted inventory stock issue line not found.")
     line, transaction, stock_issue, item, location, stock_request = movement
+    employee = _employee(
+        db,
+        company_id,
+        payload.operator_employee_id,
+        effective_date=stock_issue.issued_at.date(),
+    )
     if stock_issue.issued_to_employee_id != employee.id:
         raise HTTPException(422, "The recorded machinery operator must be the employee receiving this fuel issue.")
     if item.category.strip().casefold() != "fuel" or item.base_unit.strip().casefold() != "litre" or line.unit.strip().casefold() != "litre":
