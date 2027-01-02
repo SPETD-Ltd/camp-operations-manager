@@ -45,6 +45,24 @@ def test_machinery_breakdown_lifecycle_event_has_company_scoped_identity_constra
     )
 
 
+def test_machinery_defect_lifecycle_employee_actor_is_nullable():
+    from app.models import MachineryDefectLifecycleEvent
+
+    columns = {
+        column["name"]: column
+        for column in inspect(engine).get_columns(
+            "machinery_defect_lifecycle_events"
+        )
+    }
+    assert columns["recorded_by_employee_id"]["nullable"] is True
+    assert (
+        MachineryDefectLifecycleEvent.__table__.columns[
+            "recorded_by_employee_id"
+        ].nullable
+        is True
+    )
+
+
 def test_safety_incident_event_type_model_and_database_constraints_match():
     assert len(SAFETY_INCIDENT_EVENT_TYPES) == 25
     assert len(set(SAFETY_INCIDENT_EVENT_TYPES)) == len(SAFETY_INCIDENT_EVENT_TYPES)
