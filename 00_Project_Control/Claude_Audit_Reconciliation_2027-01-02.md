@@ -296,9 +296,10 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 ### Implemented source coverage
 
 - Standalone employee creation now leaves an identity inactive; onboarding remains the route that creates the initial dated employment period.
-- Project-team appointments, training programme responsibility, training session trainers, training participation and supervised-work participants/supervisors now validate the relevant employment date or interval.
+- Core employment assignments, project-team appointments, training programme responsibility, training session trainers, training participation and supervised-work participants/supervisors now validate the relevant employment date or interval.
 - Operational task assignment and task start, task contributor addition, employee operational authorisation grants, machinery operator and supervisor appointments, machinery workshop activity, preventive-maintenance completion and inventory stock/tool custody now use the shared date-aware rule.
 - The employee row remains the serialization point for lifecycle writes. The helper checks the period after the employee has been loaded/locked by the calling workflow.
+- Migration `c7e9a1b3d5f0` adds `employees.employment_legacy_compatibility`, marks pre-existing employee rows without periods, and defaults all new rows to false. This preserves the existing data without fabricating hire dates and prevents a new identity or generic reactivation from silently using the legacy fallback.
 - Future-dated rehire remains supported. The employee identity may exist before commencement, but the new helper denies activity before the period start and permits it on/after the inclusive start date.
 - The first regression tests cover inclusive period boundaries, historical corrections after separation, explicitly marked legacy compatibility, rejection of an unmarked identity without a period, and a future-dated rehire. The migration-integrity test now expects the new single Alembic head and checks the model/database compatibility column.
 
