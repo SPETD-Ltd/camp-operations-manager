@@ -7326,4 +7326,3 @@ def test_safety_event_time_guard_covers_incident_and_hazard_mutations():
     for route_name in guarded_routes:
         route = getattr(safety_api, route_name)
         assert "require_safety_event_time_not_future" in getsource(route), route_name
-
