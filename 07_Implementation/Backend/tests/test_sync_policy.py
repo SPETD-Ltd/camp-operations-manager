@@ -3757,7 +3757,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     from sqlalchemy import select
 
     from app.database import SessionLocal
-    from app.models import Permission, Position, RolePermission, Site, SyncOutboxEvent
+    from app.models import Employee, Permission, Position, RolePermission, Site, SyncOutboxEvent
     from tests.test_api import _establish_test_employment, client
 
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -3892,9 +3892,11 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         assert events[0].payload["first_name"] == "Alex"
         assert events[0].payload["last_name"] == "Worker"
         assert events[0].payload["preferred_name"] == "Al"
-        # Identity creation is not employment; the following period event activates the employee.
+        # Identity creation is not employment; the test helper establishes the period directly.
         assert events[0].payload["is_active"] is False
-        assert events[1].payload["is_active"] is True
+        assert db.scalar(
+            select(Employee.is_active).where(Employee.id == uuid.UUID(employee_id))
+        ) is True
         assert "middle_name" not in events[0].payload
         assert "PrivateMiddleName" not in str(events[0].payload)
         assert events[1].payload == {"first_name": "Alexander"}
