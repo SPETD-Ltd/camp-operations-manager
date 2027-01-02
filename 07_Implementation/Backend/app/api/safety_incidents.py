@@ -2775,6 +2775,8 @@ def approve_safety_stop_work_resumption(
         raise HTTPException(status_code=404, detail="Stop-work action not found.")
     if action.status not in {"active", "review_pending"} or not action.management_approval_required:
         raise HTTPException(status_code=409, detail="This stop-work action is not awaiting management approval.")
+    if action.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="A different company member must approve stop-work resumption.")
     recorded_at = datetime.now(timezone.utc)
     if claimed_approved_at < action.stopped_at or recorded_at < action.stopped_at:
         raise HTTPException(status_code=422, detail="Management approval cannot predate the stop-work action.")
@@ -3023,6 +3025,8 @@ def approve_safety_restriction_clearance(
         raise HTTPException(status_code=404, detail="Operational restriction not found.")
     if restriction.status not in {"active", "review_pending"} or not restriction.management_approval_required:
         raise HTTPException(status_code=409, detail="This restriction is not awaiting management clearance approval.")
+    if restriction.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="A different company member must approve restriction clearance.")
     recorded_at = datetime.now(timezone.utc)
     if payload.approved_at < restriction.imposed_at or recorded_at < restriction.imposed_at:
         raise HTTPException(status_code=422, detail="Management approval cannot predate restriction imposition.")
@@ -3064,6 +3068,8 @@ def clear_safety_operational_restriction(
         raise HTTPException(status_code=404, detail="Operational restriction not found.")
     if restriction.status not in {"active", "review_pending"}:
         raise HTTPException(status_code=409, detail="Only an active or review-pending restriction can be cleared.")
+    if restriction.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="A different company member must clear this restriction.")
     recorded_at = datetime.now(timezone.utc)
     if payload.cleared_at < restriction.imposed_at or recorded_at < restriction.imposed_at:
         raise HTTPException(status_code=422, detail="Clearance cannot predate restriction imposition.")
