@@ -115,6 +115,16 @@ def test_documented_append_only_histories_have_update_delete_and_truncate_guards
         "machinery_maintenance_labour_entries",
         "machinery_meter_readings",
         "machinery_repair_progress_events",
+        "employee_authorisation_events",
+        "employee_competency_assessments",
+        "employee_experience_events",
+        "employee_qualification_events",
+        "operational_task_assignment_history",
+        "operational_task_status_history",
+        "project_priority_history",
+        "project_status_history",
+        "training_participation_events",
+        "training_programme_events",
     )
     statement = text("""
         SELECT
