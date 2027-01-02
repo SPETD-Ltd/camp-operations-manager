@@ -14,6 +14,22 @@ from app.models.safety_incident import SAFETY_INCIDENT_EVENT_TYPES
 from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
+def _delete_action_history_for_test(db, incident_id):
+    """Remove append-only corrective-action children for isolated test cleanup."""
+    for table_name in (
+        "safety_incident_action_progress_updates",
+        "safety_incident_action_verifications",
+        "safety_incident_action_assignment_events",
+        "safety_incident_action_due_date_revisions",
+    ):
+        db.execute(text(f"ALTER TABLE {table_name} DISABLE TRIGGER USER"))
+        db.execute(
+            text(f"DELETE FROM {table_name} WHERE incident_id = :incident_id"),
+            {"incident_id": incident_id},
+        )
+        db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
+
+
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
@@ -606,6 +622,7 @@ def test_safety_incident_corrective_actions_are_scoped_and_require_completion_ev
             SafetyIncidentEvent.incident_id == incident_uuid,
         ))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        _delete_action_history_for_test(db, incident_uuid)
         db.execute(delete(SafetyIncidentAction).where(
             SafetyIncidentAction.company_id == company_id,
             SafetyIncidentAction.incident_id == incident_uuid,
@@ -1004,6 +1021,7 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
         db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        _delete_action_history_for_test(db, incident_id)
         db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_([assignee_id, verifier_id])))
@@ -2896,7 +2914,9 @@ def test_safety_emergency_landing_zones_require_operator_confirmation_and_do_not
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE landing_zone_id = :id"), {"id": uuid.UUID(landing_zone_id)})
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": uuid.UUID(landing_zone_id)})
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.commit()
 
 
@@ -4259,7 +4279,9 @@ def test_safety_emergency_landing_zone_retirement_requires_evidence_and_preserve
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE landing_zone_id = :id"), {"id": landing_zone_id})
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": landing_zone_id})
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.commit()
 
 
@@ -4494,10 +4516,12 @@ def test_safety_emergency_landing_zone_verification_history_preserves_each_check
             {"id": uuid.UUID(landing_zone_id)},
         )
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones DISABLE TRIGGER USER"))
         db.execute(
             text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"),
             {"id": uuid.UUID(landing_zone_id)},
         )
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.commit()
 
 
