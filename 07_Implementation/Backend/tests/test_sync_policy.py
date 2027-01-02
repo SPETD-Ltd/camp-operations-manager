@@ -2872,7 +2872,7 @@ def test_android_snapshot_http_workflow_revalidates_and_commits_each_stage(
     from app.models import Permission, Project, RolePermission, SyncDevice
     from app.security import hash_sync_device_credential
     from app.sync_policy import SYNC_ENTITY_POLICIES
-    from tests.test_api import _establish_test_employment, client
+    from tests.test_api import client
 
     monkeypatch.setitem(
         SYNC_ENTITY_POLICIES,
@@ -3758,7 +3758,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
 
     from app.database import SessionLocal
     from app.models import Position, Site, SyncOutboxEvent
-    from tests.test_api import client
+    from tests.test_api import _establish_test_employment, client
 
     company_id = uuid.UUID(api_context["company"]["id"])
     with SessionLocal() as db:
