@@ -597,7 +597,7 @@ def api_context():
         db.execute(delete(OperationalWorkStage).where(OperationalWorkStage.company_id == company_id))
         delete_guarded(OperationalPlanRevision, "operational_plan_revisions")
         db.execute(delete(OperationalPlan).where(OperationalPlan.company_id == company_id))
-        db.execute(delete(ProjectManagementDecision).where(ProjectManagementDecision.company_id == company_id))
+        delete_guarded(ProjectManagementDecision, "project_management_decisions")
         delete_guarded(ProjectPriorityHistory, "project_priority_history")
         from app.models import ProjectStatusHistory
         delete_guarded(ProjectStatusHistory, "project_status_history")
