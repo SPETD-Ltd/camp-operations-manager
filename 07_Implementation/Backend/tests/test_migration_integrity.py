@@ -18,7 +18,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 def test_alembic_revision_history_has_one_head():
     script = ScriptDirectory(str(BACKEND_DIR / "migrations"))
 
-    assert script.get_heads() == ["a4d9e2f7c1b6"]
+    assert script.get_heads() == ["f2b8d4a6c910"]
 
 
 def test_machinery_breakdown_lifecycle_event_has_company_scoped_identity_constraint():
