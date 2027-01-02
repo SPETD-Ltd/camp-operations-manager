@@ -340,6 +340,13 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 - Guarded local validation: the focused migration/schema/repair batch passed **18 tests**; the follow-up batch covering the new repair-state and lock-order regressions plus all six failures from the broader machinery selector passed **8 tests in 29.27s**. The preceding machinery selector had **46 passed and 6 failed**; all six failing cases were subsequently covered and passed in the follow-up batch. `DATABASE SAFETY CHECK PASSED` on both runs. The complete backend suite has not yet been rerun.
 - No PR or CI was created or triggered. No merge, rebase or production database operation occurred. `00_Project_Control/Development_Workflow.md` remains untouched.
 
+## Training, authorisation and safety-restriction interval follow-up
+
+- Reviewed the training/supervised-work API for company scoping and temporal eligibility. Found that reciprocal supervised-work submissions locked trainee and supervisor rows in caller order. The route now locks both employees in ascending ID order, and employee-target restriction creation uses the same order.
+- Supervised work previously checked only the supervisor authorisation's current status. That incorrectly rejected historical work performed before a later suspension, and could accept work performed during a suspension after a later restoration. The route now locks the authorisation and evaluates its append-only grant/suspend/restore/withdraw event timeline against the actual UTC work interval.
+- Supervised work now checks both trainee and supervisor for overlapping `employee_task_restricted` and `activity_suspended` restrictions. The shared interval evaluator now includes cleared and expired restrictions when their effective period overlapped historical work, while excluding restrictions cleared/expired before the work began. Employee-target restriction creation locks its employee targets in the same stable order as supervised-work recording.
+- Added regression coverage for historical work before a later supervisor suspension, work blocked by an overlapping employee restriction, historical overlap after restriction clearance, and deterministic employee lock order. The focused training/restriction batch passed **3 tests in 24.70s** with `DATABASE SAFETY CHECK PASSED`.
+
 ## Separate Claude hardening branch reconciliation
 
 - The separate `audit/claude-hardening-2027-01` branch is **53 commits ahead and 392 behind** the current `fix/stock-issue-employment-eligibility-test` branch. It is a divergent historical branch, not a safe merge candidate. No cherry-pick or merge was performed.
