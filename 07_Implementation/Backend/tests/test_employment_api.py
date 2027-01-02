@@ -148,12 +148,40 @@ def employment_case():
         db.execute(delete(ProjectTeamAppointment).where(
             ProjectTeamAppointment.company_id == ids["company_id"]
         ))
-        db.execute(delete(OperationalTask).where(
-            OperationalTask.company_id == ids["company_id"]
+        db.execute(text(
+            "ALTER TABLE operational_task_assignment_history DISABLE TRIGGER USER"
         ))
-        db.execute(delete(Project).where(
-            Project.company_id == ids["company_id"]
+        db.execute(text(
+            "ALTER TABLE operational_task_status_history DISABLE TRIGGER USER"
         ))
+        try:
+            db.execute(delete(OperationalTask).where(
+                OperationalTask.company_id == ids["company_id"]
+            ))
+        finally:
+            db.execute(text(
+                "ALTER TABLE operational_task_assignment_history ENABLE TRIGGER USER"
+            ))
+            db.execute(text(
+                "ALTER TABLE operational_task_status_history ENABLE TRIGGER USER"
+            ))
+        db.execute(text(
+            "ALTER TABLE project_priority_history DISABLE TRIGGER USER"
+        ))
+        db.execute(text(
+            "ALTER TABLE project_status_history DISABLE TRIGGER USER"
+        ))
+        try:
+            db.execute(delete(Project).where(
+                Project.company_id == ids["company_id"]
+            ))
+        finally:
+            db.execute(text(
+                "ALTER TABLE project_priority_history ENABLE TRIGGER USER"
+            ))
+            db.execute(text(
+                "ALTER TABLE project_status_history ENABLE TRIGGER USER"
+            ))
         db.execute(delete(EmploymentAssignment).where(
             EmploymentAssignment.company_id == ids["company_id"]
         ))
