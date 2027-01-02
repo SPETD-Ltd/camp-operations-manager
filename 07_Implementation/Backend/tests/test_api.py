@@ -2572,6 +2572,38 @@ def test_employment_assignment_lifecycle_and_audit(
     ]
 
 
+
+def test_assignment_cannot_start_before_future_employment_period(
+    api_context, assignment_records
+):
+    records = assignment_records
+    today = date.today()
+    future_start = today + timedelta(days=2)
+    with SessionLocal() as db:
+        employee = db.get(Employee, uuid.UUID(records["employee_id"]))
+        period = db.scalar(
+            select(EmploymentPeriod).where(
+                EmploymentPeriod.company_id == employee.company_id,
+                EmploymentPeriod.employee_id == employee.id,
+            )
+        )
+        period.start_date = future_start
+        db.commit()
+
+    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+    payload = {
+        "site_id": records["site_id"],
+        "position_id": records["position_id"],
+        "start_date": today.isoformat(),
+    }
+    premature = client.post(base, headers=api_context["headers"], json=payload)
+    assert premature.status_code == 409, premature.text
+
+    payload["start_date"] = future_start.isoformat()
+    valid = client.post(base, headers=api_context["headers"], json=payload)
+    assert valid.status_code == 201, valid.text
+
+
 def test_assignment_rejects_inactive_new_references(
     api_context, assignment_records
 ):
@@ -5985,6 +6017,60 @@ def test_project_team_appointments_are_date_ranged_and_audited(
     assert any(
         item["id"] == replacement.json()["id"] for item in tomorrow.json()
     )
+
+
+
+def test_project_team_appointment_respects_future_employment_start(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    future_start = today + timedelta(days=2)
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"FUTURE-TEAM-{suffix}", "name": "Future Hire Team Test"},
+    )
+    assert project.status_code == 201, project.text
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"FUTURE-TEAM-{suffix}",
+            "first_name": "Future",
+            "last_name": "Employee",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    _establish_test_employment(company_id, employee.json()["id"], future_start)
+
+    base = (
+        f"/api/v1/companies/{company_id}/projects/{project.json()['id']}"
+        "/team-appointments"
+    )
+    premature = client.post(
+        base,
+        headers=headers,
+        json={
+            "employee_id": employee.json()["id"],
+            "responsibility": "team_clerk",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert premature.status_code == 409, premature.text
+
+    valid = client.post(
+        base,
+        headers=headers,
+        json={
+            "employee_id": employee.json()["id"],
+            "responsibility": "team_clerk",
+            "start_date": future_start.isoformat(),
+        },
+    )
+    assert valid.status_code == 201, valid.text
 
 
 def test_project_team_appointments_require_separate_permissions(api_context):
