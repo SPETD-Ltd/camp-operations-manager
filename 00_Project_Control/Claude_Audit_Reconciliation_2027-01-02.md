@@ -13,6 +13,14 @@
 - Local database validation is restricted to `camp_operations_test`, role `campops_test`, `127.0.0.1:5433`.
 - The historical database completion document is explicitly labelled as a dated snapshot. The workflow and progress-log copies from the accumulated chain are not being reconciled here because `main` has later commits to those files; handle them during integration.
 
+## Integration baseline checked 2 January 2027
+
+- GitHub comparison: the audit branch is **3,782 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 194 changed files from the merge base.
+- The 12 commits on `main` since the branch point affect only `00_Project_Control/Development_Workflow.md` and `00_Project_Control/Progress/Progress_Log.md`. No code-file changes were found in those 12 commits.
+- Preserve the current `main` workflow file exactly: blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines). The audit branch carries a separate 966-line historical copy (blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`). Treat this as an add/add integration conflict and retain the `main` copy. Do not replace or rewrite it.
+- Preserve the current `main` progress log and reconcile any useful branch-only entries separately; do not replace the newer main-side entries with the accumulated branch copy.
+- The backend workflow is configured for pull requests, pushes to `main`, and manual dispatch only. No PR was created, no workflow was dispatched, and direct commits to this audit branch do not match its push trigger.
+
 ## Finding reconciliation
 
 | Finding | Result | Reconciliation |
@@ -55,7 +63,17 @@
 
 The 16 tables above are protected by statement-level UPDATE/DELETE triggers and TRUNCATE triggers. `production_database_roles.sql` also revokes UPDATE, DELETE and TRUNCATE from `PUBLIC` and `campops_app`, then grants SELECT/INSERT. Submitted operational-plan revisions have a conditional row-level guard: draft revisions remain editable; submitted content and final decisions are immutable; TRUNCATE is blocked.
 
-### Remaining audit gaps
+#### Additional corrections from local regression review
+
+- Inbound sync outbox validation now compares the authenticated source actor with the authenticated request actor; origin attribution remains a separate field and is not mistaken for the acting user.
+- Document attachment schemas now permit the existing safety-incident target type and its evidence purposes, matching the incident-document access path.
+- The inventory authorization contract test now recognizes permission values passed through wrappers that include a trailing not-found message.
+- Machinery lifecycle regression tests now exercise the actual release sequence: independent completion verification, independent post-repair inspection, and a separate receiving-operator handover acknowledgement. Defects and breakdowns resolve only after handover.
+- Competency-assessment filter tests now append successor assessment records and advance the authorisation's supporting-assessment pointer instead of mutating immutable historical evidence.
+- Test teardown bypasses append-only guards only for fixture-owned history rows, and keeps the relevant project status/priority guards disabled through FK cascade cleanup. Production append-only protections remain intact.
+- Revoked or cross-owner sync devices are tested against the intentionally concealed not-found response.
+
+## Remaining audit gaps
 
 This remediation does not turn Claude's partial audit into a full security certification. The following areas remain unaudited or only structurally inspected:
 
@@ -71,4 +89,5 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 ## Validation record
 
-Validation results will be added here after the consolidated local run. No CI result is claimed.
+- Guarded focused regression run at `11380a597629a888b7043c9271aade0622c37a69`: **20 passed, 324 deselected in 69.38s**. This covered machinery release/handover, append-only competency assessment revisions, safety-incident document visibility, and project-scope fixture cleanup. The database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- A broader consolidated focused run covering the original regression set is in progress. No full-suite pass is claimed. No CI result is claimed.
