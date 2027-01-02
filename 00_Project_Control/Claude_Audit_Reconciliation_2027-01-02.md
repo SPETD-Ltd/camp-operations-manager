@@ -359,6 +359,12 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 - `production_database_roles.sql` now revokes table-level UPDATE/DELETE/TRUNCATE on `document_versions` and grants `campops_app` column-level UPDATE only for `mime_type`, `file_size_bytes`, `sha256_checksum`, `upload_status`, `uploaded_at` and `uploaded_by_user_id`. The 57 other protected history tables remain strictly append-only.
 - Updated the document attachment and upload-state tests to follow the actual lifecycle and to assert immutable metadata and terminal verified status. The migration-integrity suite passed **10/10**. The document API selection passed **29/29** after the final state-ledger fixture correction passed independently (**1/1**). No production database was touched.
 
+## Operational-plan Team Leader reference validation
+
+- Operational plans previously checked a responsible Team Leader appointment only at the planned start date, and did not revalidate the appointment when a draft was submitted or decided. The appointment and the employee's employment period must now cover the full planned interval. References are revalidated at create, draft update, submit and management decision.
+- Plan workflows now lock project, employee and appointment in the same order used by project-team appointment mutations, avoiding an employee/appointment lock inversion. Project/plan active-state checks are also enforced at draft update, submission and decision.
+- Added regression coverage for insufficient appointment coverage at plan creation and for an appointment ending while a draft is open. The focused test passed **1/1 in 12.23s** with `DATABASE SAFETY CHECK PASSED`.
+
 ## Separate Claude hardening branch reconciliation
 
 - The separate `audit/claude-hardening-2027-01` branch is **53 commits ahead and 392 behind** the current `fix/stock-issue-employment-eligibility-test` branch. It is a divergent historical branch, not a safe merge candidate. No cherry-pick or merge was performed.
