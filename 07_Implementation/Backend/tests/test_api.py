@@ -22044,12 +22044,25 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_action_filter.status_code == 200, without_action_filter.text
         assert without_action_filter.json() == []
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.follow_up_action: None})
-        db.commit()
+    def mutate_assessment_for_test(values) -> None:
+        # The production assessment record is append-only. This isolated test
+        # mutates one row only to exercise nullable-field history filters.
+        with SessionLocal() as db:
+            db.execute(text(
+                "ALTER TABLE employee_competency_assessments "
+                "DISABLE TRIGGER trg_employee_competency_assessments_reject_mutation"
+            ))
+            db.query(EmployeeCompetencyAssessment).filter(
+                EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+                EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+            ).update(values, synchronize_session=False)
+            db.execute(text(
+                "ALTER TABLE employee_competency_assessments "
+                "ENABLE TRIGGER trg_employee_competency_assessments_reject_mutation"
+            ))
+            db.commit()
+
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.follow_up_action: None})
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_follow_up_action", assignment_id),
         ("supervisor_authorisation_assessment_has_follow_up_action", supervised_assignment.json()["id"]),
@@ -22076,12 +22089,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_limitations_filter.status_code == 200, without_limitations_filter.text
         assert without_limitations_filter.json() == []
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.limitations: None})
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.limitations: None})
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_limitations", assignment_id),
         ("supervisor_authorisation_assessment_has_limitations", supervised_assignment.json()["id"]),
@@ -22132,12 +22140,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_evidence_summary_filter.status_code == 422
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.evidence_summary: None})
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.evidence_summary: None})
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_evidence_summary", assignment_id),
         ("supervisor_authorisation_assessment_has_evidence_summary", supervised_assignment.json()["id"]),
@@ -22165,12 +22168,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_recommended_development_filter.status_code == 200, without_recommended_development_filter.text
         assert without_recommended_development_filter.json() == []
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.recommended_development: None})
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.recommended_development: None})
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_recommended_development", assignment_id),
         ("supervisor_authorisation_assessment_has_recommended_development", supervised_assignment.json()["id"]),
@@ -22197,12 +22195,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_observed_conditions_filter.status_code == 200, without_observed_conditions_filter.text
         assert without_observed_conditions_filter.json() == []
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.observed_conditions: None})
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.observed_conditions: None})
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_observed_conditions", assignment_id),
         ("supervisor_authorisation_assessment_has_observed_conditions", supervised_assignment.json()["id"]),
@@ -22238,13 +22231,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert not_overdue_filter.status_code == 200, not_overdue_filter.text
         assert [row["id"] for row in not_overdue_filter.json()] == [expected_assignment_id]
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.next_review_date: today - timedelta(days=1)},
-                 synchronize_session=False)
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.next_review_date: today - timedelta(days=1)})
 
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_review_is_overdue", assignment_id),
@@ -22255,13 +22242,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert overdue_filter.status_code == 200, overdue_filter.text
         assert [row["id"] for row in overdue_filter.json()] == [expected_assignment_id]
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.next_review_date: today + timedelta(days=30)},
-                 synchronize_session=False)
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.next_review_date: today + timedelta(days=30)})
     operator_assessment_previous_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_previous_assessment_id": prior_operator_assessment_id,
@@ -22476,12 +22457,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_assessment_method_filter.status_code == 422
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.assessed_level: "independent"})
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.assessed_level: "independent"})
 
     operator_assessment_level_filter = client.get(
         company_history_url, headers=headers,
@@ -22622,12 +22598,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert no_review_date_filter.status_code == 200, no_review_date_filter.text
         assert no_review_date_filter.json() == []
 
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.next_review_date: None})
-        db.commit()
+    mutate_assessment_for_test({EmployeeCompetencyAssessment.next_review_date: None})
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_next_review_date", assignment_id),
         ("supervisor_authorisation_assessment_has_next_review_date", supervised_assignment.json()["id"]),
