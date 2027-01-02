@@ -166,6 +166,9 @@ class Employee(TimestampMixin, Base):
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     preferred_name: Mapped[str | None] = mapped_column(String(100))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    employment_legacy_compatibility: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
 
 class EmploymentAssignment(TimestampMixin, Base):
