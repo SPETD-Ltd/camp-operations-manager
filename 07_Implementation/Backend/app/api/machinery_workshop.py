@@ -70,6 +70,24 @@ def _employee(db, company_id, employee_id):
     return employee
 
 
+def _require_no_employee_task_restriction(
+    db, company_id, employee_id, at, *, detail
+):
+    now = datetime.now(timezone.utc)
+    for evaluation_at in (at, now):
+        restrictions = get_effective_safety_restrictions(
+            db,
+            company_id,
+            evaluation_at,
+            targets=[("employee", employee_id)],
+            restriction_types={"employee_task_restricted", "activity_suspended"},
+            for_update=True,
+            limit=1,
+        )
+        if restrictions:
+            raise HTTPException(status_code=409, detail=detail)
+
+
 def _active_machine_restrictions(db, company_id, asset_id, at):
     """Lock and return formal machine restrictions effective at a given instant."""
     return get_effective_safety_restrictions(
@@ -203,6 +221,10 @@ def create_inspection(
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
     _employee(db, company_id, payload.inspector_employee_id)
+    _require_no_employee_task_restriction(
+        db, company_id, payload.inspector_employee_id, payload.inspected_at,
+        detail="An effective employee safety restriction prevents this machinery inspection.",
+    )
     template = None
     if payload.checklist_template_id is not None:
         template = db.scalar(select(MachineryInspectionChecklistTemplate).where(
@@ -380,6 +402,10 @@ def report_defect(
     _employee(db, company_id, payload.reported_by_employee_id)
     if payload.assigned_to_employee_id:
         _employee(db, company_id, payload.assigned_to_employee_id)
+        _require_no_employee_task_restriction(
+            db, company_id, payload.assigned_to_employee_id, payload.reported_at,
+            detail="An effective employee safety restriction prevents assigning this machinery defect.",
+        )
     inspection = None
     if payload.inspection_id:
         inspection = db.scalar(select(MachineryInspection).where(
@@ -561,6 +587,10 @@ def assign_defect(
         raise HTTPException(422, "Defect assignment events cannot be backdated before the latest assignment.")
     if payload.new_assignee_employee_id is not None:
         _employee(db, company_id, payload.new_assignee_employee_id)
+        _require_no_employee_task_restriction(
+            db, company_id, payload.new_assignee_employee_id, payload.recorded_at,
+            detail="An effective employee safety restriction prevents assigning this machinery defect.",
+        )
     previous = defect.assigned_to_employee_id
     if previous == payload.new_assignee_employee_id:
         raise HTTPException(409, "The defect is already assigned to that employee.")
@@ -615,6 +645,10 @@ def transition_defect(
     if defect is None:
         raise HTTPException(404, "Machinery defect not found.")
     employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    _require_no_employee_task_restriction(
+        db, company_id, employee.id, payload.recorded_at,
+        detail="An effective employee safety restriction prevents this machinery defect action.",
+    )
     if payload.recorded_at < defect.reported_at:
         raise HTTPException(422, "Defect lifecycle event cannot precede the defect report.")
     latest_lifecycle_event = db.scalar(
@@ -920,6 +954,11 @@ def transition_repair(
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
     employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    if payload.status in {"in_progress", "testing", "completed", "returned_to_service"}:
+        _require_no_employee_task_restriction(
+            db, company_id, employee.id, payload.recorded_at,
+            detail="An effective employee safety restriction prevents this machinery repair work or release action.",
+        )
     allowed = {
         "reported": {"assessed", "cancelled"},
         "assessed": {"awaiting_parts", "awaiting_external_assistance", "in_progress", "cancelled"},
@@ -1446,6 +1485,10 @@ def verify_repair_completion(
     if repair.status != "completed" or repair.completed_at is None:
         raise HTTPException(409, "Only a completed repair can be independently verified.")
     verifier = _employee(db, company_id, payload.verified_by_employee_id)
+    _require_no_employee_task_restriction(
+        db, company_id, verifier.id, payload.verified_at,
+        detail="An effective employee safety restriction prevents this independent repair verification.",
+    )
     completion_event = db.scalar(
         select(MachineryRepairProgressEvent)
         .where(
@@ -1546,6 +1589,10 @@ def record_repair_labour(
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
+    _require_no_employee_task_restriction(
+        db, company_id, employee.id, payload.worked_at,
+        detail="An effective employee safety restriction prevents recording machinery repair labour.",
+    )
     assignment = db.scalar(select(MachineryRepairAssignment).where(
         MachineryRepairAssignment.company_id == company_id,
         MachineryRepairAssignment.repair_id == repair.id,
@@ -1747,6 +1794,10 @@ def assign_repair_mechanic(
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
+    _require_no_employee_task_restriction(
+        db, company_id, employee.id, payload.assigned_at,
+        detail="An effective employee safety restriction prevents assigning this mechanic to repair work.",
+    )
     overlapping_assignment = db.scalar(select(MachineryRepairAssignment.id).where(
         MachineryRepairAssignment.company_id == company_id,
         MachineryRepairAssignment.employee_id == employee.id,
@@ -1892,6 +1943,10 @@ def acknowledge_repair_handover(
     if repair.status != "returned_to_service":
         raise HTTPException(409, "A repair must be returned to service before handover can be acknowledged.")
     recipient = _employee(db, company_id, payload.acknowledged_by_employee_id)
+    _require_no_employee_task_restriction(
+        db, company_id, recipient.id, payload.acknowledged_at,
+        detail="An effective employee safety restriction prevents this machinery handover acknowledgement.",
+    )
     if recipient.id == repair.returned_to_service_by_employee_id:
         raise HTTPException(409, "The receiving employee must be different from the employee who released the machinery.")
     repair_team_employee_ids = set(db.scalars(select(MachineryRepairAssignment.employee_id).where(
