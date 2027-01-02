@@ -916,7 +916,7 @@ def correct_approved_attendance(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    employee = _get_employee(db, employee_id)
+    employee = _get_employee(db, employee_id, lock=True)
     record = _locked_record(db, employee_id, employee.company_id, record_id)
     _require_record_permission(db, auth, record, "attendance.review")
 
