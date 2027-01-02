@@ -21,8 +21,6 @@ from app.models import (
     Project,
     ProjectLocation,
     ProjectLocationAssignment,
-    SafetyOperationalRestriction,
-    SafetyRestrictionTarget,
 )
 from app.schemas.operational_tasks import (
     OperationalTaskAcknowledge,
@@ -37,6 +35,7 @@ from app.schemas.operational_tasks import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_restrictions import get_effective_safety_restrictions
 from app.services.task_read_access import (
     serialize_task_read_record,
     serialize_task_read_records,
@@ -287,39 +286,20 @@ def _validate_task_structure(
 
 
 def _require_no_task_assignment_safety_restriction(db, company_id, project_id, employee_id, at):
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.imposed_at <= at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= at),
-            (
-                (
-                    (SafetyRestrictionTarget.target_type == "employee")
-                    & (SafetyRestrictionTarget.employee_id == employee_id)
-                    & (SafetyOperationalRestriction.restriction_type == "employee_task_restricted")
-                )
-                | (
-                    (SafetyRestrictionTarget.target_type == "project")
-                    & (SafetyRestrictionTarget.project_id == project_id)
-                    & (SafetyOperationalRestriction.restriction_type == "activity_suspended")
-                )
-            ),
-        )
-        .limit(1)
+    restriction = get_effective_safety_restrictions(
+        db,
+        company_id,
+        at,
+        targets=[("employee", employee_id), ("project", project_id)],
+        restriction_types={"employee_task_restricted", "activity_suspended"},
+        limit=1,
     )
-    if restriction is not None:
+    if restriction:
         raise HTTPException(
             status_code=409,
             detail="An effective safety restriction prevents assigning this employee to or starting work on the task, or suspends activity on the project.",
         )
+
 
 def _validate_employee(db, company_id, employee_id):
     employee = db.scalar(
