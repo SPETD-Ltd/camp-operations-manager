@@ -1104,30 +1104,14 @@ class SafetyOperationalRestrictionCreate(BaseModel):
 
 
 class SafetyRestrictionManagementApprovalCreate(BaseModel):
+    # Approval time is server-authoritative. Forbid legacy/client-supplied fields.
     model_config = ConfigDict(extra="forbid")
-
-    approved_at: datetime
-
-    @field_validator("approved_at")
-    @classmethod
-    def require_restriction_approval_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("Management approval timestamp must include a timezone")
-        return value
 
 
 class SafetyRestrictionClearCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cleared_at: datetime
     clearance_notes: str = Field(min_length=1, max_length=6000)
-
-    @field_validator("cleared_at")
-    @classmethod
-    def require_restriction_clearance_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("Clearance timestamp must include a timezone")
-        return value
 
     @field_validator("clearance_notes")
     @classmethod
