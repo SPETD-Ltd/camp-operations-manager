@@ -45,6 +45,7 @@ def test_safety_incident_record_preserves_company_scope_and_append_only_timeline
             first_name="Safety",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.flush()
@@ -138,6 +139,7 @@ def test_safety_incident_register_date_filters_are_inclusive_and_timezone_safe(a
             first_name="Date",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -230,6 +232,7 @@ def test_safety_incident_assignment_changes_are_company_scoped_and_append_only(a
                 first_name="Incident",
                 last_name=f"Assignee{index}",
                 is_active=True,
+                employment_legacy_compatibility=True,
             ))
         db.commit()
 
@@ -314,6 +317,7 @@ def test_safety_incident_api_creates_scoped_record_and_initial_timeline(api_cont
             first_name="Incident",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -378,6 +382,7 @@ def test_safety_incident_lifecycle_requires_valid_order_and_resolution_evidence(
             id=employee_id, company_id=company_id,
             employee_number=f"LIFE-INC-{uuid.uuid4().hex[:8].upper()}",
             first_name="Lifecycle", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -480,6 +485,7 @@ def test_safety_incident_documents_are_scoped_and_visible_only_through_incident_
             first_name="Evidence",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.flush()
@@ -549,6 +555,7 @@ def test_safety_incident_corrective_actions_are_scoped_and_require_completion_ev
             first_name="Action",
             last_name="Owner",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -652,6 +659,7 @@ def test_safety_incident_investigation_findings_preserve_evidence_classification
             first_name="Investigation",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -746,6 +754,7 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
             first_name="Finding",
             last_name="Reviewer",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -848,7 +857,7 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
     with SessionLocal() as db:
         db.add(Employee(id=employee_id, company_id=company_id,
             employee_number=f"SUP-{uuid.uuid4().hex[:10].upper()}",
-            first_name="Finding", last_name="Author", is_active=True))
+            first_name="Finding", last_name="Author", is_active=Trueemployment_legacy_compatibility=True, ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
     created = client.post(base, json={
@@ -915,7 +924,7 @@ def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_
     employee_id = uuid.uuid4()
     now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
-        db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=True))
+        db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=Trueemployment_legacy_compatibility=True, ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
     created = client.post(base, json={"incident_code": f"INC-CON-{uuid.uuid4().hex[:8]}", "occurred_at": now.isoformat(), "reported_at": (now+timedelta(minutes=1)).isoformat(), "reported_by_employee_id": str(employee_id), "category": "machinery", "severity": "moderate", "description": "Investigation conclusion regression."}, headers=api_context["headers"])
@@ -962,6 +971,7 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
                 id=employee_id, company_id=company_id,
                 employee_number=f"{number}-{uuid.uuid4().hex[:8].upper()}",
                 first_name=first, last_name="Employee", is_active=True,
+                employment_legacy_compatibility=True,
             ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1041,6 +1051,7 @@ def test_safety_incident_corrective_action_reassignment_is_scoped_and_append_onl
                 id=employee_id, company_id=company_id,
                 employee_number=f"{prefix}-{uuid.uuid4().hex[:8].upper()}",
                 first_name="Action", last_name="Assignee", is_active=True,
+                employment_legacy_compatibility=True,
             ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1109,6 +1120,7 @@ def test_safety_incident_corrective_action_due_date_revisions_are_scoped_and_app
             id=employee_id, company_id=company_id,
             employee_number=f"DUE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Action", last_name="Owner", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1174,6 +1186,7 @@ def test_safety_incident_overdue_corrective_action_register_is_scoped_and_exclud
             id=employee_id, company_id=company_id,
             employee_number=f"OVERDUE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Action", last_name="Owner", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1229,6 +1242,7 @@ def test_safety_incident_corrective_action_cancellation_requires_and_preserves_r
             id=employee_id, company_id=company_id,
             employee_number=f"CANCEL-{uuid.uuid4().hex[:8].upper()}",
             first_name="Action", last_name="Owner", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1292,11 +1306,13 @@ def test_safety_incident_corrective_action_completion_requires_active_company_em
                 id=completing_employee_id, company_id=company_id,
                 employee_number=f"COMPLETE-{uuid.uuid4().hex[:8].upper()}",
                 first_name="Completion", last_name="Worker", is_active=True,
+                employment_legacy_compatibility=True,
             ),
             Employee(
                 id=inactive_employee_id, company_id=company_id,
                 employee_number=f"INACTIVE-{uuid.uuid4().hex[:8].upper()}",
                 first_name="Inactive", last_name="Worker", is_active=False,
+                employment_legacy_compatibility=True,
             ),
         ])
         db.commit()
@@ -1357,6 +1373,7 @@ def test_safety_incident_corrective_action_progress_updates_are_scoped_and_appen
             id=employee_id, company_id=company_id,
             employee_number=f"PROGRESS-{uuid.uuid4().hex[:8].upper()}",
             first_name="Progress", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1421,8 +1438,8 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         db.add_all([
-            Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=True),
-            Employee(id=verifier_id, company_id=company_id, employee_number=f"RES-V-{uuid.uuid4().hex[:8].upper()}", first_name="Independent", last_name="Verifier", is_active=True),
+            Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=Trueemployment_legacy_compatibility=True, ),
+            Employee(id=verifier_id, company_id=company_id, employee_number=f"RES-V-{uuid.uuid4().hex[:8].upper()}", first_name="Independent", last_name="Verifier", is_active=Trueemployment_legacy_compatibility=True, ),
         ])
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -1515,6 +1532,7 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
             id=employee_id, company_id=company_id,
             employee_number=f"CON-GATE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Investigation", last_name="Officer", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -1599,6 +1617,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
             id=employee_id, company_id=company_id,
             employee_number=f"CLOSE-REV-{uuid.uuid4().hex[:8].upper()}",
             first_name="Closure", last_name="Reviewer", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -1822,6 +1841,7 @@ def test_safety_incident_register_category_and_attribution_filters(api_context):
                 id=employee_id, company_id=company_id,
                 employee_number=f"REG-FILTER-{uuid.uuid4().hex[:8].upper()}",
                 first_name="Register", last_name=f"Person{i}", is_active=True,
+                employment_legacy_compatibility=True,
             )
             for i, employee_id in enumerate([reporter_one, reporter_two, assignee_one, assignee_two])
         ])
@@ -1886,6 +1906,7 @@ def test_safety_incident_register_text_search_is_case_insensitive_and_company_sc
             id=reporter_id, company_id=company_id,
             employee_number=f"REG-SEARCH-{uuid.uuid4().hex[:8].upper()}",
             first_name="Search", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -1959,6 +1980,7 @@ def test_safety_incident_register_returns_filtered_total_and_page_metadata(api_c
             id=reporter_id, company_id=company_id,
             employee_number=f"REG-COUNT-{uuid.uuid4().hex[:8].upper()}",
             first_name="Count", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2020,6 +2042,7 @@ def test_safety_incident_register_sort_controls_are_allowlisted_and_stable(api_c
             id=reporter_id, company_id=company_id,
             employee_number=f"REG-SORT-{uuid.uuid4().hex[:8].upper()}",
             first_name="Sort", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2080,6 +2103,7 @@ def test_safety_incident_dashboard_summary_is_company_scoped_and_distinguishes_w
             id=reporter_id, company_id=company_id,
             employee_number=f"DASH-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2150,6 +2174,7 @@ def test_safety_incident_dashboard_summary_reports_unresolved_aging_and_oldest_a
             id=reporter_id, company_id=company_id,
             employee_number=f"DASHAGE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Aging", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2209,6 +2234,7 @@ def test_safety_incident_dashboard_summary_reports_outstanding_corrective_action
             id=reporter_id, company_id=company_id,
             employee_number=f"DASHACT-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Actions", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2311,6 +2337,7 @@ def test_safety_incident_dashboard_summary_reports_active_hazards_stop_work_and_
             id=employee_id, company_id=company_id,
             employee_number=f"DASHSAFE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Safety", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2389,6 +2416,7 @@ def test_safety_incident_dashboard_summary_reports_recent_incident_category_tren
             id=reporter_id, company_id=company_id,
             employee_number=f"DASHTREND-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Trend", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2441,6 +2469,7 @@ def test_safety_incident_dashboard_summary_reports_recent_incident_location_tren
             id=reporter_id, company_id=company_id,
             employee_number=f"DASHLOC-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Location", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.add_all([
             ProjectLocation(
@@ -2516,6 +2545,7 @@ def test_safety_incident_dashboard_summary_reports_current_suspended_machinery_a
                 employee_number=f"DASHAUTH-{index}-{uuid.uuid4().hex[:6].upper()}",
                 first_name="Authorisation", last_name=f"Operator {index}",
                 is_active=True,
+                employment_legacy_compatibility=True,
             )
             for index, employee_id in enumerate(employee_ids)
         ])
@@ -2637,6 +2667,7 @@ def test_safety_incident_dashboard_summary_reports_high_risk_unresolved_matters(
             id=employee_id, company_id=company_id,
             employee_number=f"DASHRISK-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Risk", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -2732,6 +2763,7 @@ def test_safety_incident_dashboard_summary_reports_overdue_actions_on_high_risk_
             id=employee_id, company_id=company_id,
             employee_number=f"DASHURG-{uuid.uuid4().hex[:8].upper()}",
             first_name="Dashboard", last_name="Urgent", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.flush()
         db.add_all([
@@ -3521,6 +3553,7 @@ def test_safety_incident_evacuation_activation_records_preserve_classification_a
             id=employee_id, company_id=company_id,
             employee_number=f"EVAC-{uuid.uuid4().hex[:8].upper()}",
             first_name="Evacuation", last_name="Reporter", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
@@ -3610,6 +3643,7 @@ def test_safety_incident_emergency_actions_are_timezone_safe_and_append_only(api
             first_name="Emergency",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -6265,6 +6299,7 @@ def test_safety_hazard_reporting_api_is_company_scoped_and_supports_filtered_reg
             first_name="Hazard",
             last_name="Reporter",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -6326,6 +6361,7 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
             id=employee_id, company_id=company_id,
             employee_number=f"HAZLIFE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Hazard", last_name="Lifecycle", is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -6401,6 +6437,7 @@ def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolutio
             first_name="Hazard",
             last_name="Lifecycle",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -6519,11 +6556,13 @@ def test_safety_hazard_assignments_are_company_scoped_chronological_and_append_o
                 id=employee_one_id, company_id=company_id,
                 employee_number=f"HAZASG-{uuid.uuid4().hex[:8].upper()}",
                 first_name="Initial", last_name="Assignee", is_active=True,
+                employment_legacy_compatibility=True,
             ),
             Employee(
                 id=employee_two_id, company_id=company_id,
                 employee_number=f"HAZASG-{uuid.uuid4().hex[:8].upper()}",
                 first_name="Replacement", last_name="Assignee", is_active=True,
+                employment_legacy_compatibility=True,
             ),
         ])
         db.commit()
@@ -6653,6 +6692,7 @@ def test_safety_hazard_risk_assessments_are_scoped_chronological_and_append_only
             first_name="Risk",
             last_name="Assessor",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -6731,6 +6771,7 @@ def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_haz
             first_name="Risk",
             last_name="Reviewer",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -6877,6 +6918,7 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
                 first_name="Stop",
                 last_name=f"Worker{index}",
                 is_active=True,
+                employment_legacy_compatibility=True,
             ))
         db.commit()
 
@@ -6968,6 +7010,7 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
             first_name="Restriction",
             last_name="Subject",
             is_active=True,
+            employment_legacy_compatibility=True,
         ))
         db.commit()
 
@@ -7084,6 +7127,7 @@ def test_safety_incident_database_accepts_every_supported_event_type(api_context
             first_name="Event",
             last_name="Type",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.flush()
