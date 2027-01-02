@@ -445,19 +445,22 @@ def submit_task_completion_report(
 
     now = datetime.now(timezone.utc)
     actual_completion_at = payload.actual_completion_at or now
-    if actual_completion_at.tzinfo is None:
-        actual_completion_at = actual_completion_at.replace(tzinfo=timezone.utc)
     if actual_completion_at > now:
         raise HTTPException(status_code=422, detail="Actual completion time cannot be in the future.")
     if task.actual_start_at is not None and actual_completion_at < task.actual_start_at:
         raise HTTPException(status_code=422, detail="Actual completion cannot precede the task's actual start.")
-    _require_no_completion_safety_restriction(
-        db, company_id, project_id, task.responsible_employee_id, actual_completion_at
-    )
-    if payload.reported_by_employee_id != task.responsible_employee_id:
+
+    # Check both the claimed work-completion instant and server acceptance time.
+    # A backdated client timestamp must not bypass a restriction that is active
+    # when the completion report is submitted.
+    for restriction_check_at in (actual_completion_at, now):
         _require_no_completion_safety_restriction(
-            db, company_id, project_id, payload.reported_by_employee_id, actual_completion_at
+            db, company_id, project_id, task.responsible_employee_id, restriction_check_at
         )
+        if payload.reported_by_employee_id != task.responsible_employee_id:
+            _require_no_completion_safety_restriction(
+                db, company_id, project_id, payload.reported_by_employee_id, restriction_check_at
+            )
 
     report_number = (latest.report_number + 1) if latest is not None else 1
     report_status = "pending_verification" if task.verification_required else "not_required"
