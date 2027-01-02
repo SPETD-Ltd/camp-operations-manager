@@ -13277,6 +13277,14 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
             line["id"] for line in return_events[0].payload["lines"]
         }
 
+    acknowledged_usable_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{usable_return_id}/acknowledge",
+        headers=headers,
+        json={"acknowledgement_notes": "Independent receiving review completed."},
+    )
+    assert acknowledged_usable_return.status_code == 200, acknowledged_usable_return.text
+    assert acknowledged_usable_return.json()["status"] == "acknowledged"
+
     damaged_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
         headers=storekeeper_headers,
