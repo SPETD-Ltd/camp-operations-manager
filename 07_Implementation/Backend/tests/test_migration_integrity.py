@@ -217,6 +217,9 @@ def test_submitted_operational_plan_revisions_reject_truncate():
 def test_runtime_role_script_protects_append_only_history_tables():
     role_script = (BACKEND_DIR / "scripts" / "production_database_roles.sql").read_text()
     for table in APPEND_ONLY_HISTORY_TABLES:
+        if table == "audit_logs":
+            assert "REVOKE ALL PRIVILEGES ON TABLE public.audit_logs FROM campops_app" in role_script
+            continue
         assert f"'{table}'" in role_script
     assert "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app" in role_script
     assert (
