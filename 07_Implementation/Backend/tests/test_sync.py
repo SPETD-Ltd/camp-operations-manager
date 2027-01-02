@@ -839,7 +839,9 @@ def test_sync_device_cannot_be_used_by_another_company_member(api_context):
             json={"changes": [_change()]},
         )
 
-        assert response.status_code == 403, response.text
+        # Device ownership is intentionally concealed from another company
+        # member, so the endpoint returns not-found rather than forbidden.
+        assert response.status_code == 404, response.text
 
     finally:
         if secondary_user_id is not None:
