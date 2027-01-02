@@ -1,0 +1,62 @@
+# Claude Audit Reconciliation
+
+**Date:** 2 January 2027  
+**Working branch:** `audit/claude-findings-remediation`  
+**Audit baseline:** `fix/sync-reject-android-inbound-changes` at `d65afbe4ce70516b9150d4656f23ce2a392e09b3`  
+**Status:** Technical remediation and validation in progress. This branch is not merged into `main`.
+
+## Operating controls
+
+- `00_Project_Control/Development_Workflow.md` is intentionally unchanged.
+- No pull request was created and no GitHub Actions/CI workflow was triggered.
+- All remediation commits are isolated on this audit branch.
+- Local database validation is restricted to `camp_operations_test`, role `campops_test`, `127.0.0.1:5433`.
+- The historical database completion document is explicitly labelled as a dated snapshot. The workflow and progress-log copies from the accumulated chain are not being reconciled here because `main` has later commits to those files; handle them during integration.
+
+## Finding reconciliation
+
+| Finding | Result | Reconciliation |
+|---|---|---|
+| CLAUDE-001 | **Remediated** | Added merge revision `f6a9c2d8e4b1` joining all seven accumulated heads and rebuilding `ck_safety_incident_event_type` with all 25 emitted event types. Centralized the model vocabulary in `SAFETY_INCIDENT_EVENT_TYPES`. Added model/database parity and all-event insert tests. |
+| CLAUDE-002 | **Remediated** | The new merge revision produces one Alembic head. `migrate_test_database.sh` now uses `alembic upgrade head`. Added a `ScriptDirectory` single-head regression test. CI remains untouched. |
+| CLAUDE-003 | **Partly remediated, classification bounded** | Added database UPDATE/DELETE/TRUNCATE guards and runtime-role revokes for 16 clearly append-only histories: employee authorisation, competency, experience and qualification histories; machinery lifecycle, location, maintenance labour, meter, repair progress and operational-status histories; operational-task assignment/status histories; project priority/status histories; and training participation/programme histories. Added conditional immutability for submitted operational-plan revisions, while preserving draft editing and management decisions. Candidate tables whose mutability is part of the workflow, including attendance work entries, maintenance event records and sync delivery/revision state, were not blanket-locked. |
+| CLAUDE-004 | **Deferred to integration** | The accumulated branch stack and off-chain branches still require a deliberate oldest-first integration plan. No branch was merged into `main`. The stale workflow/progress-log copies are deliberately left alone. |
+| CLAUDE-005 | **Remediated** | Stop-work resumption approval, restriction-clearance approval and restriction clearing now persist server-recorded timestamps. Client-supplied timestamps remain attributable claims, are timezone-checked, and cannot be more than five minutes ahead of server time. The claimed and recorded times are retained separately in audit-event details. |
+| CLAUDE-006 | **Partly remediated; wider policy mapping remains** | Added separation of duties between the creator and the management approver/clearer for stop-work resumption and operational-restriction clearance. The audit's wider set of decision/verification endpoints still needs an explicit per-operation policy map. No blanket independence rule was imposed on unrelated workflows. |
+| CLAUDE-007 | **Deferred pending scope requirements** | Existing company-wide permission use narrows role granularity rather than exposing cross-company data. No project/site scoping model was invented without an approved requirement. |
+| CLAUDE-008 | **Remediated** | Centralized the Android entity-delivery policy gate and applied it to Android delta and all three snapshot routes (create, page, acknowledge). Disabled Android entity delivery now fails closed at the route boundary. |
+| CLAUDE-009 | **Remediated** | Added a historical-status clarification to `07_Implementation/Database_Completion_Audit.md` and corrected the dated 3 December 2026 Alembic-head wording. |
+| CLAUDE-010 | **Remediated** | Sync-device company scope is checked before the device row is locked; unauthorized, revoked or mismatched devices return the same not-found response. Inventory goods-receipt posting and stock-count-line correction now authorize location scope before taking mutation locks and normalize denied record access to not-found. |
+| CLAUDE-011 | **Already addressed at audit baseline** | `update_inventory_stock_count_line` already writes `inventory.stock_count_line_corrected` with before/after quantities and variance. The existing regression test asserts those audit details. No duplicate audit event was added. |
+
+## Important implementation details
+
+### Migration and event vocabulary
+
+- Merge revision: `f6a9c2d8e4b1`
+- Append-only history revision: `c3a7f9d2e6b1`
+- Submitted operational-plan revision protection: `e4b1d7c9a6f2`
+- Final Alembic head on this branch: `e4b1d7c9a6f2`
+- The seven original heads are joined by the merge revision; subsequent remediation migrations form a single chain.
+
+### Append-only classification
+
+The 16 tables above are protected by statement-level UPDATE/DELETE triggers and TRUNCATE triggers. `production_database_roles.sql` also revokes UPDATE, DELETE and TRUNCATE from `PUBLIC` and `campops_app`, then grants SELECT/INSERT. Submitted operational-plan revisions have a conditional row-level guard: draft revisions remain editable; submitted content and final decisions are immutable; TRUNCATE is blocked.
+
+### Remaining audit gaps
+
+This remediation does not turn Claude's partial audit into a full security certification. The following areas remain unaudited or only structurally inspected:
+
+- Most endpoint-level authorization/IDOR paths in machinery, workshop, safety, training, operational tasks/plans, documents and project modules.
+- Full `sync_delivery.py` scope resolution, tombstones, snapshot paging, cache invalidation and policy-epoch behaviour.
+- GM Desktop replica engine, SQLCipher, keystore, backup/restore and crash consistency.
+- Web client and Replica_Engine source trees.
+- Full per-endpoint separation-of-duties policy mapping.
+- Independent production-role execution of the role script and full production-like deployment validation.
+- Final branch-stack integration and merge order.
+
+Gemini's pasted response did not inspect the Git bundle's binary contents and is not counted as an independent code audit.
+
+## Validation record
+
+Validation results will be added here after the consolidated local run. No CI result is claimed.
