@@ -1398,7 +1398,7 @@ class MachineryDefectLifecycleEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
     defect_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    recorded_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     previous_status: Mapped[str] = mapped_column(String(30), nullable=False)
     new_status: Mapped[str] = mapped_column(String(30), nullable=False)
