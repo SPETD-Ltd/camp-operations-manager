@@ -409,7 +409,7 @@ def report_defect(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
-    _employee(db, company_id, payload.reported_by_employee_id)
+    _employee(db, company_id, payload.reported_by_employee_id, effective_date=payload.reported_at.date())
     if payload.assigned_to_employee_id:
         _employee(db, company_id, payload.assigned_to_employee_id, effective_date=payload.reported_at.date())
         _require_no_employee_task_restriction(
@@ -654,7 +654,7 @@ def transition_defect(
     ).with_for_update())
     if defect is None:
         raise HTTPException(404, "Machinery defect not found.")
-    employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    employee = _employee(db, company_id, payload.recorded_by_employee_id, effective_date=payload.recorded_at.date())
     _require_no_employee_task_restriction(
         db, company_id, employee.id, payload.recorded_at,
         detail="An effective employee safety restriction prevents this machinery defect action.",
@@ -2916,7 +2916,7 @@ def create_machinery_fuel_issue(
     require_company_permission(db, auth, company_id, "machinery.manage")
     require_company_permission(db, auth, company_id, "inventory.issues.read")
     _asset(db, company_id, asset_id)
-    employee = _employee(db, company_id, payload.operator_employee_id)
+    employee = _employee(db, company_id, payload.operator_employee_id, effective_date=movement[2].issued_at.date())
     movement = db.execute(
         select(
             InventoryStockTransactionLine,
@@ -3249,7 +3249,10 @@ def record_repair_part_disposition(
         MachineryRepairPartDisposition.part_issue_id == part_issue.id,
     )) is not None:
         raise HTTPException(409, "This repair parts issue already has a disposition record.")
-    employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    employee = _employee(
+        db, company_id, payload.recorded_by_employee_id,
+        effective_date=payload.recorded_at.date(),
+    )
     if payload.recorded_at < part_issue.issued_at:
         raise HTTPException(422, "Parts disposition cannot predate the original stock issue.")
 
