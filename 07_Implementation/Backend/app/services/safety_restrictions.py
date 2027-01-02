@@ -7,10 +7,41 @@ from uuid import UUID
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
+from app.models import MachineryAsset, SafetyOperationalRestriction, SafetyRestrictionTarget
 
 
 EFFECTIVE_RESTRICTION_STATUSES = frozenset({"active", "review_pending"})
+
+
+def lock_machine_safety_targets(
+    db: Session,
+    company_id: UUID,
+    asset_ids: Iterable[UUID | None],
+) -> list[MachineryAsset]:
+    """Lock machine targets in stable order before creating their restrictions.
+
+    Machinery operations that evaluate machine restrictions take the same asset
+    row lock before evaluating the restriction stream. This closes the
+    check-versus-insert race where a new restriction could otherwise commit
+    after a release/status check had observed no matching rows.
+    """
+    ordered_ids = sorted(
+        {asset_id for asset_id in asset_ids if asset_id is not None},
+        key=str,
+    )
+    if not ordered_ids:
+        return []
+    return list(
+        db.scalars(
+            select(MachineryAsset)
+            .where(
+                MachineryAsset.company_id == company_id,
+                MachineryAsset.id.in_(ordered_ids),
+            )
+            .order_by(MachineryAsset.id)
+            .with_for_update()
+        ).all()
+    )
 
 _TARGET_ID_COLUMNS = {
     "employee": SafetyRestrictionTarget.employee_id,
