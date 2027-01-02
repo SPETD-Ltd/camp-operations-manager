@@ -7145,6 +7145,35 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert cleared.json()["status"] == "cleared"
     assert cleared.json()["cleared_by_user_id"] == approver["user_id"]
 
+    from app.services.safety_restrictions import get_overlapping_safety_restrictions
+
+    historical_work_start = now + timedelta(microseconds=1)
+    historical_work_end = recorded_clearance_at - timedelta(microseconds=1)
+    assert historical_work_end > historical_work_start
+    with SessionLocal() as db:
+        restriction_during_work = get_overlapping_safety_restrictions(
+            db,
+            company_id,
+            historical_work_start,
+            historical_work_end,
+            target_restriction_types=[
+                ("employee", employee_id, ("employee_task_restricted",))
+            ],
+            scope_code="TASK-EXCAVATION",
+        )
+        work_after_clearance = get_overlapping_safety_restrictions(
+            db,
+            company_id,
+            recorded_clearance_at + timedelta(microseconds=1),
+            recorded_clearance_at + timedelta(hours=1),
+            target_restriction_types=[
+                ("employee", employee_id, ("employee_task_restricted",))
+            ],
+            scope_code="TASK-EXCAVATION",
+        )
+    assert [item.id for item in restriction_during_work] == [restriction_id]
+    assert work_after_clearance == []
+
     listed = client.get(base, params={"status": "cleared", "severity": "high"}, headers=api_context["headers"])
     assert listed.status_code == 200, listed.text
     assert any(item["id"] == str(restriction_id) for item in listed.json())
