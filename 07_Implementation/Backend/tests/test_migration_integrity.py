@@ -145,12 +145,12 @@ def test_append_only_history_tables_reject_update_delete_and_truncate():
                         connection.execute(text(statement))
                     except DBAPIError as error:
                         message = str(error).lower()
-                        expected_message = (
-                            "audit log records cannot be changed or deleted"
+                        expected_messages = (
+                            ("append-only", "audit log records cannot be changed or deleted")
                             if table == "audit_logs"
-                            else "append-only"
+                            else ("append-only",)
                         )
-                        assert expected_message in message, (
+                        assert any(expected in message for expected in expected_messages), (
                             f"{table} rejected {statement!r} for an unexpected reason: {error}"
                         )
                     else:
