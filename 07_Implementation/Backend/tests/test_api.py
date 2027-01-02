@@ -135,6 +135,34 @@ from app.services.sync_outbox import (
 client = TestClient(app)
 
 
+def _establish_test_employment(company_id, employee_id, start_date=None):
+    """Give API-created test identities a real dated employment period."""
+    with SessionLocal() as db:
+        employee = db.scalar(
+            select(Employee).where(
+                Employee.id == uuid.UUID(str(employee_id)),
+                Employee.company_id == uuid.UUID(str(company_id)),
+            ).with_for_update()
+        )
+        assert employee is not None
+        employee.is_active = True
+        period = db.scalar(
+            select(EmploymentPeriod).where(
+                EmploymentPeriod.company_id == employee.company_id,
+                EmploymentPeriod.employee_id == employee.id,
+            ).limit(1)
+        )
+        if period is None:
+            db.add(
+                EmploymentPeriod(
+                    company_id=employee.company_id,
+                    employee_id=employee.id,
+                    start_date=start_date or date.today(),
+                )
+            )
+        db.commit()
+
+
 def test_stock_issue_recipient_validation_locks_employee_row():
     from sqlalchemy.dialects import postgresql
 
@@ -8718,6 +8746,7 @@ def test_employee_competency_assessments_preserve_history_and_require_separate_p
     )
     assert employee.status_code == 201, employee.text
     employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=10))
 
     definition = client.post(
         f"/api/v1/companies/{company_id}/competency-definitions",
@@ -8895,6 +8924,7 @@ def test_employee_operational_authorisations_enforce_scope_and_preserve_decision
     )
     assert employee.status_code == 201, employee.text
     employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=10))
 
     competency = client.post(
         f"/api/v1/companies/{company_id}/competency-definitions",
@@ -9182,6 +9212,7 @@ def test_employee_qualifications_preserve_verification_and_lifecycle_history(api
     )
     assert employee.status_code == 201, employee.text
     employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=10))
     base = (
         f"/api/v1/companies/{company_id}/employees/{employee_id}/qualifications"
     )
@@ -9413,6 +9444,7 @@ def test_employee_experience_records_distinguish_evidence_and_preserve_reviews(a
     )
     assert employee.status_code == 201, employee.text
     employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=10))
     base = f"/api/v1/companies/{company_id}/employees/{employee_id}/experience"
 
     payload = {
@@ -9617,6 +9649,8 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     assert supervisor_response.status_code == 201, supervisor_response.text
     trainee_id = trainee_response.json()["id"]
     supervisor_id = supervisor_response.json()["id"]
+    _establish_test_employment(company_id, trainee_id, today - timedelta(days=10))
+    _establish_test_employment(company_id, supervisor_id, today - timedelta(days=10))
 
     competency_response = client.post(
         f"/api/v1/companies/{company_id}/competency-definitions",
@@ -20977,6 +21011,7 @@ def test_machinery_project_assignment_and_location_history(api_context):
         },
     )
     assert restriction_imposer.status_code == 201, restriction_imposer.text
+    _establish_test_employment(company_id, restriction_imposer.json()["id"], today - timedelta(days=10))
     restricted_asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
         headers=headers,
@@ -21203,6 +21238,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert employee.status_code == 201, employee.text
     employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=10))
     definition = client.post(
         f"/api/v1/companies/{company_id}/authorisation-definitions",
         headers=headers,
@@ -21239,6 +21275,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "first_name": "Restricted", "last_name": "Operator"},
     )
     assert restricted_employee.status_code == 201, restricted_employee.text
+    _establish_test_employment(company_id, restricted_employee.json()["id"], today - timedelta(days=10))
     with SessionLocal() as db:
         restriction = SafetyOperationalRestriction(
             company_id=uuid.UUID(company_id),
@@ -21509,6 +21546,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "first_name": "Supervised", "last_name": "Operator"},
     )
     assert supervised_operator.status_code == 201, supervised_operator.text
+    _establish_test_employment(company_id, supervised_operator.json()["id"], today - timedelta(days=10))
     supervised_grant = client.post(
         f"/api/v1/companies/{company_id}/employees/{supervised_operator.json()['id']}/authorisations",
         headers=headers,
