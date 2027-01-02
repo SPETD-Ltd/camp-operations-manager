@@ -46,11 +46,14 @@ def test_safety_management_approval_and_clearance_use_server_time(api_context):
     )
     assert stop_work.status_code == 201, stop_work.text
 
-    stop_approval = client.post(
-        f"/api/v1/companies/{company_id}/safety/stop-work-actions/{stop_work.json()['id']}/management-approval",
+    stop_approval_url = f"/api/v1/companies/{company_id}/safety/stop-work-actions/{stop_work.json()['id']}/management-approval"
+    rejected_stop_time = client.post(
+        stop_approval_url,
         params={"approved_at": future_claim},
         headers=headers,
     )
+    assert rejected_stop_time.status_code == 422, rejected_stop_time.text
+    stop_approval = client.post(stop_approval_url, headers=headers)
     assert stop_approval.status_code == 200, stop_approval.text
     stop_approved_at = datetime.fromisoformat(stop_approval.json()["management_approved_at"])
     assert before <= stop_approved_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
@@ -72,9 +75,16 @@ def test_safety_management_approval_and_clearance_use_server_time(api_context):
     assert restriction.status_code == 201, restriction.text
 
     restriction_id = restriction.json()["id"]
-    restriction_approval = client.post(
-        f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/management-approval",
+    restriction_approval_url = f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/management-approval"
+    rejected_restriction_time = client.post(
+        restriction_approval_url,
         json={"approved_at": future_claim},
+        headers=headers,
+    )
+    assert rejected_restriction_time.status_code == 422, rejected_restriction_time.text
+    restriction_approval = client.post(
+        restriction_approval_url,
+        json={},
         headers=headers,
     )
     assert restriction_approval.status_code == 200, restriction_approval.text
@@ -83,12 +93,19 @@ def test_safety_management_approval_and_clearance_use_server_time(api_context):
     )
     assert before <= restriction_approved_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
-    cleared = client.post(
-        f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/clear",
+    clearance_url = f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/clear"
+    rejected_clearance_time = client.post(
+        clearance_url,
         json={
             "cleared_at": future_claim,
             "clearance_notes": "The test restriction controls were checked and verified.",
         },
+        headers=headers,
+    )
+    assert rejected_clearance_time.status_code == 422, rejected_clearance_time.text
+    cleared = client.post(
+        clearance_url,
+        json={"clearance_notes": "The test restriction controls were checked and verified."},
         headers=headers,
     )
     assert cleared.status_code == 200, cleared.text
