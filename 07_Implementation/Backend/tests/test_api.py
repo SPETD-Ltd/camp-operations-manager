@@ -655,6 +655,9 @@ def api_context():
             delete(User).where(User.id.in_(company_user_ids))
         )
         db.execute(delete(Role).where(Role.company_id == company_id))
+        # Teardown operations above emit their own outbox rows; clear them last
+        # so the company FK cascade never attempts to mutate append-only history.
+        delete_guarded(SyncOutboxEvent, "sync_outbox_events")
         db.execute(delete(Company).where(Company.id == company_id))
         db.commit()
 
