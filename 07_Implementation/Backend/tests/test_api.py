@@ -21168,7 +21168,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "start_at": (now + timedelta(minutes=5)).isoformat()},
     )
     assert duplicate.status_code == 409
-    ended_at = now + timedelta(hours=8)
+    ended_at = now + timedelta(hours=6)
     ended_date = ended_at.date()
     ended = client.post(
         f"{url}/{assignment_id}/end", headers=headers,
@@ -21186,8 +21186,8 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         status="active",
         reason="Machine prohibited during the middle of the proposed assignment.",
         scope_code=machinery_type["code"],
-        imposed_at=now + timedelta(hours=9),
-        expires_at=now + timedelta(hours=10),
+        imposed_at=now + timedelta(hours=7),
+        expires_at=now + timedelta(hours=8),
         imposed_by_employee_id=uuid.UUID(employee_id),
         created_by_user_id=uuid.UUID(api_context["user_id"]),
     )
@@ -21208,8 +21208,8 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             "employee_id": employee_id,
             "assignment_type": "independent",
             "authorisation_id": grant.json()["id"],
-            "start_at": (now + timedelta(hours=8, minutes=30)).isoformat(),
-            "end_at": (now + timedelta(hours=11)).isoformat(),
+            "start_at": (now + timedelta(hours=6, minutes=30)).isoformat(),
+            "end_at": (now + timedelta(hours=9)).isoformat(),
         },
     )
     assert overlapping_restriction_assignment.status_code == 409
