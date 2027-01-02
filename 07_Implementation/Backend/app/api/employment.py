@@ -18,6 +18,9 @@ from app.models import (
     OvertimeRecord,
     MachineryOperatorAssignment,
     MachineryRepairAssignment,
+    OperationalTask,
+    OperationalTaskContributor,
+    ProjectTeamAppointment,
     Site,
     Department,
     Project,
@@ -303,6 +306,72 @@ def close_employment_period(
                     "A machinery repair assignment is open or extends beyond "
                     "the proposed employment end date. Record its end time "
                     "before closing employment."
+                ),
+            )
+
+    project_appointments = db.scalars(
+        select(ProjectTeamAppointment)
+        .where(
+            ProjectTeamAppointment.company_id == employee.company_id,
+            ProjectTeamAppointment.employee_id == employee.id,
+        )
+        .order_by(ProjectTeamAppointment.start_date, ProjectTeamAppointment.id)
+        .with_for_update()
+    ).all()
+    for appointment in project_appointments:
+        if (
+            appointment.start_date > payload.effective_date
+            or appointment.end_date is None
+            or appointment.end_date > payload.effective_date
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A project-team appointment is open or extends beyond the "
+                    "proposed employment end date. End or reassign the appointment first."
+                ),
+            )
+
+    active_task = db.scalar(
+        select(OperationalTask.id)
+        .where(
+            OperationalTask.company_id == employee.company_id,
+            OperationalTask.responsible_employee_id == employee.id,
+            OperationalTask.status.not_in(("completed", "verified", "cancelled")),
+        )
+        .order_by(OperationalTask.id)
+        .limit(1)
+        .with_for_update()
+    )
+    if active_task is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains accountable for an open operational task. "
+                "Reassign or cancel the task before closing employment."
+            ),
+        )
+
+    task_contributors = db.scalars(
+        select(OperationalTaskContributor)
+        .where(
+            OperationalTaskContributor.company_id == employee.company_id,
+            OperationalTaskContributor.employee_id == employee.id,
+        )
+        .order_by(OperationalTaskContributor.added_at, OperationalTaskContributor.id)
+        .with_for_update()
+    ).all()
+    for contributor in task_contributors:
+        if (
+            contributor.added_at.date() > payload.effective_date
+            or contributor.ended_at is None
+            or contributor.ended_at.date() > payload.effective_date
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A task-contributor record is open or extends beyond the "
+                    "proposed employment end date. End the contributor record first."
                 ),
             )
 
