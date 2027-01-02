@@ -11,6 +11,9 @@ from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
 
 
 EFFECTIVE_RESTRICTION_STATUSES = frozenset({"active", "review_pending"})
+OVERLAPPING_RESTRICTION_STATUSES = frozenset(
+    {"active", "review_pending", "cleared", "expired"}
+)
 
 _TARGET_ID_COLUMNS = {
     "employee": SafetyRestrictionTarget.employee_id,
@@ -103,12 +106,13 @@ def get_overlapping_safety_restrictions(
     for_update: bool = False,
     limit: int | None = None,
 ) -> list[SafetyOperationalRestriction]:
-    """Return active restrictions whose effective interval overlaps a work period.
+    """Return restrictions whose effective interval overlaps a work period.
 
-    Each typed target is paired with the restriction types that apply to it.
-    This keeps assignment-period overlap semantics centralised alongside the
-    single-instant evaluator used by task and workshop workflows.
+    Cleared and expired restrictions remain relevant when validating historical
+    work performed before their clearance or expiry. A restriction cleared or
+    expired before the work period does not overlap it.
     """
+
     if start_at.tzinfo is None or start_at.utcoffset() is None:
         raise ValueError("Safety restriction evaluation requires a timezone-aware start timestamp.")
     if end_at is not None:
@@ -146,11 +150,15 @@ def get_overlapping_safety_restrictions(
     statement = select(SafetyOperationalRestriction).where(
         SafetyOperationalRestriction.company_id == company_id,
         SafetyOperationalRestriction.id.in_(matching_target_ids),
-        SafetyOperationalRestriction.status.in_(EFFECTIVE_RESTRICTION_STATUSES),
+        SafetyOperationalRestriction.status.in_(OVERLAPPING_RESTRICTION_STATUSES),
         SafetyOperationalRestriction.imposed_at <= period_end,
         or_(
             SafetyOperationalRestriction.expires_at.is_(None),
             SafetyOperationalRestriction.expires_at >= start_at,
+        ),
+        or_(
+            SafetyOperationalRestriction.cleared_at.is_(None),
+            SafetyOperationalRestriction.cleared_at >= start_at,
         ),
     )
     if scope_code is not None:
