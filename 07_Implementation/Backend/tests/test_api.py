@@ -554,7 +554,12 @@ def api_context():
                 MembershipRole.company_id == company_id
             )
         )
+        db.execute(text("ALTER TABLE project_priority_history DISABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_status_history DISABLE TRIGGER USER"))
         db.execute(delete(Project).where(Project.company_id == company_id))
+        db.execute(text("ALTER TABLE project_priority_history ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
+        db.commit()
         db.execute(delete(Position).where(Position.company_id == company_id))
         db.execute(delete(Department).where(Department.company_id == company_id))
         db.execute(delete(Site).where(Site.company_id == company_id))
