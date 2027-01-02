@@ -26536,4 +26536,3 @@ def test_new_meter_reading_validates_against_corrected_effective_values(api_cont
               "source": "manual"},
     )
     assert invalid.status_code == 422
-
