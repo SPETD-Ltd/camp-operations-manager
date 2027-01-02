@@ -10,6 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
+from app.models.safety_incident import SAFETY_INCIDENT_EVENT_TYPES
 from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
@@ -6910,3 +6911,75 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
         ))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id == employee_id))
         db.commit()
+
+def test_safety_incident_database_accepts_every_supported_event_type(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    employee_id = uuid.uuid4()
+    incident_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        employee = Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"EVENT-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Event",
+            last_name="Type",
+            is_active=True,
+        )
+        db.add(employee)
+        db.flush()
+
+        db.add(SafetyIncident(
+            id=incident_id,
+            company_id=company_id,
+            incident_code=f"INC-EVENT-{uuid.uuid4().hex[:10].upper()}",
+            occurred_at=now,
+            reported_at=now,
+            reported_by_employee_id=employee_id,
+            category="workplace",
+            severity="moderate",
+            status="reported",
+            description="A test incident for event-type constraint parity.",
+            created_by_user_id=user_id,
+        ))
+        db.flush()
+
+        db.add_all([
+            SafetyIncidentEvent(
+                company_id=company_id,
+                incident_id=incident_id,
+                event_type=event_type,
+                event_at=now + timedelta(seconds=index),
+                recorded_by_user_id=user_id,
+                details=f"Supported event type test: {event_type}",
+            )
+            for index, event_type in enumerate(SAFETY_INCIDENT_EVENT_TYPES)
+        ])
+        db.commit()
+
+        persisted_count = db.scalar(
+            select(func.count()).select_from(SafetyIncidentEvent).where(
+                SafetyIncidentEvent.company_id == company_id,
+                SafetyIncidentEvent.incident_id == incident_id,
+            )
+        )
+        assert persisted_count == len(SAFETY_INCIDENT_EVENT_TYPES)
+
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
+
