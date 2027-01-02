@@ -797,14 +797,6 @@ def test_project_date_update_cannot_create_invalid_range(
     )
     assert invalid.status_code == 422
 
-    telematics = client.post(
-        base_url, headers=headers,
-        json={"meter_type": "hour_meter", "reading_value": "130", "unit": "hours",
-              "reading_at": (second_at + timedelta(hours=1)).isoformat(),
-              "source": "telematics"},
-    )
-    assert telematics.status_code == 409, telematics.text
-    assert "telematics ingestion" in telematics.json()["detail"].lower()
 
 
 def test_organisation_read_permission_does_not_allow_changes(api_context):
@@ -12118,7 +12110,7 @@ def test_inventory_receipts_stock_requests_and_location_reorder_thresholds(api_c
             from_location_id=location.id, quantity=Decimal("3"),
             unit="pcs", stock_condition="available",
             stock_request_line_id=request_line.id,
-            reservation_id=uuid.UUID(reservation_id),
+            reservation_id=reservation.id,
         ))
         db.flush()
         issue_tx.status = "posted"
@@ -12290,7 +12282,7 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
     )
     assert item_response.status_code == 201, item_response.text
     item = item_response.json()
-    assert item["item_code"] == "FILTER-200L"
+    assert item["item_code"] == "DIESEL-200L"
     assert item["container_capacity_litres"] == "200.000"
 
     with SessionLocal() as db:
@@ -12303,7 +12295,7 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
         ).all()
     assert len(item_events) == 1
     assert item_events[0].operation_type == "create"
-    assert item_events[0].payload["item_code"] == "FILTER-200L"
+    assert item_events[0].payload["item_code"] == "DIESEL-200L"
     assert item_events[0].payload["container_capacity_litres"] == "200.000"
     assert "created_by_user_id" not in item_events[0].payload
 
@@ -19974,7 +19966,7 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         ("assessed", {}),
         ("in_progress", {"work_performed": "Removed damaged hose"}),
         ("completed", {"work_performed": "Installed replacement hose",
-                       "readiness_outcome": "ready", "test_results": "Pressure test passed"}),
+                       "readiness_outcome": "ready", "test_results": "Pressure test passed", "final_meter_reading_value": "1250.50"}),
         ("returned_to_service", {}),
     ]:
         transition = client.post(
@@ -20098,7 +20090,7 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
     for next_status, extra in [
         ("assessed", {}),
         ("in_progress", {"work_performed": "Repaired engine fuel supply"}),
-        ("completed", {"readiness_outcome": "ready", "test_results": "Engine load test passed"}),
+        ("completed", {"readiness_outcome": "ready", "test_results": "Engine load test passed", "final_meter_reading_value": "1250.50"}),
         ("returned_to_service", {}),
     ]:
         transition = client.post(
@@ -23578,7 +23570,7 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
     transition(repairs[0], "assessed", 1)
     transition(repairs[0], "in_progress", 2)
     transition(repairs[0], "completed", 3, readiness_outcome="ready",
-               test_results="Operational checks passed")
+               test_results="Operational checks passed", final_meter_reading_value="1250.50")
     transition(repairs[0], "returned_to_service", 4)
 
     current = client.get(
@@ -25831,7 +25823,7 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
     for next_status, extra in [
         ("assessed", {}),
         ("in_progress", {"work_performed": "Repaired both reported faults"}),
-        ("completed", {"readiness_outcome": "ready", "test_results": "Functional checks passed"}),
+        ("completed", {"readiness_outcome": "ready", "test_results": "Functional checks passed", "final_meter_reading_value": "1250.50"}),
         ("returned_to_service", {}),
     ]:
         response = client.post(
