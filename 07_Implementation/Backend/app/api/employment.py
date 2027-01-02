@@ -418,7 +418,7 @@ def close_employment_period(
         )
         .subquery()
     )
-    current_approved_revision_ids = select(
+    current_live_revision_ids = select(
         latest_live_revisions.c.revision_id
     ).where(latest_live_revisions.c.revision_rank == 1)
     for work_model in (
@@ -431,7 +431,7 @@ def close_employment_period(
             .where(
                 work_model.company_id == employee.company_id,
                 work_model.responsible_employee_id == employee.id,
-                work_model.plan_revision_id.in_(current_approved_revision_ids),
+                work_model.plan_revision_id.in_(current_live_revision_ids),
             )
             .order_by(work_model.id)
             .limit(1)
