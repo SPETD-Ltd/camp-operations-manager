@@ -20,7 +20,6 @@ APPEND_ONLY_TABLES = (
     "attendance_review_events",
     "overtime_review_events",
     "document_scan_attempts",
-    "operational_plan_revisions",
     "employment_status_events",
     "machinery_breakdown_lifecycle_events",
     "machinery_repair_assignment_events",
