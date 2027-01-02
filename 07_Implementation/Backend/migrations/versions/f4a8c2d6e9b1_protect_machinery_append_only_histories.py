@@ -51,12 +51,12 @@ def upgrade() -> None:
         op.execute(
             f"CREATE TRIGGER trg_{table}_reject_mutation "
             f"BEFORE UPDATE OR DELETE ON {table} "
-            "FOR EACH ROW EXECUTE FUNCTION campops_reject_machinery_history_mutation()"
+            "FOR EACH ROW EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
         )
         op.execute(
             f"CREATE TRIGGER trg_{table}_reject_truncate "
             f"BEFORE TRUNCATE ON {table} "
-            "FOR EACH STATEMENT EXECUTE FUNCTION campops_reject_machinery_history_mutation()"
+            "FOR EACH STATEMENT EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
         )
 
 
@@ -64,4 +64,4 @@ def downgrade() -> None:
     for table in TABLES:
         op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_reject_mutation ON {table}")
         op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_reject_truncate ON {table}")
-    op.execute("DROP FUNCTION IF EXISTS campops_reject_machinery_history_mutation()")
+    op.execute("DROP FUNCTION IF EXISTS campops_reject_append_only_history_mutation()")
