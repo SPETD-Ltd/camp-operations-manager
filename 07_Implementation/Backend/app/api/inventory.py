@@ -1960,10 +1960,13 @@ def create_inventory_stock_issue(
     if len(request_lines_by_id) != len(payload.lines):
         raise HTTPException(status_code=422, detail="Every issue line must refer to a line on this approved request.")
 
-    employee = db.execute(
-        text("SELECT id FROM employees WHERE id=:employee_id AND company_id=:company_id AND is_active IS TRUE"),
-        {"employee_id": payload.issued_to_employee_id, "company_id": company_id},
-    ).first()
+    employee = db.scalar(
+        select(Employee).where(
+            Employee.id == payload.issued_to_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ).with_for_update()
+    )
     if employee is None:
         raise HTTPException(status_code=422, detail="The receiving employee is not active in this company.")
 
