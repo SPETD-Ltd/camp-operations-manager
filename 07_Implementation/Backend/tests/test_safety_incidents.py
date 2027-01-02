@@ -2877,6 +2877,13 @@ def test_safety_emergency_contacts_require_explicit_verification_and_are_company
     }, headers=api_context["headers"])
     assert rejected.status_code == 422, rejected.text
 
+    future_verification = client.post(f"{base}/{contact_id}/verify", json={
+        "verified_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+        "verification_evidence": "Future-dated verification must be rejected.",
+        "review_due_date": None,
+    }, headers=api_context["headers"])
+    assert future_verification.status_code == 422, future_verification.text
+
     verified_at = datetime.now(timezone.utc)
     verified = client.post(f"{base}/{contact_id}/verify", json={
         "verified_at": verified_at.isoformat(),
@@ -2932,6 +2939,15 @@ def test_safety_emergency_landing_zones_require_operator_confirmation_and_do_not
         "review_due_date": None,
     }, headers=api_context["headers"])
     assert rejected.status_code == 422, rejected.text
+
+    future_verification = client.post(f"{base}/{landing_zone_id}/verify", json={
+        "verified_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+        "verification_evidence": "Future-dated verification must be rejected.",
+        "operator_confirmed_by": "Test helicopter operator representative",
+        "operator_confirmation_reference": "TEST-OPERATOR-CONFIRMATION-002",
+        "review_due_date": None,
+    }, headers=api_context["headers"])
+    assert future_verification.status_code == 422, future_verification.text
 
     verified = client.post(f"{base}/{landing_zone_id}/verify", json={
         "verified_at": datetime.now(timezone.utc).isoformat(),
@@ -3063,6 +3079,19 @@ def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_
         "review_due_date": None,
     }, headers=api_context["headers"])
     assert missing_provider_confirmation.status_code == 422, missing_provider_confirmation.text
+
+    future_verification = client.post(f"{base}/{arrangement_id}/verify", json={
+        "verified_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+        "verification_evidence": "Future-dated provider verification must be rejected.",
+        "provider_name": "Test evacuation provider",
+        "service_or_contract_reference": "TEST-SERVICE-001",
+        "provider_confirmed_by": "Test provider representative",
+        "provider_confirmation_reference": "TEST-CONFIRMATION-FUTURE",
+        "activation_instructions": "Test-only activation instructions.",
+        "valid_until": None,
+        "review_due_date": None,
+    }, headers=api_context["headers"])
+    assert future_verification.status_code == 422, future_verification.text
 
     verified_at = datetime.now(timezone.utc)
     verified = client.post(f"{base}/{arrangement_id}/verify", json={
@@ -3347,6 +3376,13 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         "approval_reference": "TEST-APPROVAL-INVALID",
     }, headers=api_context["headers"])
     assert invalid.status_code == 422
+
+    future_approval = client.post(approval_url, json={
+        "approved_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+        "approval_evidence": "Future-dated approval must be rejected.",
+        "approval_reference": "TEST-APPROVAL-FUTURE",
+    }, headers=api_context["headers"])
+    assert future_approval.status_code == 422, future_approval.text
 
     approved = client.post(approval_url, json={
         "approved_at": "2026-12-26T09:00:00+11:00",
@@ -6720,6 +6756,14 @@ def test_safety_hazard_risk_assessments_are_scoped_chronological_and_append_only
         "review_due_at": (now + timedelta(days=7)).isoformat(),
     }
     assessment_url = f"{base}/{hazard_id}/risk-assessments"
+    future_assessment = dict(assessment_payload)
+    future_assessment["assessed_at"] = (now + timedelta(minutes=10)).isoformat()
+    future_assessment["review_due_at"] = (now + timedelta(days=17)).isoformat()
+    future_rejected = client.post(
+        assessment_url, json=future_assessment, headers=api_context["headers"]
+    )
+    assert future_rejected.status_code == 422, future_rejected.text
+
     created = client.post(assessment_url, json=assessment_payload, headers=api_context["headers"])
     assert created.status_code == 201, created.text
     assessment_id = uuid.UUID(created.json()["id"])
