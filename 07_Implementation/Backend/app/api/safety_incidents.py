@@ -3002,10 +3002,23 @@ def create_safety_operational_restriction(
     require_safety_event_time_not_future(
         payload.imposed_at, label="Operational restriction imposition timestamp"
     )
-    employee = db.scalar(select(Employee).where(
-        Employee.id == payload.imposed_by_employee_id,
-        Employee.company_id == company_id,
-    ).with_for_update())
+    employee_ids = {payload.imposed_by_employee_id}
+    employee_ids.update(
+        target.target_id
+        for target in payload.targets
+        if target.target_type == "employee"
+    )
+    locked_employees = db.scalars(
+        select(Employee)
+        .where(
+            Employee.company_id == company_id,
+            Employee.id.in_(employee_ids),
+        )
+        .order_by(Employee.id)
+        .with_for_update()
+    ).all()
+    employees_by_id = {item.id: item for item in locked_employees}
+    employee = employees_by_id.get(payload.imposed_by_employee_id)
     if employee is None:
         raise HTTPException(status_code=404, detail="Restriction-imposing employee not found in this company.")
     require_employee_employment_on(
@@ -3040,6 +3053,10 @@ def create_safety_operational_restriction(
     }
     for target in payload.targets:
         model, _ = target_models[target.target_type]
+        if target.target_type == "employee":
+            if target.target_id not in employees_by_id:
+                raise HTTPException(status_code=404, detail="Restriction employee target not found in this company.")
+            continue
         exists = db.scalar(select(model.id).where(
             model.id == target.target_id,
             model.company_id == company_id,
