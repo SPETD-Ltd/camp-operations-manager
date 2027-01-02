@@ -3704,3 +3704,9 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added regressions for historical authorisation/restriction intervals, deterministic employee lock order, task assignment safety intervals, document lifecycle and immutable metadata, plan appointment coverage/revalidation, and project-location site identity.
 - Guarded local validation: migration-integrity suite **10 passed**; document API selection **29 passed**, with the corrected upload state-ledger test subsequently passing **1/1**; training/restriction batch **7 passed**; task/training/restriction batch **4 passed**; operational-plan appointment test **1 passed**; project-plan/location batch **2 passed**. All local test runs confirmed `DATABASE SAFETY CHECK PASSED` against `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Full backend suite and final cross-module audit remain pending. No production database was used. No CI run; no PR or merge initiated.
+
+### Follow-up — inbound sync policy hardening
+
+- Ported the newer Claude remediation's fail-closed inbound sync default: `SyncEntityPolicy.inbound_enabled` defaults to `False`, with only the explicitly approved employee and project policies enabled.
+- Updated sync regression fixtures to use explicit Android entitlement setup and the employment-period separation/rehire lifecycle.
+- Full `tests/test_sync_policy.py` validation passed **100/100 in 89.25s**. `DATABASE SAFETY CHECK PASSED`; no CI was triggered.
