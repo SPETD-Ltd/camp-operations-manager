@@ -333,6 +333,6 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 
 ## Integration checkpoint and protected control documents
 
-At the latest comparison checkpoint, `audit/claude-findings-remediation` is **4,085 commits ahead and 12 behind** `main`, with 216 changed paths relative to the current main tree. This remains an accumulated branch stack, not a merge candidate.
+At the latest comparison checkpoint, `audit/claude-findings-remediation` is **4,089 commits ahead and 12 behind** `main`, with 216 changed paths relative to the current main tree. This remains an accumulated branch stack, not a merge candidate.
 
 The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is 97 lines, blob `d562239d4a2394c4da30dc2039f55201a4122232`. The audit branch contains a separate 966-line historical copy, blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`. Neither copy was edited. During eventual integration, explicitly retain the current 97-line `main` copy; do not allow the historical branch copy to replace it. Apply the same caution to the branch's historical `Progress_Log.md` copy. No PR, CI run or merge was initiated.
