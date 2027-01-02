@@ -58,6 +58,7 @@ from app.schemas.machinery import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_interval
 from app.services.safety_restrictions import (
     get_effective_safety_restrictions,
     get_overlapping_safety_restrictions,
@@ -2334,6 +2335,13 @@ def assign_machinery_operator(
         raise HTTPException(status_code=404, detail="Operator employee not found.")
     if not employee.is_active:
         raise HTTPException(status_code=409, detail="An inactive employee cannot be assigned as an operator.")
+    require_employee_employment_interval(
+        db,
+        employee,
+        payload.start_at.date(),
+        payload.end_at.date() if payload.end_at is not None else None,
+        detail="The operator assignment must fall within the employee's recorded employment period.",
+    )
     _require_no_operator_safety_restrictions(
         db, company_id, employee.id, asset_id, machinery_type, payload.start_at, payload.end_at
     )
@@ -2370,6 +2378,13 @@ def assign_machinery_operator(
         ).with_for_update())
         if supervisor is None or not supervisor.is_active:
             raise HTTPException(status_code=409, detail="The nominated supervisor must be an active employee of this company.")
+        require_employee_employment_interval(
+            db,
+            supervisor,
+            payload.start_at.date(),
+            payload.end_at.date() if payload.end_at is not None else None,
+            detail="The supervisor must be employed for the full machinery assignment.",
+        )
         _require_no_operator_safety_restrictions(
             db, company_id, supervisor.id, asset_id, machinery_type, payload.start_at, payload.end_at
         )
