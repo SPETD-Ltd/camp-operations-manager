@@ -311,8 +311,6 @@ def _validate_employee(db, company_id, employee_id):
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found.")
-    if not employee.is_active:
-        raise HTTPException(status_code=409, detail="An inactive employee cannot be assigned to a task.")
     return employee
 
 
