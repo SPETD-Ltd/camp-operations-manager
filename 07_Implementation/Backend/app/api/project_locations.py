@@ -223,6 +223,24 @@ def update_project_location(
             detail="Latitude and longitude must be provided together.",
         )
 
+    if "site_id" in changes and changes["site_id"] != location.site_id:
+        existing_assignment_id = db.scalar(
+            select(ProjectLocationAssignment.id)
+            .where(
+                ProjectLocationAssignment.company_id == company_id,
+                ProjectLocationAssignment.location_id == location_id,
+            )
+            .limit(1)
+        )
+        if existing_assignment_id is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A project location's site association cannot be changed after "
+                    "it has been assigned to a project. Create a new location to "
+                    "preserve the existing assignment history."
+                ),
+            )
     if "site_id" in changes:
         _validate_site(db, company_id, changes["site_id"])
 
