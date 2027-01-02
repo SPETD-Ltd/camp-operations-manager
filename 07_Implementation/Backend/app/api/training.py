@@ -116,7 +116,16 @@ def create_training_programme(
         if definition is None:
             raise HTTPException(status_code=422, detail="The competency definition is unavailable.")
     if payload.responsible_employee_id is not None:
-        _employee(db, company_id, payload.responsible_employee_id, active=True, lock=True)
+        responsible_employee = _employee(
+            db, company_id, payload.responsible_employee_id, active=True, lock=True
+        )
+        require_employee_employment_interval(
+            db,
+            responsible_employee,
+            payload.planned_start_date or datetime.now(timezone.utc).date(),
+            payload.planned_end_date,
+            detail="The training programme responsibility dates must fall within the employee's recorded employment period.",
+        )
     if payload.status in ("completed", "cancelled"):
         raise HTTPException(status_code=422, detail="A new programme must begin as draft, planned or in progress.")
     programme = TrainingProgram(
@@ -427,6 +436,14 @@ def create_supervised_work(
     starts_at = payload.starts_at.astimezone(timezone.utc)
     ends_at = payload.ends_at.astimezone(timezone.utc)
     now = datetime.now(timezone.utc)
+    require_employee_employment_interval(
+        db, trainee, starts_at.date(), ends_at.date(),
+        detail="The trainee must be employed for the full supervised-work period.",
+    )
+    require_employee_employment_interval(
+        db, supervisor, starts_at.date(), ends_at.date(),
+        detail="The supervisor must be employed for the full supervised-work period.",
+    )
     if ends_at > now:
         raise HTTPException(status_code=422, detail="Supervised practical work must be recorded after it has occurred.")
     authorisation = db.scalar(select(EmployeeOperationalAuthorisation).where(
