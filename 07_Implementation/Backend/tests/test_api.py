@@ -23218,6 +23218,75 @@ def test_machinery_operational_status_history_and_current_status(api_context):
     assert history.status_code == 200, history.text
     assert [row["id"] for row in history.json()] == [recorded.json()["id"]]
 
+    restriction_at = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"STATUS-RESTRICT-{suffix}",
+            first_name="Safety",
+            last_name="Officer",
+        )
+        db.add(employee)
+        db.flush()
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"STATUS-RESTRICT-{suffix}",
+            restriction_type="machinery_prohibited",
+            severity="high",
+            status="active",
+            management_approval_required=False,
+            reason="Keep this machine isolated pending reassessment.",
+            controls="Do not operate the machine.",
+            imposed_at=restriction_at,
+            imposed_by_employee_id=employee.id,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=restriction.id,
+            target_type="machine",
+            machinery_asset_id=uuid.UUID(asset.json()["id"]),
+        ))
+        db.commit()
+        restriction_id = str(restriction.id)
+
+    backdated_restriction_status = client.post(
+        base_url,
+        headers=headers,
+        json={
+            "status": "restricted",
+            "safety_restriction_id": restriction_id,
+            "effective_at": (restriction_at - timedelta(milliseconds=1)).isoformat(),
+            "reason": "Attempt to backdate the restricted status before the restriction existed.",
+        },
+    )
+    assert backdated_restriction_status.status_code == 422, backdated_restriction_status.text
+
+    restricted = client.post(
+        base_url,
+        headers=headers,
+        json={
+            "status": "restricted",
+            "safety_restriction_id": restriction_id,
+            "effective_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "Formal machine restriction remains active.",
+        },
+    )
+    assert restricted.status_code == 201, restricted.text
+
+    available_while_restricted = client.post(
+        base_url,
+        headers=headers,
+        json={
+            "status": "available",
+            "effective_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "Attempt to mark the restricted machine available.",
+        },
+    )
+    assert available_while_restricted.status_code == 409, available_while_restricted.text
+
 
 def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(api_context):
     from datetime import datetime, timedelta, timezone
