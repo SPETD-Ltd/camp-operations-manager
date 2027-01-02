@@ -83,7 +83,7 @@ def _active_machine_restrictions(db, company_id, asset_id, at):
             SafetyOperationalRestriction.status.in_(("active", "review_pending")),
             SafetyOperationalRestriction.imposed_at <= at,
             SafetyOperationalRestriction.expires_at.is_(None)
-            | (SafetyOperationalRestriction.expires_at > at),
+            | (SafetyOperationalRestriction.expires_at >= at),
             SafetyRestrictionTarget.company_id == company_id,
             SafetyRestrictionTarget.target_type == "machine",
             SafetyRestrictionTarget.machinery_asset_id == asset_id,
