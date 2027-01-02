@@ -837,18 +837,27 @@ def test_close_employment_period_refuses_issued_tool_in_employee_custody(
         )
         db.add(item)
         db.flush()
-        db.add(
-            InventoryToolAsset(
-                company_id=ids["company_id"],
-                item_id=item.id,
-                asset_tag=f"LIF-ASSET-{uuid.uuid4().hex[:8].upper()}",
-                stock_condition="available",
-                status="issued",
-                current_custodian_employee_id=ids["employee_id"],
-                registered_at=now,
-                registered_by_user_id=ids["user_id"],
+        db.execute(text(
+            "ALTER TABLE inventory_tool_assets DISABLE TRIGGER USER"
+        ))
+        try:
+            db.add(
+                InventoryToolAsset(
+                    company_id=ids["company_id"],
+                    item_id=item.id,
+                    asset_tag=f"LIF-ASSET-{uuid.uuid4().hex[:8].upper()}",
+                    stock_condition="available",
+                    status="issued",
+                    current_custodian_employee_id=ids["employee_id"],
+                    registered_at=now,
+                    registered_by_user_id=ids["user_id"],
+                )
             )
-        )
+            db.flush()
+        finally:
+            db.execute(text(
+                "ALTER TABLE inventory_tool_assets ENABLE TRIGGER USER"
+            ))
         db.commit()
 
         with pytest.raises(HTTPException) as exc:
