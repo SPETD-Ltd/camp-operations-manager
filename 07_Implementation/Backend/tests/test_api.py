@@ -9879,6 +9879,12 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     programme_id = programme_response.json()["id"]
 
     now = datetime.now(timezone.utc)
+    suspended_authorisation = client.post(
+        f"/api/v1/companies/{company_id}/employees/{supervisor_id}/authorisations/{supervisor_authorisation_id}/suspend",
+        headers=headers,
+        json={"reason": "The supervisor authorisation is temporarily suspended pending a review."},
+    )
+    assert suspended_authorisation.status_code == 200, suspended_authorisation.text
     session_response = client.post(
         f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/sessions",
         headers=headers,
@@ -9916,27 +9922,61 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     )
     assert duplicate_attendance.status_code == 409
 
+    supervised_payload = {
+        "trainee_employee_id": trainee_id,
+        "supervisor_employee_id": supervisor_id,
+        "supervisor_authorisation_id": supervisor_authorisation_id,
+        "activity_code": "GRADER_OPERATION",
+        "activity_description": "Supervised grader operation",
+        "programme_id": programme_id,
+        "participation_id": participation_id,
+        "competency_definition_id": competency_id,
+        "starts_at": (now - timedelta(hours=4)).isoformat(),
+        "ends_at": (now - timedelta(hours=3)).isoformat(),
+        "duration_minutes": 60,
+        "direct_supervision_confirmed": True,
+        "work_performed": "Completed pre-start checks and supervised basic manoeuvres.",
+        "observations": "Followed instructions and maintained safe awareness.",
+        "training_outcome": "in_progress",
+        "follow_up_requirements": "Continue supervised practice.",
+    }
     supervised_response = client.post(
         f"/api/v1/companies/{company_id}/supervised-work",
         headers=headers,
-        json={"trainee_employee_id": trainee_id,
-              "supervisor_employee_id": supervisor_id,
-              "supervisor_authorisation_id": supervisor_authorisation_id,
-              "activity_code": "GRADER_OPERATION",
-              "activity_description": "Supervised grader operation",
-              "programme_id": programme_id, "participation_id": participation_id,
-              "competency_definition_id": competency_id,
-              "starts_at": (now - timedelta(hours=4)).isoformat(),
-              "ends_at": (now - timedelta(hours=3)).isoformat(),
-              "duration_minutes": 60, "direct_supervision_confirmed": True,
-              "work_performed": "Completed pre-start checks and supervised basic manoeuvres.",
-              "observations": "Followed instructions and maintained safe awareness.",
-              "training_outcome": "in_progress",
-              "follow_up_requirements": "Continue supervised practice."},
+        json=supervised_payload,
     )
     assert supervised_response.status_code == 201, supervised_response.text
     assert supervised_response.json()["supervisor_authorisation_id"] == supervisor_authorisation_id
     assert supervised_response.json()["direct_supervision_confirmed"] is True
+
+    restriction_response = client.post(
+        f"/api/v1/companies/{company_id}/safety/operational-restrictions",
+        headers=headers,
+        json={
+            "restriction_code": f"TRN-RESTRICT-{suffix}",
+            "restriction_type": "employee_task_restricted",
+            "severity": "high",
+            "management_approval_required": False,
+            "reason": "The trainee is restricted from this practical activity pending review.",
+            "scope_code": "GRADER_OPERATION",
+            "controls": "No supervised grader operation until cleared.",
+            "imposed_at": (now - timedelta(hours=5)).isoformat(),
+            "review_due_at": (now + timedelta(days=7)).isoformat(),
+            "imposed_by_employee_id": supervisor_id,
+            "targets": [{"target_type": "employee", "target_id": trainee_id}],
+        },
+    )
+    assert restriction_response.status_code == 201, restriction_response.text
+
+    restricted_work = client.post(
+        f"/api/v1/companies/{company_id}/supervised-work",
+        headers=headers,
+        json={
+            **supervised_payload,
+            "work_performed": "This restricted work must not be recorded.",
+        },
+    )
+    assert restricted_work.status_code == 409, restricted_work.text
 
     wrong_supervisor_authorisation = client.post(
         f"/api/v1/companies/{company_id}/supervised-work",
