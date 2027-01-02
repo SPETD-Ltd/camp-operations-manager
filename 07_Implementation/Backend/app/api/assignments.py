@@ -407,7 +407,7 @@ def end_assignment(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    employee = _get_employee(db, employee_id)
+    employee = _get_employee(db, employee_id, lock=True)
     assignment = _get_assignment(db, employee_id, assignment_id, lock=True)
     _require_assignment_permission(db, auth, assignment, "assignments.manage")
 
