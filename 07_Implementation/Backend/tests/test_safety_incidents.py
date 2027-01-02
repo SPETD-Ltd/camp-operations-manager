@@ -6489,7 +6489,9 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
         ("under_assessment", 3, "Cause and exposure assessed.", None),
         ("monitoring", 4, "Controls monitored during the shift.", None),
         ("resolved", 5, "Leak repaired and area made safe.", "Hose replaced and area cleaned; safe condition verified."),
-        ("closed", 6, "Closeout reviewed and accepted.", None),
+        ("under_assessment", 6, "Follow-up inspection found continuing leakage.", None),
+        ("resolved", 7, "Leak repaired again and pressure tested.", "Replacement hose fitted and pressure test passed."),
+        ("closed", 8, "Closeout reviewed and accepted.", None),
     ]:
         response = client.post(transition_url, json={
             "new_status": status_value,
@@ -6511,7 +6513,16 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
               AND action = 'safety_hazard.status_changed'
             ORDER BY created_at
         """), {"company_id": company_id, "entity_id": str(hazard["id"])}).all()
-        assert len(events) == 6
+        assert len(events) == 8
+        transition_details = [row[0] for row in events]
+        reopened_details = next(
+            details for details in transition_details
+            if details.get("new_status") == "under_assessment"
+            and details.get("previous_status") == "resolved"
+        )
+        assert reopened_details["previous_resolution"]["resolution_notes"] == (
+            "Hose replaced and area cleaned; safe condition verified."
+        )
         db.execute(delete(SafetyHazard).where(SafetyHazard.id == uuid.UUID(hazard["id"]), SafetyHazard.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
