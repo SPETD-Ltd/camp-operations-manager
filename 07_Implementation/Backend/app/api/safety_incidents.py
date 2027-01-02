@@ -89,6 +89,7 @@ from app.schemas.safety_incident import (
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 from app.services.safety_event_time import require_safety_event_time_not_future
+from app.services.safety_restrictions import lock_machine_safety_targets
 from app.services.employment_eligibility import (
     require_employee_employment_interval,
     require_employee_employment_on,
@@ -3002,6 +3003,18 @@ def create_safety_operational_restriction(
     require_safety_event_time_not_future(
         payload.imposed_at, label="Operational restriction imposition timestamp"
     )
+    machine_target_ids = [
+        target.target_id for target in payload.targets
+        if target.target_type == "machine"
+    ]
+    locked_machine_targets = lock_machine_safety_targets(
+        db, company_id, machine_target_ids
+    )
+    if len(locked_machine_targets) != len(set(machine_target_ids)):
+        raise HTTPException(
+            status_code=404,
+            detail="Restriction machine target not found in this company.",
+        )
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.imposed_by_employee_id,
         Employee.company_id == company_id,
