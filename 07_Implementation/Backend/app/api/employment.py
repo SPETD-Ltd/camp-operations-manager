@@ -26,6 +26,8 @@ from app.models import (
     OperationalActivity,
     OperationalMilestone,
     InventoryToolAsset,
+    MachineryDefect,
+    MachineryRepairLabourEntry,
     EmployeeOperationalAuthorisation,
     EmployeeAuthorisationEvent,
     ProjectTeamAppointment,
@@ -454,6 +456,48 @@ def close_employment_period(
             detail=(
                 "The employee remains assigned to an unresolved safety hazard. "
                 "Reassign or resolve the hazard before closing employment."
+            ),
+        )
+
+    assigned_machinery_defect = db.scalar(
+        select(MachineryDefect.id)
+        .where(
+            MachineryDefect.company_id == employee.company_id,
+            MachineryDefect.assigned_to_employee_id == employee.id,
+            MachineryDefect.status.not_in(("resolved", "closed")),
+        )
+        .order_by(MachineryDefect.id)
+        .limit(1)
+    )
+    if assigned_machinery_defect is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains assigned to an unresolved machinery defect. "
+                "Reassign or resolve the defect before closing employment."
+            ),
+        )
+
+    future_repair_labour = db.scalars(
+        select(MachineryRepairLabourEntry)
+        .where(
+            MachineryRepairLabourEntry.company_id == employee.company_id,
+            MachineryRepairLabourEntry.employee_id == employee.id,
+            MachineryRepairLabourEntry.worked_at
+            >= employment_end_exclusive - timedelta(days=1),
+        )
+        .order_by(MachineryRepairLabourEntry.worked_at, MachineryRepairLabourEntry.id)
+    ).all()
+    if any(
+        entry.worked_at + timedelta(minutes=entry.minutes_spent)
+        > employment_end_exclusive
+        for entry in future_repair_labour
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "A machinery repair labour entry extends beyond the proposed "
+                "employment end date. Resolve the work-date discrepancy before closing employment."
             ),
         )
 
