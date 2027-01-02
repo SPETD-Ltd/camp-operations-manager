@@ -11,6 +11,10 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute(
+        "DROP TRIGGER IF EXISTS trg_ao_document_versions_w "
+        "ON document_versions"
+    )
+    op.execute(
         "DROP TRIGGER IF EXISTS trg_document_versions_append_only "
         "ON document_versions"
     )
@@ -122,9 +126,9 @@ def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS campops_guard_document_version_lifecycle()")
     op.execute(
         """
-        CREATE TRIGGER trg_document_versions_append_only
+        CREATE TRIGGER trg_ao_document_versions_w
         BEFORE UPDATE OR DELETE ON document_versions
-        FOR EACH ROW
-        EXECUTE FUNCTION campops_reject_append_only_event_mutation()
+        FOR EACH STATEMENT
+        EXECUTE FUNCTION campops_reject_append_only_history_mutation()
         """
     )
