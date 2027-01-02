@@ -27,6 +27,8 @@ from app.models import (
     Project,
     ProjectTeamAppointment,
     SafetyHazard,
+    SafetyIncident,
+    SafetyIncidentAction,
     SyncOutboxEvent,
     Position,
     Site,
@@ -145,6 +147,12 @@ def employment_case():
         ))
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
+        ))
+        db.execute(delete(SafetyIncidentAction).where(
+            SafetyIncidentAction.company_id == ids["company_id"]
+        ))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == ids["company_id"]
         ))
         db.execute(delete(SafetyHazard).where(
             SafetyHazard.company_id == ids["company_id"]
@@ -560,6 +568,95 @@ def test_close_employment_period_refuses_unresolved_assigned_hazard(
         employee = db.get(Employee, ids["employee_id"])
         assert period.status == "active"
         assert employee.is_active is True
+
+
+def test_close_employment_period_refuses_unresolved_assigned_incident(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.add(
+            SafetyIncident(
+                company_id=ids["company_id"],
+                incident_code=f"LIF-INC-{uuid.uuid4().hex[:10].upper()}",
+                occurred_at=now - timedelta(hours=3),
+                reported_at=now - timedelta(hours=2),
+                reported_by_employee_id=ids["employee_id"],
+                assigned_to_employee_id=ids["employee_id"],
+                category="Equipment",
+                severity="high",
+                description="An incident requiring investigation.",
+                created_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "unresolved safety incident" in exc.value.detail.lower()
+        db.rollback()
+
+
+def test_close_employment_period_refuses_open_assigned_corrective_action(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        incident = SafetyIncident(
+            company_id=ids["company_id"],
+            incident_code=f"LIF-INC-{uuid.uuid4().hex[:10].upper()}",
+            occurred_at=now - timedelta(hours=3),
+            reported_at=now - timedelta(hours=2),
+            reported_by_employee_id=ids["employee_id"],
+            category="Equipment",
+            severity="high",
+            description="An incident with a separate corrective action.",
+            created_by_user_id=ids["user_id"],
+        )
+        db.add(incident)
+        db.flush()
+        db.add(
+            SafetyIncidentAction(
+                company_id=ids["company_id"],
+                incident_id=incident.id,
+                title="Complete the corrective work",
+                description="Resolve the assigned corrective action.",
+                assigned_to_employee_id=ids["employee_id"],
+                due_at=now + timedelta(days=3),
+                status="open",
+                created_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "open safety corrective action" in exc.value.detail.lower()
+        db.rollback()
 
 
 def test_close_employment_period_requires_dedicated_permission(
