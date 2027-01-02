@@ -31,6 +31,7 @@ from app.services.sync_delivery import (
 )
 from app.sync_policy import (
     SYNC_ENTITY_POLICIES,
+    SyncEntityPolicy,
     get_sync_entity_policy,
     get_sync_write_permission,
     validate_sync_payload,
@@ -74,6 +75,30 @@ def test_every_sync_policy_permission_exists_in_catalogue():
         ):
             if permission is not None:
                 assert permission in PERMISSIONS
+
+
+def test_sync_entity_policy_inbound_default_is_fail_closed():
+    future_policy = SyncEntityPolicy(
+        entity_type="future_entity",
+        delivery_permission="sync.delivery.future_entity",
+        read_permission="future.read",
+        scope_kind="future",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset(),
+        update_fields=frozenset(),
+        delivery_fields=frozenset(),
+    )
+
+    assert future_policy.inbound_enabled is False
+    assert SYNC_ENTITY_POLICIES["employee"].inbound_enabled is True
+    assert SYNC_ENTITY_POLICIES["project"].inbound_enabled is True
+    assert all(
+        not policy.inbound_enabled
+        for entity_type, policy in SYNC_ENTITY_POLICIES.items()
+        if entity_type not in {"employee", "project"}
+    )
 
 
 def test_android_delivery_is_disabled_for_every_initial_entity_policy():
