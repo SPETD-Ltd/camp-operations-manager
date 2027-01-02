@@ -365,6 +365,11 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 - Plan workflows now lock project, employee and appointment in the same order used by project-team appointment mutations, avoiding an employee/appointment lock inversion. Project/plan active-state checks are also enforced at draft update, submission and decision.
 - Added regression coverage for insufficient appointment coverage at plan creation and for an appointment ending while a draft is open. The focused test passed **1/1 in 12.23s** with `DATABASE SAFETY CHECK PASSED`.
 
+## Project-location historical site identity
+
+- A reusable project location could previously have its `site_id` changed after being assigned to projects, silently reclassifying the site context of existing and historical assignments. The update route now rejects site changes once any assignment history exists; a new location record is required. Coordinate edits remain supported and continue to clear prior coordinate verification.
+- Added a regression covering the assigned-location site-change rejection. The focused project-plan/location batch passed **2 tests in 17.55s** with `DATABASE SAFETY CHECK PASSED`.
+
 ## Separate Claude hardening branch reconciliation
 
 - The separate `audit/claude-hardening-2027-01` branch is **53 commits ahead and 392 behind** the current `fix/stock-issue-employment-eligibility-test` branch. It is a divergent historical branch, not a safe merge candidate. No cherry-pick or merge was performed.
