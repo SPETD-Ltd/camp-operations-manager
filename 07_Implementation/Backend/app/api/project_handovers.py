@@ -139,8 +139,6 @@ def create_project_team_handover(
     )
     if incoming_employee is None:
         raise HTTPException(status_code=404, detail="Incoming employee not found.")
-    if not incoming_employee.is_active:
-        raise HTTPException(status_code=409, detail="An inactive employee cannot receive a project appointment.")
     if incoming_employee.id == outgoing.employee_id:
         raise HTTPException(status_code=409, detail="The incoming employee must differ from the outgoing employee.")
 
