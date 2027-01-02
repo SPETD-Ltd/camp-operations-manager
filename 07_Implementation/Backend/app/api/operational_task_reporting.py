@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.authorization import require_project_permission
@@ -14,8 +14,6 @@ from app.models import (
     OperationalTaskDependency,
     OperationalTaskProgressUpdate,
     OperationalTaskStatusHistory,
-    SafetyOperationalRestriction,
-    SafetyRestrictionTarget,
 )
 from app.schemas.operational_task_reporting import (
     OperationalTaskCompletionDecision,
