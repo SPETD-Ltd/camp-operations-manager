@@ -305,7 +305,7 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 ### Remaining work
 
-- Continue the route inventory for every employee-bound create, assignment, approval and actual-work path. In particular, inspect training-programme updates, remaining operational-plan/workforce assignment paths, and every inventory custody/investigation path.
+- Continue the route inventory for every employee-bound create, assignment, approval and actual-work path. In particular, safety incident/hazard corrective-action assignments and actor attribution, stop-work/restriction actor attribution, training attendance, and remaining inventory custody/investigation paths still need date-aware review.
 - Review the legacy compatibility backfill against a production-like dataset. It marks pre-existing employees with no period without inventing a commencement date; the fallback remains limited to active employees and assignments that commence no later than the current date; future commencement still requires a dated period.
 - Review the generic employee reactivation route alongside the identity-only creation path; it must not become an alternate way to establish employment without a period.
 - Add endpoint-level regression coverage for future-start hires and rehires across the remaining affected modules, then run a consolidated guarded local test batch.
