@@ -3817,3 +3817,10 @@ Validation confirms initial approval and reapproval audit events retain their re
 - The same suite's append-only test attempted UPDATE/DELETE statements with `WHERE false`. Row-level triggers correctly do not fire when no rows are affected, so the test was asserting behaviour that PostgreSQL does not promise. Replaced the zero-row DML probe with verification that every registered history table has UPDATE/DELETE and TRUNCATE triggers whose functions raise exceptions.
 - Full `tests/test_migration_integrity.py`: **11 passed** with `DATABASE SAFETY CHECK PASSED`.
 - The local Alembic graph reports one head, `b8d2f4a6c910`. No migration files or schema revisions were changed in this step.
+
+## 2 January 2027 — Main control-file integration reconciliation
+
+- Compared the current `main` and audit-branch control files against merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`.
+- `Development_Workflow.md`: current main's 97-line blob is the authoritative read-only workflow. The audit branch carries a separate 966-line older copy. The integration plan is to preserve main's exact blob `d562239d4a2394c4da30dc2039f55201a4122232`; do not overwrite it with the branch copy.
+- `Progress_Log.md`: all 31 unique nonblank lines added on main since the merge base are present in the audit-branch log. However, the branch log omits substantial historical content from main and adds 1,125 unique nonblank lines of later work, with some duplicate dated entries. The integration plan is main's full log as the historical base plus chronological, deduplicated branch-only entries.
+- No control file was overwritten, no rebase or merge was performed.
