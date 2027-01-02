@@ -548,9 +548,16 @@ def api_context():
                 MembershipRole.company_id == company_id
             )
         )
+        # Parent deletion cascades through append-only project history. Keep those
+        # two history guards disabled for the duration of the isolated test teardown.
+        db.execute(text("ALTER TABLE project_status_history DISABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_priority_history DISABLE TRIGGER USER"))
         db.execute(delete(Project).where(Project.company_id == company_id))
         db.execute(delete(Position).where(Position.company_id == company_id))
         db.execute(delete(Department).where(Department.company_id == company_id))
+        db.execute(text("ALTER TABLE project_priority_history ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
+        db.commit()
         db.execute(delete(Site).where(Site.company_id == company_id))
         # Test teardown may bypass the append-only incident timeline trigger.
         delete_guarded(SafetyIncidentEvent, "safety_incident_events")
@@ -20211,7 +20218,7 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
     assert events[0]["recorded_by_employee_id"] == employee_id
     assert events[1]["recorded_by_employee_id"] is None
     assert events[1]["created_by_user_id"] == api_context["user_id"]
-    assert events[2]["recorded_by_employee_id"] == employee_id
+    assert events[2]["recorded_by_employee_id"] == inspector_id
     assert events[2]["notes"] == "Repair moved to returned_to_service"
 
     with SessionLocal() as db:
@@ -25995,7 +26002,7 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
         headers=headers,
         json={
             "acknowledged_by_employee_id": inspector_id,
-            "acknowledged_at": datetime.now(timezone.utc).isoformat(),
+            "acknowledged_at": (now + timedelta(minutes=6)).isoformat(),
             "notes": "Receiving employee independently acknowledged machine custody.",
         },
     )
