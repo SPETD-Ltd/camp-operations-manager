@@ -20,6 +20,11 @@ from app.models import (
     MachineryRepairAssignment,
     OperationalTask,
     OperationalTaskContributor,
+    OperationalPlan,
+    OperationalPlanRevision,
+    OperationalWorkStage,
+    OperationalActivity,
+    OperationalMilestone,
     ProjectTeamAppointment,
     SafetyHazard,
     SafetyIncident,
@@ -374,6 +379,55 @@ def close_employment_period(
                 detail=(
                     "A task-contributor record is open or extends beyond the "
                     "proposed employment end date. End the contributor record first."
+                ),
+            )
+
+    latest_approved_revisions = (
+        select(
+            OperationalPlanRevision.id.label("revision_id"),
+            func.row_number().over(
+                partition_by=OperationalPlanRevision.plan_id,
+                order_by=OperationalPlanRevision.revision_number.desc(),
+            ).label("revision_rank"),
+        )
+        .join(
+            OperationalPlan,
+            (OperationalPlan.id == OperationalPlanRevision.plan_id)
+            & (OperationalPlan.company_id == OperationalPlanRevision.company_id)
+            & (OperationalPlan.project_id == OperationalPlanRevision.project_id),
+        )
+        .where(
+            OperationalPlan.company_id == employee.company_id,
+            OperationalPlan.is_active.is_(True),
+            OperationalPlanRevision.status == "approved",
+        )
+        .subquery()
+    )
+    current_approved_revision_ids = select(
+        latest_approved_revisions.c.revision_id
+    ).where(latest_approved_revisions.c.revision_rank == 1)
+    for work_model in (
+        OperationalWorkStage,
+        OperationalActivity,
+        OperationalMilestone,
+    ):
+        assigned_work = db.scalar(
+            select(work_model.id)
+            .where(
+                work_model.company_id == employee.company_id,
+                work_model.responsible_employee_id == employee.id,
+                work_model.plan_revision_id.in_(current_approved_revision_ids),
+            )
+            .order_by(work_model.id)
+            .limit(1)
+        )
+        if assigned_work is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "The employee remains responsible for work in the current "
+                    "approved operational plan. Reassign the responsibility "
+                    "before closing employment."
                 ),
             )
 
