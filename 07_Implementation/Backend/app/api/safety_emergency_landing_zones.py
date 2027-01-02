@@ -22,6 +22,7 @@ from app.schemas.safety_emergency import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_event_time import require_safety_event_time_not_future
 from app.request_context import get_client_ip
 
 
@@ -90,6 +91,9 @@ def verify_emergency_landing_zone(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.verified_at, label="Emergency landing-zone verification timestamp"
+    )
     record = db.scalar(select(SafetyEmergencyLandingZone).where(
         SafetyEmergencyLandingZone.id == landing_zone_id,
         SafetyEmergencyLandingZone.company_id == company_id,
@@ -146,6 +150,9 @@ def require_emergency_landing_zone_review(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.review_required_at, label="Emergency landing-zone review timestamp"
+    )
     record = db.scalar(select(SafetyEmergencyLandingZone).where(
         SafetyEmergencyLandingZone.id == landing_zone_id,
         SafetyEmergencyLandingZone.company_id == company_id,
@@ -188,6 +195,9 @@ def retire_emergency_landing_zone(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.retired_at, label="Emergency landing-zone retirement timestamp"
+    )
     record = db.scalar(select(SafetyEmergencyLandingZone).where(
         SafetyEmergencyLandingZone.id == landing_zone_id,
         SafetyEmergencyLandingZone.company_id == company_id,
