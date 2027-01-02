@@ -17,6 +17,7 @@ from app.models import (
     EmploymentStatusEvent,
     OvertimeRecord,
     MachineryOperatorAssignment,
+    MachineryRepairAssignment,
     Site,
     Department,
     Project,
@@ -273,6 +274,33 @@ def close_employment_period(
                 status_code=409,
                 detail=(
                     "A machinery operator assignment is open or extends beyond "
+                    "the proposed employment end date. Record its end time "
+                    "before closing employment."
+                ),
+            )
+
+    repair_assignments = db.scalars(
+        select(MachineryRepairAssignment)
+        .where(
+            MachineryRepairAssignment.company_id == employee.company_id,
+            MachineryRepairAssignment.employee_id == employee.id,
+        )
+        .order_by(
+            MachineryRepairAssignment.assigned_at,
+            MachineryRepairAssignment.id,
+        )
+        .with_for_update()
+    ).all()
+    for repair_assignment in repair_assignments:
+        if (
+            repair_assignment.assigned_at.date() > payload.effective_date
+            or repair_assignment.unassigned_at is None
+            or repair_assignment.unassigned_at.date() > payload.effective_date
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A machinery repair assignment is open or extends beyond "
                     "the proposed employment end date. Record its end time "
                     "before closing employment."
                 ),
