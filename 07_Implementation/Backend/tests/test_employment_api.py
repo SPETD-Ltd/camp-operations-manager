@@ -160,9 +160,17 @@ def employment_case():
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
         ))
-        db.execute(delete(InventoryToolAsset).where(
-            InventoryToolAsset.company_id == ids["company_id"]
+        db.execute(text(
+            "ALTER TABLE inventory_tool_assets DISABLE TRIGGER USER"
         ))
+        try:
+            db.execute(delete(InventoryToolAsset).where(
+                InventoryToolAsset.company_id == ids["company_id"]
+            ))
+        finally:
+            db.execute(text(
+                "ALTER TABLE inventory_tool_assets ENABLE TRIGGER USER"
+            ))
         db.execute(delete(InventoryItem).where(
             InventoryItem.company_id == ids["company_id"]
         ))
