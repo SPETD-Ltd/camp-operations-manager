@@ -1,8 +1,8 @@
 # Claude Audit Reconciliation
 
-**Date:** 2 January 2027  
-**Working branch:** `audit/claude-findings-remediation`  
-**Audit baseline:** `fix/sync-reject-android-inbound-changes` at `d65afbe4ce70516b9150d4656f23ce2a392e09b3`  
+**Date:** 2 January 2027
+**Working branch:** `audit/claude-findings-remediation`
+**Audit baseline:** `fix/sync-reject-android-inbound-changes` at `d65afbe4ce70516b9150d4656f23ce2a392e09b3`
 **Status:** Technical remediation and validation in progress. This branch is not merged into `main`.
 
 ## Operating controls
