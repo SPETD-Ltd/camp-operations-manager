@@ -175,12 +175,15 @@ AttachmentPurpose = Literal[
     "permit",
     "work_instruction",
     "reference_material",
+    "incident_evidence",
+    "investigation_evidence",
+    "corrective_action_evidence",
 ]
 
 
 class DocumentAttachmentCreate(BaseModel):
     document_version_id: uuid.UUID
-    target_record_type: Literal["project", "operational_task"]
+    target_record_type: Literal["project", "operational_task", "safety_incident"]
     target_record_id: uuid.UUID
     attachment_purpose: AttachmentPurpose
 
@@ -204,7 +207,7 @@ class DocumentAttachmentRead(BaseModel):
     company_id: uuid.UUID
     document_id: uuid.UUID
     document_version_id: uuid.UUID | None
-    target_record_type: Literal["project", "operational_task"]
+    target_record_type: Literal["project", "operational_task", "safety_incident"]
     target_record_id: uuid.UUID
     attachment_purpose: AttachmentPurpose
     attached_at: datetime
