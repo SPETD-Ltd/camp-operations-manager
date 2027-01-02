@@ -988,6 +988,8 @@ def test_create_retrieve_and_list_employee(test_company, auth_headers):
     assert employee["first_name"] == "Alex"
     assert employee["last_name"] == "Example"
     assert employee["preferred_name"] == "Al"
+    # Creating an identity alone does not establish an employment period.
+    assert employee["is_active"] is False
 
     retrieved = client.get(
         f"/api/v1/employees/{employee['id']}",
