@@ -519,3 +519,13 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 - `transition_training_programme` currently permits cancellation while participation rows remain enrolled, but `transition_training_participation` rejects further changes once the programme is cancelled. This can leave enrolled participants permanently stranded on a terminal programme.
 - No automatic participant withdrawal has been introduced because that would create an unapproved actor/reason/outcome policy. Before this area is merge-ready, decide whether cancellation must be blocked until every participant has an explicit final outcome/withdrawal, or cancellation should atomically withdraw all enrolled participants with an auditable cancellation reason. The current behaviour remains unchanged pending that policy decision.
+
+
+## CLAUDE-016 follow-up — 2 January 2027
+
+- The current audit branch already had row locks on both hazard mutation endpoints: `_hazard_or_404(..., lock=True)` is used by both `transition_safety_hazard` and `change_safety_hazard_status`. This supersedes Claude's older-snapshot observation that neither endpoint locked the hazard row; the lost-update race from that specific missing-lock condition is addressed.
+- The remaining discrepancy was real: the `/transitions` route rejected reopening a resolved hazard, while the legacy `/status` route allowed `resolved → under_assessment`. The approved hazard lifecycle specification explicitly permits reopening when later evidence shows the risk remains, while retaining the earlier resolution in audit history.
+- Updated `/transitions` to permit the same reopen transition, clear only the current resolution fields, and include the previous resolution in the transition audit event. Closed hazards remain terminal. The existing `/status` route's behaviour is unchanged.
+- Extended the `/transitions` lifecycle regression to reopen after resolution, resolve again, close, and assert that the first resolution remains present in the reopening audit record.
+- GitHub source/test commits: `00f313727e7b80640eca5a1af51c69155576f93b` and `6d59e9f3076bafe6b3fbe2a470db9150ee7f27f4`.
+- **Local PostgreSQL validation is pending.** This is a targeted code correction and regression addition, not a claim that the test has passed. Run the focused guarded safety lifecycle test before treating CLAUDE-016 as fully remediated.
