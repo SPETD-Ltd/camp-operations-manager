@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -29,6 +29,10 @@ from app.models import (
     SafetyHazard,
     SafetyIncident,
     SafetyIncidentAction,
+    TrainingProgram,
+    TrainingSession,
+    TrainingParticipation,
+    SupervisedWorkRecord,
     Site,
     Department,
     Project,
@@ -447,6 +451,102 @@ def close_employment_period(
             detail=(
                 "The employee remains assigned to an unresolved safety hazard. "
                 "Reassign or resolve the hazard before closing employment."
+            ),
+        )
+
+    active_training_program = db.scalar(
+        select(TrainingProgram.id)
+        .where(
+            TrainingProgram.company_id == employee.company_id,
+            TrainingProgram.responsible_employee_id == employee.id,
+            TrainingProgram.status.not_in(("completed", "cancelled")),
+        )
+        .order_by(TrainingProgram.id)
+        .limit(1)
+    )
+    if active_training_program is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains responsible for an active training programme. "
+                "Reassign the programme before closing employment."
+            ),
+        )
+
+    active_training_participation = db.scalar(
+        select(TrainingParticipation.id)
+        .join(
+            TrainingProgram,
+            (TrainingProgram.id == TrainingParticipation.programme_id)
+            & (TrainingProgram.company_id == TrainingParticipation.company_id),
+        )
+        .where(
+            TrainingParticipation.company_id == employee.company_id,
+            TrainingParticipation.employee_id == employee.id,
+            TrainingParticipation.participation_status == "enrolled",
+            TrainingProgram.status.not_in(("completed", "cancelled")),
+        )
+        .order_by(TrainingParticipation.id)
+        .limit(1)
+    )
+    if active_training_participation is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains enrolled in an active training programme. "
+                "Complete or withdraw the participation before closing employment."
+            ),
+        )
+
+    employment_end_exclusive = datetime.combine(
+        payload.effective_date + timedelta(days=1),
+        time.min,
+        tzinfo=timezone.utc,
+    )
+    future_training_session = db.scalar(
+        select(TrainingSession.id)
+        .join(
+            TrainingProgram,
+            (TrainingProgram.id == TrainingSession.programme_id)
+            & (TrainingProgram.company_id == TrainingSession.company_id),
+        )
+        .where(
+            TrainingSession.company_id == employee.company_id,
+            TrainingSession.trainer_employee_id == employee.id,
+            TrainingSession.ends_at > employment_end_exclusive,
+            TrainingProgram.status.not_in(("completed", "cancelled")),
+        )
+        .order_by(TrainingSession.ends_at, TrainingSession.id)
+        .limit(1)
+    )
+    if future_training_session is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee is scheduled as trainer for a session after the "
+                "proposed employment end date. Reassign the trainer first."
+            ),
+        )
+
+    future_supervised_work = db.scalar(
+        select(SupervisedWorkRecord.id)
+        .where(
+            SupervisedWorkRecord.company_id == employee.company_id,
+            (
+                (SupervisedWorkRecord.trainee_employee_id == employee.id)
+                | (SupervisedWorkRecord.supervisor_employee_id == employee.id)
+            ),
+            SupervisedWorkRecord.ends_at > employment_end_exclusive,
+        )
+        .order_by(SupervisedWorkRecord.ends_at, SupervisedWorkRecord.id)
+        .limit(1)
+    )
+    if future_supervised_work is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "A supervised-work record extends beyond the proposed employment "
+                "end date. Resolve the work-date discrepancy before closing employment."
             ),
         )
 
