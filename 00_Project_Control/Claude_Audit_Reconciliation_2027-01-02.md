@@ -15,7 +15,7 @@
 
 ## Integration baseline checked 2 January 2027
 
-- GitHub comparison: the audit branch is **3,782 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 194 changed files from the merge base.
+- GitHub comparison: the audit branch is **3,787 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 195 changed files from the merge base.
 - The 12 commits on `main` since the branch point affect only `00_Project_Control/Development_Workflow.md` and `00_Project_Control/Progress/Progress_Log.md`. No code-file changes were found in those 12 commits.
 - Preserve the current `main` workflow file exactly: blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines). The audit branch carries a separate 966-line historical copy (blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`). Treat this as an add/add integration conflict and retain the `main` copy. Do not replace or rewrite it.
 - Preserve the current `main` progress log and reconcile any useful branch-only entries separately; do not replace the newer main-side entries with the accumulated branch copy.
@@ -56,7 +56,8 @@
 - Merge revision: `f6a9c2d8e4b1`
 - Append-only history revision: `c3a7f9d2e6b1`
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
-- Final Alembic head on this branch: `e4b1d7c9a6f2`
+- Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
+- Final Alembic head on this branch: `a4d9e2f7c1b6`
 - The seven original heads are joined by the merge revision; subsequent remediation migrations form a single chain.
 
 ### Append-only classification
@@ -91,5 +92,6 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 - Guarded focused regression run at `11380a597629a888b7043c9271aade0622c37a69`: **20 passed, 324 deselected in 69.38s**. This covered machinery release/handover, append-only competency assessment revisions, safety-incident document visibility, and project-scope fixture cleanup.
 - Consolidated focused regression run at the same code commit: **36 passed, 371 deselected in 114.62s**. It covered all 22 test cases that had failed in the prior full-suite baseline, the associated role-isolation and safety teardown-error scenarios, and the inventory/sync authorization regressions. No failures or teardown errors remained in this selected set.
-- Migration integrity run: **8 passed in 4.99s**. This verified one Alembic head (`e4b1d7c9a6f2`), 25-event model/database constraint parity, UPDATE/DELETE/TRUNCATE rejection across all 16 protected histories, runtime-role revokes, and the single-head migration script.
-- Every run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
+- Migration integrity run after the schema correction: **9 passed in 4.71s**. This verified one Alembic head (`a4d9e2f7c1b6`), 25-event model/database constraint parity, the breakdown-event composite unique constraint, UPDATE/DELETE/TRUNCATE rejection across all 16 protected histories, runtime-role revokes, and the single-head migration script.
+- After applying the guarded migration script to the isolated test database, `alembic check` reported **No new upgrade operations detected**.
+- Every test/migration run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
