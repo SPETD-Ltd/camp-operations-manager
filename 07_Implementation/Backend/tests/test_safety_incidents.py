@@ -7163,7 +7163,7 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
         restriction_clearance_audit = db.scalar(
             select(AuditLog).where(
                 AuditLog.action == "safety_operational_restriction.cleared",
-                AuditLog.entity_id == restriction_id,
+                AuditLog.entity_id == str(restriction_id),
             )
         )
         assert restriction_clearance_audit is not None
