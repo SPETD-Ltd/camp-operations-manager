@@ -6939,6 +6939,7 @@ def test_project_management_decisions_are_append_only_and_audited(api_context):
 
 
 def test_operational_plan_revisions_preserve_proposals_and_management_decisions(api_context):
+    from app.models import OperationalTask
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
     today = date.today()
@@ -7595,8 +7596,21 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     )
     assert routine_started.status_code == 200, routine_started.text
 
+    naive_completion = client.post(
+        f"{tasks_url}/{routine_task_id}/completion-reports",
+        headers=headers,
+        json={
+            "actual_completion_at": datetime.now().replace(tzinfo=None).isoformat(),
+            "reported_by_employee_id": support_employee_id,
+            "work_performed": "Naive completion timestamps must be rejected.",
+        },
+    )
+    assert naive_completion.status_code == 422, naive_completion.text
+
     project_completion_restriction_at = datetime.now(timezone.utc) - timedelta(seconds=2)
     with SessionLocal() as db:
+        routine_task_record = db.get(OperationalTask, uuid.UUID(routine_task_id))
+        routine_task_record.actual_start_at = project_completion_restriction_at - timedelta(seconds=1)
         project_completion_restriction = SafetyOperationalRestriction(
             company_id=uuid.UUID(company_id),
             restriction_code=f"PROJECT-COMPLETE-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
@@ -7623,9 +7637,11 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         f"{tasks_url}/{routine_task_id}/completion-reports",
         headers=headers,
         json={
-            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "actual_completion_at": (
+                project_completion_restriction_at - timedelta(milliseconds=500)
+            ).isoformat(),
             "reported_by_employee_id": support_employee_id,
-            "work_performed": "Completed the routine inspection during the project suspension.",
+            "work_performed": "Claimed completion predates the project suspension but was reported while it remained active.",
         },
     )
     assert project_restricted_completion.status_code == 409, project_restricted_completion.text
@@ -7853,6 +7869,8 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
 
     employee_completion_restriction_at = datetime.now(timezone.utc) - timedelta(seconds=2)
     with SessionLocal() as db:
+        task_record = db.get(OperationalTask, uuid.UUID(task_id))
+        task_record.actual_start_at = employee_completion_restriction_at - timedelta(seconds=1)
         employee_completion_restriction = SafetyOperationalRestriction(
             company_id=uuid.UUID(company_id),
             restriction_code=f"EMP-COMPLETE-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
@@ -7879,7 +7897,9 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         f"{tasks_url}/{task_id}/completion-reports",
         headers=headers,
         json={
-            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "actual_completion_at": (
+                employee_completion_restriction_at - timedelta(milliseconds=500)
+            ).isoformat(),
             "reported_by_employee_id": employee_id,
             "work_performed": "Completed the access preparation while the employee restriction was active.",
         },
@@ -7896,6 +7916,8 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
 
     reporter_completion_restriction_at = datetime.now(timezone.utc) - timedelta(seconds=2)
     with SessionLocal() as db:
+        task_record = db.get(OperationalTask, uuid.UUID(task_id))
+        task_record.actual_start_at = reporter_completion_restriction_at - timedelta(seconds=1)
         reporter_completion_restriction = SafetyOperationalRestriction(
             company_id=uuid.UUID(company_id),
             restriction_code=f"REPORTER-COMPLETE-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
@@ -7922,7 +7944,9 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         f"{tasks_url}/{task_id}/completion-reports",
         headers=headers,
         json={
-            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "actual_completion_at": (
+                reporter_completion_restriction_at - timedelta(milliseconds=500)
+            ).isoformat(),
             "reported_by_employee_id": support_employee_id,
             "work_performed": "A restricted reporting employee attempted to certify another employee's task.",
         },
