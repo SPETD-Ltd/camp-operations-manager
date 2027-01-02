@@ -20048,11 +20048,53 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     release_at = _record_independent_repair_release_evidence(
         company_id, asset_id, repair_id, headers, inspector_id, completed_at
     )
+
+    # A restriction effective at the claimed return-to-service event must not
+    # be bypassed merely because it has expired by server acceptance time.
+    restriction_expires_at = datetime.now(timezone.utc) - timedelta(milliseconds=10)
+    restriction_at_event = restriction_expires_at - timedelta(milliseconds=1)
+    with SessionLocal() as db:
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"REPAIR-RETURN-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="machinery_prohibited",
+            severity="high",
+            status="active",
+            management_approval_required=False,
+            reason="Temporary test restriction on return to service.",
+            controls="Keep the machine isolated.",
+            imposed_at=restriction_at_event - timedelta(seconds=1),
+            expires_at=restriction_expires_at,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=restriction.id,
+            target_type="machine",
+            machinery_asset_id=uuid.UUID(asset_id),
+        ))
+        db.commit()
+
+    restricted_return = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={
+            "status": "returned_to_service",
+            "recorded_by_employee_id": inspector_id,
+            "recorded_at": restriction_at_event.isoformat(),
+            "notes": "Attempted unrestricted return while the formal restriction was effective.",
+        },
+    )
+    assert restricted_return.status_code == 409, restricted_return.text
+
     returned = client.post(
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
         headers=headers,
         json={"status": "returned_to_service", "recorded_by_employee_id": inspector_id,
-              "recorded_at": release_at.isoformat(), "notes": "Independent approval recorded; machine released."},
+              "recorded_at": datetime.now(timezone.utc).isoformat(), "notes": "Independent approval recorded; machine released."},
     )
     assert returned.status_code == 200, returned.text
     assert returned.json()["status"] == "returned_to_service"
