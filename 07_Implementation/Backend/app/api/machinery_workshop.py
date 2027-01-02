@@ -33,6 +33,7 @@ from app.schemas.machinery_workshop import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 from app.services.safety_restrictions import get_effective_safety_restrictions
 
 
@@ -60,13 +61,20 @@ def _asset(db, company_id, asset_id, active=True):
     return asset
 
 
-def _employee(db, company_id, employee_id):
+def _employee(db, company_id, employee_id, *, effective_date=None):
     employee = db.scalar(select(Employee).where(
         Employee.id == employee_id, Employee.company_id == company_id,
         Employee.is_active.is_(True),
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
+    if effective_date is not None:
+        require_employee_employment_on(
+            db,
+            employee,
+            effective_date,
+            detail="The employee must be employed on the recorded machinery-work date.",
+        )
     return employee
 
 
@@ -220,7 +228,7 @@ def create_inspection(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
-    _employee(db, company_id, payload.inspector_employee_id)
+    _employee(db, company_id, payload.inspector_employee_id, effective_date=payload.inspected_at.date())
     _require_no_employee_task_restriction(
         db, company_id, payload.inspector_employee_id, payload.inspected_at,
         detail="An effective employee safety restriction prevents this machinery inspection.",
@@ -321,7 +329,7 @@ def report_breakdown(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
-    _employee(db, company_id, payload.reported_by_employee_id)
+    _employee(db, company_id, payload.reported_by_employee_id, effective_date=payload.reported_at.date())
     breakdown = MachineryBreakdown(
         company_id=company_id, machinery_asset_id=asset_id,
         created_by_user_id=auth.user.id, **payload.model_dump(),
@@ -401,7 +409,7 @@ def report_defect(
     _asset(db, company_id, asset_id)
     _employee(db, company_id, payload.reported_by_employee_id)
     if payload.assigned_to_employee_id:
-        _employee(db, company_id, payload.assigned_to_employee_id)
+        _employee(db, company_id, payload.assigned_to_employee_id, effective_date=payload.reported_at.date())
         _require_no_employee_task_restriction(
             db, company_id, payload.assigned_to_employee_id, payload.reported_at,
             detail="An effective employee safety restriction prevents assigning this machinery defect.",
@@ -570,7 +578,7 @@ def assign_defect(
         raise HTTPException(
             409, "A defect accepted as risk or closed cannot be reassigned."
         )
-    recorder = _employee(db, company_id, payload.recorded_by_employee_id)
+    recorder = _employee(db, company_id, payload.recorded_by_employee_id, effective_date=payload.recorded_at.date())
     if payload.recorded_at < defect.reported_at:
         raise HTTPException(422, "Defect assignment cannot precede the defect report.")
     latest_assignment_at = db.scalar(
@@ -586,7 +594,7 @@ def assign_defect(
     if latest_assignment_at is not None and payload.recorded_at < latest_assignment_at:
         raise HTTPException(422, "Defect assignment events cannot be backdated before the latest assignment.")
     if payload.new_assignee_employee_id is not None:
-        _employee(db, company_id, payload.new_assignee_employee_id)
+        _employee(db, company_id, payload.new_assignee_employee_id, effective_date=payload.recorded_at.date())
         _require_no_employee_task_restriction(
             db, company_id, payload.new_assignee_employee_id, payload.recorded_at,
             detail="An effective employee safety restriction prevents assigning this machinery defect.",
@@ -1484,7 +1492,7 @@ def verify_repair_completion(
     _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status != "completed" or repair.completed_at is None:
         raise HTTPException(409, "Only a completed repair can be independently verified.")
-    verifier = _employee(db, company_id, payload.verified_by_employee_id)
+    verifier = _employee(db, company_id, payload.verified_by_employee_id, effective_date=payload.verified_at.date())
     _require_no_employee_task_restriction(
         db, company_id, verifier.id, payload.verified_at,
         detail="An effective employee safety restriction prevents this independent repair verification.",
@@ -1589,6 +1597,10 @@ def record_repair_labour(
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
+    require_employee_employment_on(
+        db, employee, payload.worked_at.date(),
+        detail="The mechanic must be employed on the recorded repair-work date.",
+    )
     _require_no_employee_task_restriction(
         db, company_id, employee.id, payload.worked_at,
         detail="An effective employee safety restriction prevents recording machinery repair labour.",
@@ -1682,6 +1694,10 @@ def record_repair_labour_approval(
     ).with_for_update())
     if reviewer is None:
         raise HTTPException(404, "Active company reviewer not found.")
+    require_employee_employment_on(
+        db, reviewer, payload.decided_at.date(),
+        detail="The reviewer must be employed on the recorded decision date.",
+    )
     if reviewer.id == entry.employee_id:
         raise HTTPException(409, "A mechanic cannot approve or reject their own labour entry.")
     work_ends_at = entry.worked_at + timedelta(minutes=entry.minutes_spent)
@@ -1794,6 +1810,10 @@ def assign_repair_mechanic(
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
+    require_employee_employment_on(
+        db, employee, payload.assigned_at.date(),
+        detail="The mechanic must be employed on the repair assignment date.",
+    )
     _require_no_employee_task_restriction(
         db, company_id, employee.id, payload.assigned_at,
         detail="An effective employee safety restriction prevents assigning this mechanic to repair work.",
@@ -1942,7 +1962,7 @@ def acknowledge_repair_handover(
     _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status != "returned_to_service":
         raise HTTPException(409, "A repair must be returned to service before handover can be acknowledged.")
-    recipient = _employee(db, company_id, payload.acknowledged_by_employee_id)
+    recipient = _employee(db, company_id, payload.acknowledged_by_employee_id, effective_date=payload.acknowledged_at.date())
     _require_no_employee_task_restriction(
         db, company_id, recipient.id, payload.acknowledged_at,
         detail="An effective employee safety restriction prevents this machinery handover acknowledgement.",
