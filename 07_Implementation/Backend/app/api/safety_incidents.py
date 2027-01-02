@@ -2880,8 +2880,7 @@ def get_safety_stop_work_action(
 def approve_safety_stop_work_resumption(
     company_id: UUID,
     action_id: UUID,
-    claimed_approved_at: datetime = Query(..., alias="approved_at"),
-    request: Request = None,
+    request: Request,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -2896,10 +2895,13 @@ def approve_safety_stop_work_resumption(
         raise HTTPException(status_code=409, detail="This stop-work action is not awaiting management approval.")
     if action.created_by_user_id == UUID(str(auth.user.id)):
         raise HTTPException(status_code=409, detail="A different company member must approve stop-work resumption.")
-    recorded_at = require_safety_event_time_not_future(
-        claimed_approved_at, label="Management approval timestamp"
-    )
-    if claimed_approved_at < action.stopped_at or recorded_at < action.stopped_at:
+    if "approved_at" in request.query_params:
+        raise HTTPException(
+            status_code=422,
+            detail="Management approval time is recorded by the server.",
+        )
+    recorded_at = datetime.now(timezone.utc)
+    if recorded_at < action.stopped_at:
         raise HTTPException(status_code=422, detail="Management approval cannot predate the stop-work action.")
     action.management_approved_by_user_id = auth.user.id
     action.management_approved_at = recorded_at
@@ -2907,10 +2909,7 @@ def approve_safety_stop_work_resumption(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety_stop_work.resumption_approved",
         entity_type="safety_stop_work_action", entity_id=action.id,
-        details={
-            "approved_at": recorded_at.isoformat(),
-            "claimed_approved_at": claimed_approved_at.isoformat(),
-        },
+        details={"approved_at": recorded_at.isoformat()},
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
@@ -3175,10 +3174,8 @@ def approve_safety_restriction_clearance(
         raise HTTPException(status_code=409, detail="This restriction is not awaiting management clearance approval.")
     if restriction.created_by_user_id == UUID(str(auth.user.id)):
         raise HTTPException(status_code=409, detail="A different company member must approve restriction clearance.")
-    recorded_at = require_safety_event_time_not_future(
-        payload.approved_at, label="Management approval timestamp"
-    )
-    if payload.approved_at < restriction.imposed_at or recorded_at < restriction.imposed_at:
+    recorded_at = datetime.now(timezone.utc)
+    if recorded_at < restriction.imposed_at:
         raise HTTPException(status_code=422, detail="Management approval cannot predate restriction imposition.")
     restriction.management_approved_by_user_id = auth.user.id
     restriction.management_approved_at = recorded_at
@@ -3186,10 +3183,7 @@ def approve_safety_restriction_clearance(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety_operational_restriction.clearance_approved",
         entity_type="safety_operational_restriction", entity_id=restriction.id,
-        details={
-            "approved_at": recorded_at.isoformat(),
-            "claimed_approved_at": payload.approved_at.isoformat(),
-        },
+        details={"approved_at": recorded_at.isoformat()},
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
@@ -3218,10 +3212,8 @@ def clear_safety_operational_restriction(
         raise HTTPException(status_code=409, detail="Only an active or review-pending restriction can be cleared.")
     if restriction.created_by_user_id == auth.user.id:
         raise HTTPException(status_code=409, detail="A different company member must clear this restriction.")
-    recorded_at = require_safety_event_time_not_future(
-        payload.cleared_at, label="Restriction clearance timestamp"
-    )
-    if payload.cleared_at < restriction.imposed_at or recorded_at < restriction.imposed_at:
+    recorded_at = datetime.now(timezone.utc)
+    if recorded_at < restriction.imposed_at:
         raise HTTPException(status_code=422, detail="Clearance cannot predate restriction imposition.")
     if restriction.management_approval_required and restriction.management_approved_by_user_id is None:
         raise HTTPException(status_code=409, detail="Management approval is required before this restriction can be cleared.")
@@ -3235,7 +3227,6 @@ def clear_safety_operational_restriction(
         entity_type="safety_operational_restriction", entity_id=restriction.id,
         details={
             "cleared_at": recorded_at.isoformat(),
-            "claimed_cleared_at": payload.cleared_at.isoformat(),
             "clearance_notes": payload.clearance_notes,
         },
         ip_address=get_client_ip(request),
