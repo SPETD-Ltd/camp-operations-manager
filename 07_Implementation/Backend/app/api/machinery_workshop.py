@@ -14,7 +14,7 @@ from app.models import (
     MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryRepairPartDisposition, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryMeterReadingCorrection, MachineryOperatorAssignment,
-    MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
+    MachineryOperationalStatusEvent,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
@@ -33,6 +33,7 @@ from app.schemas.machinery_workshop import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_restrictions import get_effective_safety_restrictions
 
 
 router = APIRouter(prefix="/companies/{company_id}/machinery", tags=["Machinery Workshop"])
@@ -71,25 +72,13 @@ def _employee(db, company_id, employee_id):
 
 def _active_machine_restrictions(db, company_id, asset_id, at):
     """Lock and return formal machine restrictions effective at a given instant."""
-    return db.scalars(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_(("active", "review_pending")),
-            SafetyOperationalRestriction.imposed_at <= at,
-            SafetyOperationalRestriction.expires_at.is_(None)
-            | (SafetyOperationalRestriction.expires_at >= at),
-            SafetyRestrictionTarget.company_id == company_id,
-            SafetyRestrictionTarget.target_type == "machine",
-            SafetyRestrictionTarget.machinery_asset_id == asset_id,
-        )
-        .with_for_update(of=SafetyOperationalRestriction)
-    ).all()
+    return get_effective_safety_restrictions(
+        db,
+        company_id,
+        at,
+        targets=[("machine", asset_id)],
+        for_update=True,
+    )
 
 
 def _integrity_conflict(db, detail):
