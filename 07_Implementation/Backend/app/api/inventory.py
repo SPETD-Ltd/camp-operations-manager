@@ -2651,6 +2651,35 @@ def create_inventory_stock_return(
             status_code=422,
             detail="The returning and receiving employees must be different people.",
         )
+    requested_issue_line_ids = [
+        line.original_issue_transaction_line_id for line in payload.lines
+    ]
+    if len(set(requested_issue_line_ids)) != len(requested_issue_line_ids):
+        raise HTTPException(
+            status_code=422,
+            detail="Each original issue movement may only be returned once per return document.",
+        )
+    original_issue_lines = db.scalars(
+        select(InventoryStockTransactionLine)
+        .where(
+            InventoryStockTransactionLine.id.in_(requested_issue_line_ids),
+            InventoryStockTransactionLine.transaction_id == original_issue.stock_transaction_id,
+            InventoryStockTransactionLine.company_id == company_id,
+            InventoryStockTransactionLine.movement_type == "issue",
+        )
+        .order_by(InventoryStockTransactionLine.id)
+        .with_for_update()
+    ).all()
+    original_lines_by_id = {line.id: line for line in original_issue_lines}
+    if len(original_lines_by_id) != len(requested_issue_line_ids):
+        raise HTTPException(
+            status_code=422,
+            detail="Every return line must refer to a distinct issue movement on the selected original issue.",
+        )
+
+    # Lock original issue lines before employee rows. Machinery fuel attribution
+    # follows the same stock-line-then-employee order, avoiding a cross-workflow
+    # deadlock when a fuel issue is returned while its usage is being recorded.
     _require_inventory_employees_on_date(
         db,
         company_id,
@@ -2699,18 +2728,14 @@ def create_inventory_stock_return(
             "unusable": "damaged",
         }
         for index, return_line_payload in enumerate(payload.lines, start=1):
-            original_line = db.scalar(
-                select(InventoryStockTransactionLine)
-                .where(
-                    InventoryStockTransactionLine.id == return_line_payload.original_issue_transaction_line_id,
-                    InventoryStockTransactionLine.transaction_id == original_issue.stock_transaction_id,
-                    InventoryStockTransactionLine.company_id == company_id,
-                    InventoryStockTransactionLine.movement_type == "issue",
-                )
-                .with_for_update()
+            original_line = original_lines_by_id.get(
+                return_line_payload.original_issue_transaction_line_id
             )
             if original_line is None:
-                raise HTTPException(status_code=422, detail="Every return line must refer to an issue movement on the selected original issue.")
+                raise HTTPException(
+                    status_code=422,
+                    detail="Every return line must refer to an issue movement on the selected original issue.",
+                )
             if return_line_payload.unit.lower() != original_line.unit.lower():
                 raise HTTPException(status_code=422, detail="Return unit must match the original issue movement.")
 
