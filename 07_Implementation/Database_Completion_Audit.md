@@ -1,5 +1,8 @@
 # CampOps Database Completion Audit
 
+> **Historical-status clarification (2 January 2027):** This document preserves dated implementation snapshots. The baseline figures in section 1 and any statement that a migration is the "current Alembic head" describe the historical checkpoint recorded in that subsection, not the accumulated branch state today. The current audit baseline and reconciliation status are maintained separately in `00_Project_Control/Audit_Reconciliation_20270102.md`. Do not use this historical document alone to determine the current branch graph, migration heads or test status.
+
+
 **Date:** 1 December 2026
 **Status:** Active implementation control document
 **Purpose:** Track the gap between the approved/working logical data models and the live PostgreSQL/FastAPI implementation. This is an engineering status document, not a declaration of formal model approval.
@@ -250,7 +253,7 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 
 ### 9.6 DM-014 D4 durable malware-scan queue — 3 December 2026
 
-- Migration 48ffe5c922a0 adds document_scan_jobs and immutable document_scan_attempts; it is applied to the local development database and is the current Alembic head.
+- Migration 48ffe5c922a0 adds document_scan_jobs and immutable document_scan_attempts; it was applied to the local development database and was the Alembic head at this 3 December 2026 checkpoint. Later migrations superseded that historical head.
 - Upload finalisation creates the idempotent scan job in the same database transaction as the quarantined upload record.
 - The worker claims jobs with FOR UPDATE SKIP LOCKED, commits the lease before scanning, reclaims expired leases, marks exhausted crashed attempts failed and uses bounded exponential retry for scanner/storage failures.
 - The worker verifies quarantine size/SHA-256 before scanning and hashes the exact stream consumed by the scanner. A mismatch cannot be recorded as clean.
