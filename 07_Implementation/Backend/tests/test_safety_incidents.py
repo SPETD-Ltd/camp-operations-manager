@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import delete, func, select, text
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 pytest_plugins = ("test_api",)
@@ -10,8 +11,42 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
+from app.services.safety_restrictions import lock_machine_safety_targets
 from app.models.safety_incident import SAFETY_INCIDENT_EVENT_TYPES
 from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyHazardAssignmentEvent, SafetyHazardRiskAssessmentEvent, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
+
+
+
+
+
+def test_machine_safety_target_locks_are_company_scoped_and_stably_ordered():
+    class _Result:
+        def all(self):
+            return []
+
+    class _Session:
+        statement = None
+
+        def scalars(self, statement):
+            self.statement = statement
+            return _Result()
+
+    company_id = uuid.uuid4()
+    first_asset_id, second_asset_id = sorted((uuid.uuid4(), uuid.uuid4()), key=str)
+    db = _Session()
+
+    assert lock_machine_safety_targets(
+        db,
+        company_id,
+        [second_asset_id, first_asset_id, second_asset_id],
+    ) == []
+
+    compiled = db.statement.compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    assert "FOR UPDATE" in sql
+    assert "ORDER BY machinery_assets.id" in sql
+    assert "machinery_assets.company_id" in sql
+    assert set(compiled.params["id_1"]) == {first_asset_id, second_asset_id}
 
 
 def _delete_action_history_for_test(db, incident_id):
