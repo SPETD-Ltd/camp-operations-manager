@@ -1,3 +1,5 @@
+> **Status notice, 2 January 2027:** This document is retained as a historical snapshot dated 1 December 2026. Its branch, Alembic revision, table counts, and test results are not current and must not be used as the present integration baseline. See [Claude Audit Reconciliation, January 2027](../00_Project_Control/Audits/Claude_Audit_Reconciliation_2027-01.md) for the current audited-chain status. The GitHub `00_Project_Control/Development_Workflow.md` remains unchanged and authoritative.
+
 # CampOps Database Completion Audit
 
 **Date:** 1 December 2026
