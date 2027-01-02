@@ -18,8 +18,21 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 def test_alembic_revision_history_has_one_head():
     script = ScriptDirectory(str(BACKEND_DIR / "migrations"))
 
-    assert script.get_heads() == ["f2b8d4a6c910"]
+    assert script.get_heads() == ["c7e9a1b3d5f0"]
 
+
+
+
+def test_employee_legacy_employment_compatibility_column_matches_model():
+    from app.models import Employee
+
+    columns = {
+        column["name"]: column
+        for column in inspect(engine).get_columns("employees")
+    }
+    assert "employment_legacy_compatibility" in columns
+    assert "employment_legacy_compatibility" in Employee.__table__.columns
+    assert columns["employment_legacy_compatibility"]["nullable"] is False
 
 def test_machinery_breakdown_lifecycle_event_has_company_scoped_identity_constraint():
     constraints = inspect(engine).get_unique_constraints(
