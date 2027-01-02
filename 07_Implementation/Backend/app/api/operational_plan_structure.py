@@ -795,12 +795,16 @@ def create_milestone(
         if activity and activity.planned_completion_date and payload.planned_date > activity.planned_completion_date:
             raise HTTPException(status_code=422, detail="Milestone cannot follow its activity.")
 
+    milestone_effective_date = (
+        payload.planned_date
+        or (activity.planned_start_date if activity else None)
+        or (stage.planned_start_date if stage else None)
+        or revision.planned_start_date
+        or date.today()
+    )
     _validate_employee(
         db, company_id, payload.responsible_employee_id,
-        payload.planned_date or (activity.planned_start_date if activity else None)
-        or (stage.planned_start_date if stage else None)
-        or revision.planned_start_date or date.today(),
-        payload.planned_date,
+        milestone_effective_date, milestone_effective_date,
     )
     milestone = OperationalMilestone(
         company_id=company_id,
@@ -888,12 +892,16 @@ def update_milestone(
         if activity and activity.planned_completion_date and planned_date > activity.planned_completion_date:
             raise HTTPException(status_code=422, detail="Milestone cannot follow its activity.")
 
+    milestone_effective_date = (
+        planned_date
+        or (activity.planned_start_date if activity else None)
+        or (stage.planned_start_date if stage else None)
+        or revision.planned_start_date
+        or date.today()
+    )
     _validate_employee(
         db, company_id, changes.get("responsible_employee_id", milestone.responsible_employee_id),
-        planned_date or (activity.planned_start_date if activity else None)
-        or (stage.planned_start_date if stage else None)
-        or revision.planned_start_date or date.today(),
-        planned_date,
+        milestone_effective_date, milestone_effective_date,
     )
     changes["stage_id"] = stage_id
     changes["activity_id"] = activity_id
