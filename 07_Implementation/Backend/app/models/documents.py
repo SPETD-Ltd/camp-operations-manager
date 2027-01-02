@@ -101,7 +101,7 @@ class Document(TimestampMixin, Base):
 
 
 class DocumentVersion(Base):
-    """Immutable metadata for one original file version."""
+    """Immutable version identity with database-guarded upload lifecycle fields."""
 
     __tablename__ = "document_versions"
     __table_args__ = (
