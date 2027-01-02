@@ -3797,3 +3797,15 @@ Validation confirms initial approval and reapproval audit events retain their re
 - `git diff --check origin/main...HEAD` still reports pre-existing whitespace-only issues in unrelated files, including the read-only `Development_Workflow.md`; the workflow was not modified. The audit reconciliation, open-questions additions and touched safety test file were cleaned.
 - Current branch comparison: 4,179 commits ahead, 12 behind, 220 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This accumulated branch remains unmerged and is not yet declared merge-ready.
 - Desktop Commander allowance: 82% remaining. No PR, CI run, rebase or merge was initiated.
+
+
+## 2 January 2027 — Sync ledger constraints and Phase 4/5 follow-up
+
+- Confirmed the four delivery-ledger integrity CHECK constraints from CLAUDE-018 are integrated through migration `f1a7c9d3e620`; this is the current-chain equivalent of the off-chain `a61d9f3c7b20` migration. The current audit branch has exactly one Alembic head, `b8d2f4a6c910`.
+- Added direct PostgreSQL regression coverage for invalid delivery sequence, company/entity revisions, schema version, operation type and tombstone mismatch. The new constraint test passed.
+- Confirmed delivery-ledger rows are intentionally deleted on policy/scope invalidation and cache-replacing snapshot staging. They are operational cache entries, not permanent append-only business history; no append-only trigger should be added.
+- Replaced the one test-only hardcoded password literal identified by Claude's repository-wide secrets scan with a fresh random test password. The sync membership-isolation test passed.
+- Full `tests/test_sync_policy.py`: **101 passed in 67.14s** with `DATABASE SAFETY CHECK PASSED`.
+- CLAUDE-015 remains open on the current replica chain tip: both backup and restore still use hard-link publication and mask generic errors. The off-chain backup improvement does not include a complete restore solution and has not been integrated.
+- Full local current-date inventory corrected: **45 `date.today()` calls across 19 files plus 8 SQL `CURRENT_DATE` calls across 5 files**. No operating timezone was selected or imposed.
+- Desktop Commander allowance remains at 82%. No PR, CI run, rebase or merge was initiated.
