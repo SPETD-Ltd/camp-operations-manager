@@ -963,7 +963,10 @@ def transition_repair(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    employee = _employee(
+        db, company_id, payload.recorded_by_employee_id,
+        effective_date=payload.recorded_at.date(),
+    )
     if payload.status in {"in_progress", "testing", "completed", "returned_to_service"}:
         _require_no_employee_task_restriction(
             db, company_id, employee.id, payload.recorded_at,
