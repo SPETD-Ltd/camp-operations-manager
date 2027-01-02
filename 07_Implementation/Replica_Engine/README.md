@@ -2,6 +2,10 @@
 
 **Status: Phase B foundation, not production-enabled.** This package provides durable local snapshot staging and installation, a contiguous idempotent delta journal, payload validation, and a durable cross-aggregate reference index. It is not yet integrated into the desktop application and must not be used as a production company-data store until the release gates below are complete.
 
+## Windows platform release gate
+
+DEC-083 confirms Windows as a first-class CampOps desktop target. The current replica engine is **not Windows-ready**: `fcntl` is imported unconditionally, file locking and permission handling rely on POSIX behaviour, the approved key-store allowlist contains only macOS Keychain and Linux Secret Service/KWallet, and the current CI matrix does not include Windows. This is a release blocker, not a change to the platform decision. Do not claim Windows compatibility or ship a Windows desktop build until a native Windows locking/ACL adapter, an approved Windows key-store backend, and Windows import, concurrency, SQLCipher and packaging tests are implemented and pass.
+
 ## Security boundary
 
 Production opening is deliberately SQLCipher-only through `ReplicaStore.open_encrypted()`. The method imports `sqlcipher3`, requires a 32-byte random key, refuses to fall back to standard SQLite, creates or secures the database file with owner-only (0600) permissions, and rejects symlink database paths on Linux/macOS. The test-only `from_connection_for_tests()` adapter uses ordinary SQLite in memory and must never be exposed by a production application entry point.
