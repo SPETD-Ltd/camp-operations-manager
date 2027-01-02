@@ -101,3 +101,13 @@ BEGIN
     END LOOP;
 END
 $$;
+
+-- Draft operational-plan revisions remain editable, but TRUNCATE is never
+-- permitted; submitted content and deletion are guarded by database triggers.
+DO $$
+BEGIN
+    IF to_regclass('public.operational_plan_revisions') IS NOT NULL THEN
+        REVOKE TRUNCATE ON TABLE public.operational_plan_revisions FROM PUBLIC, campops_app;
+    END IF;
+END
+$$;
