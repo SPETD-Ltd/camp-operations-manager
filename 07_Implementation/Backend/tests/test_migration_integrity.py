@@ -21,6 +21,17 @@ def test_alembic_revision_history_has_one_head():
     assert script.get_heads() == ["e4b1d7c9a6f2"]
 
 
+def test_machinery_breakdown_lifecycle_event_has_company_scoped_identity_constraint():
+    constraints = inspect(engine).get_unique_constraints(
+        "machinery_breakdown_lifecycle_events"
+    )
+    assert any(
+        constraint["name"] == "uq_machinery_breakdown_event_id_company"
+        and constraint["column_names"] == ["id", "company_id"]
+        for constraint in constraints
+    )
+
+
 def test_safety_incident_event_type_model_and_database_constraints_match():
     assert len(SAFETY_INCIDENT_EVENT_TYPES) == 25
     assert len(set(SAFETY_INCIDENT_EVENT_TYPES)) == len(SAFETY_INCIDENT_EVENT_TYPES)
