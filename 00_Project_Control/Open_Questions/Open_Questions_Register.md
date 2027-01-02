@@ -49,7 +49,7 @@ Priority:
 
 ### Q-ARC-001 — Final database technology
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 PostgreSQL is the current preferred candidate for the central database.
@@ -66,7 +66,7 @@ No production technology should be frozen without appropriate validation.
 
 ### Q-ARC-002 — Backend and application architecture
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Python/FastAPI is the current implemented backend direction. Flutter is the accepted working direction for standalone Linux, macOS, Windows and Android clients. Windows is a first-class desktop target. The browser-based web client is secondary to the standalone GM desktop applications.
@@ -82,7 +82,7 @@ Questions remaining:
 
 ### Q-ARC-003 — Complete local management replicas
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 Both General Managers must have a complete local copy of the company database.
@@ -116,7 +116,7 @@ Questions:
 
 ### Q-ARC-005 — Server hardware and deployment
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 The initial server may run on a laptop, with a dedicated server laptop considered later.
@@ -151,7 +151,7 @@ Split-brain operation must be prevented.
 
 ### Q-ARC-007 — Remote access and private networking
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 The server must not be exposed directly to the public internet.
@@ -184,7 +184,7 @@ Questions:
 
 ### Q-ARC-009 — Source code and documentation repository
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 A private GitHub repository is a possible option.
@@ -203,7 +203,7 @@ A repository is not a substitute for company-data backups.
 
 ### Q-DATA-001 — Final organisational structure
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 The proposed structure is one company with multiple camps and company-wide functions.
@@ -218,7 +218,7 @@ Questions:
 
 ### Q-DATA-002 — Cost centres and financial allocation
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Camps, departments, projects and financial cost centres must remain distinct concepts.
@@ -234,7 +234,7 @@ Detailed accounting rules will be developed with the accountant.
 
 ### Q-DATA-003 — Attachment storage and retention
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 The system will store photographs, documents, recordings and other attachments.
@@ -250,7 +250,7 @@ Questions:
 
 ### Q-DATA-004 — Employee data migration
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Resolved
 
 The initial employee records will be entered into the new system.
@@ -284,7 +284,7 @@ The existing company contract provisions must not automatically be treated as le
 
 ### Q-PAY-002 — Attendance schedules and overtime rules
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 The current ordinary schedule is Monday to Friday, 08:00–12:00 and 13:00–17:00, with Saturday 08:00–12:00.
@@ -298,7 +298,7 @@ Questions:
 
 ### Q-PAY-003 — Payroll calculation and NPF
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Questions:
@@ -311,7 +311,7 @@ Questions:
 
 ### Q-PAY-004 — Rain stoppage procedures
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 The current working rule is SBD 7.50 per hour for eligible hourly-paid employees, excluding fixed-income staff.
@@ -327,7 +327,7 @@ The system must distinguish rain stoppage from ordinary absence and other weathe
 
 ### Q-PAY-005 — Salary advances and existing web application
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 The existing web application remains useful for financial administration, expense receipts and advance records.
@@ -345,7 +345,7 @@ Full replacement or duplication of the existing advance-management process is no
 
 ### Q-PRJ-001 — Project planning and approval workflow
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 Questions:
@@ -358,7 +358,7 @@ Questions:
 
 ### Q-PRJ-002 — Team Clerk and Team Leader responsibilities
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 The distinction between technical leadership and administrative coordination is established in principle.
@@ -373,7 +373,7 @@ Questions:
 
 ### Q-PRJ-003 — Workforce planning and allocation
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 Questions:
@@ -389,7 +389,7 @@ General Managers retain final workforce allocation authority.
 
 ### Q-MAC-001 — Machinery readiness and daily reporting
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 The established practice is for mechanics to provide a machinery readiness overview around 17:00.
@@ -403,7 +403,7 @@ Questions:
 
 ### Q-MAC-002 — Machinery operating cost records
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Deferred
 
 The intended future system will record machine-level fuel, maintenance, lubricant and operating costs.
@@ -419,7 +419,7 @@ Detailed cost analysis can develop alongside the future fuel infrastructure.
 
 ### Q-MAC-003 — Operator competence and authorisation
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 Questions:
@@ -434,7 +434,7 @@ Experience, competence and authorisation must remain separate concepts.
 
 ### Q-MAC-004 — Specialist contractor operators
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 Questions:
@@ -449,7 +449,7 @@ Questions:
 
 ### Q-INV-001 — Permanent warehouse arrangements
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Deferred
 
 A future central warehouse and storekeeper function are anticipated.
@@ -464,7 +464,7 @@ Questions:
 
 ### Q-INV-002 — Stock units and measurement rules
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 Established working rules include:
@@ -481,7 +481,7 @@ Questions:
 
 ### Q-INV-003 — Team Clerk issue authority
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Team Clerks may be allowed to approve or allocate some stock within a management-defined monetary limit.
@@ -496,7 +496,7 @@ Questions:
 
 ### Q-INV-004 — Purchasing and supplier records
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 Questions:
@@ -511,7 +511,7 @@ The initial system must avoid creating unnecessary purchasing bureaucracy.
 
 ### Q-INV-005 — Existing financial web application integration
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 Questions:
@@ -527,7 +527,7 @@ No integration method has yet been approved.
 
 ### Q-UX-001 — Final visual design system
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 The established palette is dark green, black, white and a muted reddish accent.
@@ -542,7 +542,7 @@ Questions:
 
 ### Q-UX-002 — Language and translation strategy
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 Pijin and English are essential. Chinese and English are required for Brian's purchasing workflow.
@@ -557,7 +557,7 @@ Questions:
 
 ### Q-UX-003 — Device management and physical security
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Operational handhelds and tablets are expected to return to the office at the end of each shift.
@@ -572,7 +572,7 @@ Questions:
 
 ### Q-UX-004 — Voice messaging and report handling
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 Questions:
@@ -605,7 +605,7 @@ Beach landing zones must not be treated as confirmed until verified by the opera
 
 ### Q-SAF-002 — Camp emergency plans
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Questions:
@@ -618,7 +618,7 @@ Questions:
 
 ### Q-SAF-003 — Facilities information
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Under review
 
 Questions:
@@ -632,7 +632,7 @@ Questions:
 
 ### Q-FIN-001 — Full accounting scope
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Deferred
 
 Full accounting is not part of the initial operational implementation.
@@ -665,7 +665,7 @@ No integration should be assumed available until its technical interface has bee
 
 ### Q-FUT-002 — Future company growth
 
-**Priority:** High  
+**Priority:** High
 **Status:** Under review
 
 The system must accommodate growth from the current workforce to 300 or more employees and additional operational areas.
@@ -682,7 +682,7 @@ Questions:
 
 ### Q-ARC-010 — Authoritative operating time zone
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 The backend currently derives some operational dates from the server or database local date. This can affect overdue reviews, verification currency, employment defaults, authorisation expiry and assignment scope around midnight.
@@ -698,7 +698,7 @@ No implementation default should be selected until this operating rule is confir
 
 ### Q-SEC-001 — Separation of duties for approvals and verification
 
-**Priority:** High  
+**Priority:** High
 **Status:** Open
 
 Several workflows already require an independent actor, but there is no complete company-wide policy defining which actions require a different person from the creator, assignee, completer or original approver.
@@ -714,7 +714,7 @@ Do not impose a blanket independence rule without an approved operation-by-opera
 
 ### Q-TRN-001 — Cancellation of training programmes with enrolled participants
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 A programme can currently be cancelled while participants remain enrolled, after which participant transitions are blocked. This can leave enrolled participants without a final outcome.
@@ -729,7 +729,7 @@ No automatic withdrawal or synthetic participant outcome should be introduced wi
 
 ### Q-PAY-006 — Pay-rate continuity across rehire periods
 
-**Priority:** Normal  
+**Priority:** Normal
 **Status:** Open
 
 Employee-position pay rates are effective-dated, while employment periods represent distinct periods of service. The intended treatment of a prior rate after a gap in employment is not yet explicit.
