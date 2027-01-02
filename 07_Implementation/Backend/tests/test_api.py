@@ -19963,7 +19963,8 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         ("assessed", {}),
         ("in_progress", {"work_performed": "Removed damaged hose"}),
         ("completed", {"work_performed": "Installed replacement hose",
-                       "readiness_outcome": "ready", "test_results": "Pressure test passed"}),
+                       "readiness_outcome": "ready", "test_results": "Pressure test passed",
+                       "final_meter_reading_value": "125.0"}),
         ("returned_to_service", {}),
     ]:
         transition = client.post(
