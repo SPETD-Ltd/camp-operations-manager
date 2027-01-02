@@ -44,13 +44,16 @@
 7. Verify that the corrected dollar-quoting version of `7b4c1d9e2a60_add_safety_incident_investigation_findings.py` is the only version retained; do not reintroduce the broken older variant.
 8. Run the full guarded local suite at milestones. Do not create PRs or trigger CI until the repository's no-CI restriction is lifted and the integration audit is ready.
 
-| CLAUDE-005 | **Remediated** | Stop-work resumption approval, restriction-clearance approval and restriction clearing now persist server-recorded timestamps. Client-supplied timestamps remain attributable claims, are timezone-checked, and cannot be more than five minutes ahead of server time. The claimed and recorded times are retained separately in audit-event details. |
-| CLAUDE-006 | **Partly remediated; wider policy mapping remains** | Added separation of duties between the creator and the management approver/clearer for stop-work resumption and operational-restriction clearance. The audit's wider set of decision/verification endpoints still needs an explicit per-operation policy map. No blanket independence rule was imposed on unrelated workflows. |
+| CLAUDE-005 | **Remediation expanded; local validation pending** | Added shared `app/services/safety_event_time.py` validation with a five-minute future-skew allowance. Server-recorded approval/clearance times remain authoritative, while claimed times are retained separately in audit details. The shared rule now covers stop-work approval/resumption, restriction approval/clearance, corrective-action completion/verification, investigation and closure reviews, hazard risk assessments, emergency-contact/landing-zone/evacuation verification and emergency-procedure approval. Historical event times remain valid. Endpoint regressions reject future-dated hazard assessments and safety verifications; the consolidated local run is still pending. |
+| CLAUDE-006 | **Policy decision required; partial controls already exist** | Stop-work resumption and restriction-clearance approval already require a different company member from the creator; repair verification, task-completion decisions and several inventory reviews also have independent-actor checks. Phase 2 identifies other approval/verification paths without equivalent checks. The Decision Register contains no complete per-operation separation policy. Do not impose a blanket rule until the required independence boundaries are confirmed; a concise policy decision is still needed. |
 | CLAUDE-007 | **Deferred pending scope requirements** | Existing company-wide permission use narrows role granularity rather than exposing cross-company data. No project/site scoping model was invented without an approved requirement. |
 | CLAUDE-008 | **Remediated** | Centralized the Android entity-delivery policy gate and applied it to Android delta and all three snapshot routes (create, page, acknowledge). Disabled Android entity delivery now fails closed at the route boundary. |
 | CLAUDE-009 | **Remediated** | Added a historical-status clarification to `07_Implementation/Database_Completion_Audit.md` and corrected the dated 3 December 2026 Alembic-head wording. |
 | CLAUDE-010 | **Remediated** | Sync-device company scope is checked before the device row is locked; unauthorized, revoked or mismatched devices return the same not-found response. Inventory goods-receipt posting and stock-count-line correction now authorize location scope before taking mutation locks and normalize denied record access to not-found. |
 | CLAUDE-011 | **Already addressed at audit baseline** | `update_inventory_stock_count_line` already writes `inventory.stock_count_line_corrected` with before/after quantities and variance. The existing regression test asserts those audit details. No duplicate audit event was added. |
+| CLAUDE-012 | **Open replica-platform release gate; DEC-083 confirmed** | DEC-083 explicitly makes Windows a first-class desktop target. The current replica engine still imports POSIX-only `fcntl`, uses POSIX file-permission/locking assumptions, lacks an approved Windows key-store backend and has no Windows CI job. This is on the separate, unaudited replica/backup track, not the current backend chain. Keep Windows desktop release blocked until a Windows locking/ACL adapter, key-store decision/backend and Windows CI/import/concurrency tests exist. The older 99-test multi-platform result refers to a prior dependency integration and is not evidence for the current engine. |
+| CLAUDE-013 | **Future-poisoning path blocked at API boundary; correction path remains open** | The shared five-minute future-time validator now rejects far-future `assessed_at` values before an append-only hazard assessment is written. Regression coverage verifies a future assessment is rejected and the valid assessment path remains available. No event-supersession/correction workflow exists for an already-recorded erroneous assessment; this is retained as a separate historical-correction design item. |
+| CLAUDE-014 | **Retry handling added; PostgreSQL concurrency validation pending** | The six Android/GM snapshot create, page and acknowledgement routes now retry the complete operation once after SQLSTATE `40001`, rolling back and revalidating authentication/device state in a fresh REPEATABLE READ transaction. A second serialization conflict returns HTTP 503 with an explicit retry instruction. Unit tests cover one successful retry and the bounded second-failure response. The two-session PostgreSQL reproduction and guarded local run remain pending. |
 
 ## Grok follow-up review
 
@@ -79,8 +82,10 @@
 - Sync delivery-ledger integrity constraints: `f1a7c9d3e620`.
 - Legacy append-only TRUNCATE guards: `f2b8d4a6c910`.
 - Legacy employment compatibility marker: `c7e9a1b3d5f0`.
-- Additional append-only history guards: `d9f4a6c2e810`.
+- Additional append-only history guards: `d9f4a6c2e810` (27 additional tables; PostgreSQL-safe short trigger names).
 - Shared safety restriction evaluation: `app/services/safety_restrictions.py`.
+- Shared future-time validation for safety events: `app/services/safety_event_time.py`.
+- Sync snapshot serialization retry: `_retry_sync_snapshot_serialization` in `app/api/sync.py`.
 - Shared company-administrator membership policy: `app/services/membership_admin.py`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
@@ -89,7 +94,7 @@
 
 ### Append-only classification
 
-The 16 tables above are protected by statement-level UPDATE/DELETE triggers and TRUNCATE triggers. `production_database_roles.sql` also revokes UPDATE, DELETE and TRUNCATE from `PUBLIC` and `campops_app`, then grants SELECT/INSERT. Submitted operational-plan revisions have a conditional row-level guard: draft revisions remain editable; submitted content and final decisions are immutable; TRUNCATE is blocked.
+The original 16 operational histories are protected by `c3a7f9d2e6b1`. The additional `d9f4a6c2e810` migration protects 27 further histories, including emergency, inventory, employment and machinery event streams; it follows the shared trigger-function migration and the legacy TRUNCATE-guard lineage. The two hazard histories have their own UPDATE/DELETE/TRUNCATE guards. The automated inventory covers 45 histories, and `production_database_roles.sql` revokes UPDATE, DELETE and TRUNCATE from `PUBLIC` and `campops_app` for all 45. Submitted operational-plan revisions have a conditional row-level guard: draft revisions remain editable; submitted content and final decisions are immutable; TRUNCATE is blocked.
 
 #### Additional corrections from local regression review
 
