@@ -413,3 +413,11 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - GM delivery is a distinct full-company path. Snapshot and delta operations require `sync.replica.full` plus the complete set of company-level domain read grants. GM delta events are checked against registered schema and field contracts; Task child events are held until their parent Tasks are installed, and actor identities are suppressed from Task event envelopes. Snapshot/delta cursor transitions are bounded by the snapshot revision and delivered/acknowledged revision checks.
 - No confirmed defect was found in this source-level pass. Android entity delivery remains disabled for every initial policy, so this review is not a release approval or evidence of an end-to-end Android recovery. The GM path still requires a dedicated audit of mutation-to-outbox coverage for every entity family and a controlled recovery test with the actual desktop replica. Inventory query execution coverage should also be expanded before any corresponding Android policy is enabled.
 
+
+
+### Outbox producer inventory
+
+- The policy registry contains 40 entity types. The central `sync_events.py` layer has 34 typed producer helpers; grouped helpers cover the organisation reference records, project relationships and inventory-control families, while the tool-event helper emits both the asset-state and immutable event records. The mapping covers all 40 registered entity types.
+- A repository-wide search of the isolated audit worktree found the low-level `record_sync_outbox_event` writer used only by the central producer service (apart from its own implementation). API producers call the typed helpers from organisation/reference-data, employment/workforce, project/team, operational-task and inventory route modules. This keeps payload construction centralised and makes each event transactional with the calling mutation.
+- This is a producer/call-site inventory, not yet proof that every state-changing branch emits exactly one event. The next source-review pass remains route-by-route, concentrating on less-common corrections, cancellations, terminal transitions and secondary effects, then comparing those paths with their outbox regressions. No additional code change was justified by this inventory alone.
+
