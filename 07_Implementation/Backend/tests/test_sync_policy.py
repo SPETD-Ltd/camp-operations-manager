@@ -2042,14 +2042,6 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
     )
     from app.services.sync_outbox import record_sync_outbox_event
 
-    # This test exercises the enabled delivery path; initial registry policy
-    # deliberately keeps every Android entity disabled.
-    monkeypatch.setitem(
-        SYNC_ENTITY_POLICIES,
-        "project",
-        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
-    )
-
     auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
     company_id = uuid.UUID(api_context["company"]["id"])
     with SessionLocal() as db:
@@ -2118,6 +2110,14 @@ def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snap
         record_device_delivery,
     )
     from app.services.sync_outbox import record_sync_outbox_event
+
+    # This test exercises the enabled delivery path; initial registry policy
+    # deliberately keeps every Android entity disabled.
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
 
     auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -3751,7 +3751,7 @@ def test_employee_scope_refresh_event_invalidates_cached_task_references(api_con
 
 
 def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_context):
-    from datetime import date
+    from datetime import date, timedelta
 
     from sqlalchemy import select
 
@@ -3806,10 +3806,17 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
             EmploymentPeriod(
                 company_id=company_id,
                 employee_id=uuid.UUID(employee_id),
-                start_date=date.today(),
+                start_date=date.today() - timedelta(days=1),
+                status="active",
             )
         )
         db.commit()
+        assert db.scalar(
+            select(EmploymentPeriod.id).where(
+                EmploymentPeriod.company_id == company_id,
+                EmploymentPeriod.employee_id == uuid.UUID(employee_id),
+            )
+        ) is not None
 
     updated = client.patch(
         f"/api/v1/employees/{employee_id}",
