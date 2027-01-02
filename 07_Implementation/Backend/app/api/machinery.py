@@ -2333,8 +2333,6 @@ def assign_machinery_operator(
     ).with_for_update())
     if employee is None:
         raise HTTPException(status_code=404, detail="Operator employee not found.")
-    if not employee.is_active:
-        raise HTTPException(status_code=409, detail="An inactive employee cannot be assigned as an operator.")
     require_employee_employment_interval(
         db,
         employee,
@@ -2376,8 +2374,8 @@ def assign_machinery_operator(
             Employee.id == payload.supervisor_employee_id,
             Employee.company_id == company_id,
         ).with_for_update())
-        if supervisor is None or not supervisor.is_active:
-            raise HTTPException(status_code=409, detail="The nominated supervisor must be an active employee of this company.")
+        if supervisor is None:
+            raise HTTPException(status_code=409, detail="The nominated supervisor was not found in this company.")
         require_employee_employment_interval(
             db,
             supervisor,
