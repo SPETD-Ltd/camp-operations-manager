@@ -22,7 +22,7 @@ def test_alembic_migration_graph_has_one_head():
     config_path = Path(__file__).resolve().parents[1] / "alembic.ini"
     script = ScriptDirectory.from_config(Config(str(config_path)))
 
-    assert script.get_heads() == ["f4a8c2d6e9b1"]
+    assert script.get_heads() == ["d8f4c2a6e9b1"]
 
 
 def test_safety_incident_event_check_matches_database_and_model():
@@ -191,4 +191,5 @@ def test_production_runtime_role_is_read_insert_only_for_append_only_histories()
 
     assert "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app" in role_script
     assert "GRANT SELECT, INSERT ON TABLE public.%I TO campops_app" in role_script
+    assert "REVOKE TRUNCATE ON TABLE public.operational_plan_revisions FROM PUBLIC, campops_app;" in role_script
     assert all(f"'{table}'" in role_script for table in tables)
