@@ -1992,8 +1992,15 @@ def _android_device_for_context(db, context):
     return device
 
 
-def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_context):
+def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_context, monkeypatch):
+    from dataclasses import replace
     from types import SimpleNamespace
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
 
     from fastapi import HTTPException
     from sqlalchemy import select
