@@ -89,5 +89,7 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 ## Validation record
 
-- Guarded focused regression run at `11380a597629a888b7043c9271aade0622c37a69`: **20 passed, 324 deselected in 69.38s**. This covered machinery release/handover, append-only competency assessment revisions, safety-incident document visibility, and project-scope fixture cleanup. The database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
-- A broader consolidated focused run covering the original regression set is in progress. No full-suite pass is claimed. No CI result is claimed.
+- Guarded focused regression run at `11380a597629a888b7043c9271aade0622c37a69`: **20 passed, 324 deselected in 69.38s**. This covered machinery release/handover, append-only competency assessment revisions, safety-incident document visibility, and project-scope fixture cleanup.
+- Consolidated focused regression run at the same code commit: **36 passed, 371 deselected in 114.62s**. It covered all 22 test cases that had failed in the prior full-suite baseline, the associated role-isolation and safety teardown-error scenarios, and the inventory/sync authorization regressions. No failures or teardown errors remained in this selected set.
+- Migration integrity run: **8 passed in 4.99s**. This verified one Alembic head (`e4b1d7c9a6f2`), 25-event model/database constraint parity, UPDATE/DELETE/TRUNCATE rejection across all 16 protected histories, runtime-role revokes, and the single-head migration script.
+- Every run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
