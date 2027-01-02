@@ -35,7 +35,10 @@ from app.schemas.operational_tasks import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.employment_eligibility import require_employee_employment_interval, require_employee_employment_on
+from app.services.employment_eligibility import (
+    require_employee_employment_interval,
+    require_employee_employment_on,
+)
 from app.services.safety_restrictions import get_effective_safety_restrictions
 from app.services.task_read_access import (
     serialize_task_read_record,
