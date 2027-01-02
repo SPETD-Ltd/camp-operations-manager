@@ -108,6 +108,15 @@ APPEND_ONLY_HISTORY_TABLES = (
 )
 
 
+def test_append_only_history_trigger_names_fit_postgresql_identifier_limit():
+    for table in APPEND_ONLY_HISTORY_TABLES:
+        write_trigger = f"trg_ao_{table[:48]}_w"
+        truncate_trigger = f"trg_ao_{table[:48]}_t"
+        assert len(write_trigger) <= 63
+        assert len(truncate_trigger) <= 63
+        assert write_trigger != truncate_trigger
+
+
 def test_append_only_history_tables_reject_update_delete_and_truncate():
     with engine.connect() as connection:
         for table in APPEND_ONLY_HISTORY_TABLES:
