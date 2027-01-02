@@ -24,6 +24,7 @@ from app.schemas.operational_task_collaboration import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 from app.services.safety_restrictions import get_effective_safety_restrictions
 from app.services.task_read_access import (
     serialize_task_read_record,
@@ -144,6 +145,12 @@ def add_task_contributor(
     if task.status in {"cancelled", "completed", "verified"}:
         raise HTTPException(status_code=409, detail="A closed task cannot receive contributors.")
     employee = _get_active_employee(db, company_id, payload.employee_id)
+    require_employee_employment_on(
+        db,
+        employee,
+        datetime.now(timezone.utc).date(),
+        detail="The task contributor must be employed on the contribution start date.",
+    )
     _require_no_task_contributor_safety_restriction(
         db, company_id, project_id, employee.id, datetime.now(timezone.utc)
     )
