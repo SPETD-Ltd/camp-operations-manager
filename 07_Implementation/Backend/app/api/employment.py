@@ -26,6 +26,8 @@ from app.models import (
     OperationalActivity,
     OperationalMilestone,
     InventoryToolAsset,
+    EmployeeOperationalAuthorisation,
+    EmployeeAuthorisationEvent,
     ProjectTeamAppointment,
     SafetyHazard,
     SafetyIncident,
@@ -610,6 +612,39 @@ def close_employment_period(
         )
 
     now = datetime.now(timezone.utc)
+    active_authorisations = db.scalars(
+        select(EmployeeOperationalAuthorisation)
+        .where(
+            EmployeeOperationalAuthorisation.company_id == employee.company_id,
+            EmployeeOperationalAuthorisation.employee_id == employee.id,
+            EmployeeOperationalAuthorisation.status == "active",
+            or_(
+                EmployeeOperationalAuthorisation.expiry_date.is_(None),
+                EmployeeOperationalAuthorisation.expiry_date >= payload.effective_date,
+            ),
+        )
+        .order_by(EmployeeOperationalAuthorisation.id)
+        .with_for_update()
+    ).all()
+    for authorisation in active_authorisations:
+        authorisation.status = "suspended"
+        db.add(
+            EmployeeAuthorisationEvent(
+                company_id=employee.company_id,
+                authorisation_id=authorisation.id,
+                employee_id=employee.id,
+                event_type="suspended",
+                event_at=now,
+                effective_date=payload.effective_date,
+                reason=(
+                    "Automatically suspended because employment ended on "
+                    f"{payload.effective_date.isoformat()}. Explicit management "
+                    "revalidation is required before restoration."
+                ),
+                actor_user_id=auth.user.id,
+            )
+        )
+
     event_type = payload.status
     period.end_date = payload.effective_date
     period.status = payload.status
@@ -693,6 +728,9 @@ def close_employment_period(
                 "event_id": str(event.id),
                 "reason": payload.reason,
                 "closed_assignment_ids": closed_assignment_ids,
+                "suspended_authorisation_ids": [
+                    str(authorisation.id) for authorisation in active_authorisations
+                ],
             },
         )
 
