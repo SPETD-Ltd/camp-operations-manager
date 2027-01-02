@@ -2,13 +2,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import select
 
 pytest_plugins = ("test_api",)
 
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import Employee
+from app.models import AuditLog, Employee
 
 
 def test_safety_management_approval_and_clearance_use_server_time(api_context):
@@ -58,6 +59,14 @@ def test_safety_management_approval_and_clearance_use_server_time(api_context):
     stop_approved_at = datetime.fromisoformat(stop_approval.json()["management_approved_at"])
     assert before <= stop_approved_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
+    with SessionLocal() as db:
+        stop_audit = db.scalar(select(AuditLog).where(
+            AuditLog.action == "safety_stop_work.resumption_approved",
+            AuditLog.entity_id == stop_work.json()["id"],
+        ))
+        assert stop_audit is not None
+        assert datetime.fromisoformat(stop_audit.details["approved_at"]) == stop_approved_at
+
     restriction = client.post(
         f"/api/v1/companies/{company_id}/safety/operational-restrictions",
         json={
@@ -93,6 +102,14 @@ def test_safety_management_approval_and_clearance_use_server_time(api_context):
     )
     assert before <= restriction_approved_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
+    with SessionLocal() as db:
+        restriction_audit = db.scalar(select(AuditLog).where(
+            AuditLog.action == "safety_operational_restriction.clearance_approved",
+            AuditLog.entity_id == restriction_id,
+        ))
+        assert restriction_audit is not None
+        assert datetime.fromisoformat(restriction_audit.details["approved_at"]) == restriction_approved_at
+
     clearance_url = f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/clear"
     rejected_clearance_time = client.post(
         clearance_url,
@@ -111,3 +128,11 @@ def test_safety_management_approval_and_clearance_use_server_time(api_context):
     assert cleared.status_code == 200, cleared.text
     cleared_at = datetime.fromisoformat(cleared.json()["cleared_at"])
     assert before <= cleared_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
+
+    with SessionLocal() as db:
+        clearance_audit = db.scalar(select(AuditLog).where(
+            AuditLog.action == "safety_operational_restriction.cleared",
+            AuditLog.entity_id == restriction_id,
+        ))
+        assert clearance_audit is not None
+        assert datetime.fromisoformat(clearance_audit.details["cleared_at"]) == cleared_at
