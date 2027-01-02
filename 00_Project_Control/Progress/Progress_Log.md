@@ -3691,3 +3691,59 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 13.60s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+## 19 December 2026 — Machinery fuel issue project summary reporting
+
+**Status:** Implemented and locally validated; draft pull request pending.
+
+- Added company- and asset-scoped project summary reporting for machinery fuel issue attributions linked to posted inventory issue lines.
+- Reports issue counts and litres by project, metered/manual breakdowns, and an explicit unassigned-project group and totals. Date filtering and pagination are supported.
+- Preserves inventory as the sole stock-ledger authority. The report measures issued quantity only; it does not infer fuel consumption, cost allocation, or productivity.
+- Reuses the existing project attribution and inventory records. No migration or duplicate stock movement was introduced.
+
+**Validation:** Local guarded API test:
+`./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`
+**1 passed, 236 deselected in 8.29s.**
+
+**Workflow reminder:** GitHub Actions allowance is exhausted. Testing is local-only; no GitHub Actions or CI test runs are to be initiated, re-run, or requested. The Development Workflow document was updated to make this prohibition explicit and to avoid unnecessary workflow-triggering notifications.
+
+**Next:** Create the stacked draft PR against `feat/machinery-fuel-issue-operator-summary`, leave it open and unmerged, then continue to the next feature.
+
+
+## 29 December 2026 — Evacuation supersession endpoint currency-status pair distributions
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- PR #405 adds `component_endpoint_currency_status_pair_counts` and `arrangement_component_endpoint_currency_status_pair_counts` to the evacuation supersession register summary.
+- The joint root/terminal administrative currency-status pair preserves endpoint relationships hidden by separate marginal distributions. Distinct-component and arrangement-weighted views remain separate, and unresolved endpoints are explicit.
+- Regression coverage reconciles both distributions against the filtered arrangement register. Safety data model and interface design were updated.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.26s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. No CI run.
+
+**Related reference:** PR #405 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/405.
+
+
+## 29 December 2026 — Evacuation arrangement endpoint verification-status pair distributions
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- PR #413 adds `arrangement_endpoint_verification_status_pair_counts` to the evacuation supersession register summary. Each selected arrangement contributes once using its joint root/terminal endpoint verification-status pair.
+- Unresolved endpoint statuses are labelled explicitly. This arrangement-level distribution remains distinct from distinct-component and arrangement-weighted component endpoint verification-status pair distributions.
+- Full-register and filtered-register regression reconciliation is included. The safety data model and interface design were updated. No migration required.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed: **1 passed, 57 deselected in 9.40s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
+
+**Related reference:** PR #413 — https://github.com/SPETD-Ltd/camp-operations-manager/pull/413.
+
+
+## 31 December 2026 — Safety hazard overdue risk review register
+
+**Status:** Implemented and locally validated; stacked draft pull request created.
+
+- Added a company-scoped overdue hazard risk review register. It selects only the latest risk assessment for each hazard, includes only assessments with a review due date earlier than the supplied/current UTC instant, and excludes resolved or closed hazards.
+- Added timezone-aware `as_of` filtering and bounded pagination. The query uses a deterministic latest-event ordering, including an ID tie-breaker.
+- Added regression coverage proving that an older overdue assessment is not returned when a newer assessment exists, and that timezone-naive `as_of` input is rejected.
+
+**Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_hazard -q` passed: **1 passed, 63 deselected in 8.52s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
+
+**Related reference:** Draft PR targets `feat/safety-hazard-risk-assessment-history`.
