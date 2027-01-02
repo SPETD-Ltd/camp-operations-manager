@@ -3756,7 +3756,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     from sqlalchemy import select
 
     from app.database import SessionLocal
-    from app.models import EmploymentPeriod, Position, Site, SyncOutboxEvent
+    from app.models import Position, Site, SyncOutboxEvent
     from tests.test_api import client
 
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -3784,7 +3784,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
 
     headers = api_context["headers"]
     created = client.post(
-        "/api/v1/employees",
+        "/api/v1/employees/onboard",
         json={
             "company_id": str(company_id),
             "employee_number": "SYNC-EMP-01",
@@ -3792,31 +3792,15 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
             "middle_name": "PrivateMiddleName",
             "last_name": "Worker",
             "preferred_name": "Al",
+            "site_id": str(first_site_id),
+            "position_id": str(position_id),
+            "start_date": (date.today() - timedelta(days=1)).isoformat(),
         },
         headers=headers,
     )
     assert created.status_code == 201, created.text
-    employee_id = created.json()["id"]
-
-    # Assignment creation now requires a recorded employment period. Seed the
-    # period directly because this test is focused on assignment scope-refresh
-    # events, not the onboarding endpoint.
-    with SessionLocal() as db:
-        db.add(
-            EmploymentPeriod(
-                company_id=company_id,
-                employee_id=uuid.UUID(employee_id),
-                start_date=date.today() - timedelta(days=1),
-                status="active",
-            )
-        )
-        db.commit()
-        assert db.scalar(
-            select(EmploymentPeriod.id).where(
-                EmploymentPeriod.company_id == company_id,
-                EmploymentPeriod.employee_id == uuid.UUID(employee_id),
-            )
-        ) is not None
+    employee_id = created.json()["employee"]["id"]
+    initial_assignment_id = created.json()["assignment"]["id"]
 
     updated = client.patch(
         f"/api/v1/employees/{employee_id}",
@@ -3833,12 +3817,20 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     )
     assert middle_name_update.status_code == 200, middle_name_update.text
 
+    # End the onboarding assignment before creating the next scoped assignment.
+    initial_assignment_ended = client.post(
+        f"/api/v1/employees/{employee_id}/assignments/{initial_assignment_id}/end",
+        json={"end_date": date.today().isoformat()},
+        headers=headers,
+    )
+    assert initial_assignment_ended.status_code == 200, initial_assignment_ended.text
+
     assignment = client.post(
         f"/api/v1/employees/{employee_id}/assignments",
         json={
-            "site_id": str(first_site_id),
+            "site_id": str(second_site_id),
             "position_id": str(position_id),
-            "start_date": date.today().isoformat(),
+            "start_date": (date.today() + timedelta(days=1)).isoformat(),
         },
         headers=headers,
     )
@@ -3847,14 +3839,14 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
 
     reassigned = client.patch(
         f"/api/v1/employees/{employee_id}/assignments/{assignment_id}",
-        json={"site_id": str(second_site_id)},
+        json={"site_id": str(first_site_id)},
         headers=headers,
     )
     assert reassigned.status_code == 200, reassigned.text
 
     ended = client.post(
         f"/api/v1/employees/{employee_id}/assignments/{assignment_id}/end",
-        json={"end_date": date.today().isoformat()},
+        json={"end_date": (date.today() + timedelta(days=2)).isoformat()},
         headers=headers,
     )
     assert ended.status_code == 200, ended.text
@@ -3863,7 +3855,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         f"/api/v1/employees/{employee_id}/employment-periods/close",
         json={
             "status": "resigned",
-            "effective_date": date.today().isoformat(),
+            "effective_date": (date.today() + timedelta(days=2)).isoformat(),
             "reason": "Test employment period closure",
         },
         headers=headers,
@@ -3874,7 +3866,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         json={
             "site_id": str(first_site_id),
             "position_id": str(position_id),
-            "start_date": (date.today() + timedelta(days=1)).isoformat(),
+            "start_date": (date.today() + timedelta(days=3)).isoformat(),
         },
         headers=headers,
     )
@@ -3909,7 +3901,6 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         assert events[4].payload == {"is_active": True}
         assert events[5].payload == {"is_active": False}
         assert events[6].payload == {"is_active": True}
-
 
 
 def test_sync_update_for_never_cached_record_requires_replacement_snapshot(
