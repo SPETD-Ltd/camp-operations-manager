@@ -621,3 +621,13 @@ Verified examples on the current branch:
 - Other inventory flows also distinguish receiving, posting and acknowledgement actors in specific workflows.
 
 These existing distinctions must be preserved. In particular, the stock-count/adjustment rule that the reviewer posts their own reviewed reconciliation is an established two-stage control, not an accidental violation to be "fixed" by imposing a universal third-person posting rule. The open question is to document the required actor combinations per operation, identify gaps against approved policy, and add controls only where the product's existing workflow calls for them.
+
+
+## Hazard regression execution and additional defect — 2 January 2027
+
+- Ran the guarded local PostgreSQL test for `test_safety_hazard_status_lifecycle_is_ordered_and_audited`. The first execution exposed two test expectation issues: the final record correctly contains the second resolution, and PostgreSQL serializes the audit timestamp using the session timezone offset. The test was corrected to assert the current resolution and compare the preserved audit timestamp as an aware instant rather than requiring a particular offset representation.
+- The focused lifecycle test then passed: **1 passed**.
+- Ran the complete hazard-filtered subset of `tests/test_safety_incidents.py`. It exposed a genuine unrelated defect in the safety dashboard: `timedelta` was used for 30-day and 7-day date windows but was not imported.
+- Added the missing `timedelta` import. The hazard-filtered subset then passed: **8 passed, 61 deselected**.
+- Commits: lifecycle test strengthening `e899516efcf57aeaddb852a6b90348b0212e121c`; expected-current-resolution correction `30a81b7cee42b76095e93e52cabcb62e830a60d3`; timezone-offset-safe timestamp assertion `b55108773d6af1374619c597e3cff66d6a61095f`; dashboard import fix `e85aa9c0810f4e8144fea9c12092ba92023ba85d`.
+- All executed tests reported `DATABASE SAFETY CHECK PASSED` against `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. The full safety incident test module has not yet been run.
