@@ -16,6 +16,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 APPEND_ONLY_TABLES = (
+    "audit_logs",
     "sync_outbox_events",
     "attendance_review_events",
     "overtime_review_events",
@@ -61,6 +62,7 @@ APPEND_ONLY_TABLES = (
 
 
 TRUNCATE_ALREADY_GUARDED = {
+    "audit_logs",
     "sync_outbox_events",
     "attendance_review_events",
     "overtime_review_events",
