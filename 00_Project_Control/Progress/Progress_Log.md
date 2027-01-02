@@ -3747,3 +3747,15 @@ Validation confirms initial approval and reapproval audit events retain their re
 **Validation:** Guarded local test `tests/test_safety_incidents.py -k safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_hazard -q` passed: **1 passed, 63 deselected in 8.52s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run.
 
 **Related reference:** Draft PR targets `feat/safety-hazard-risk-assessment-history`.
+
+
+## 2 January 2027 — Claude audit remediation and sync hardening
+
+- Reconciled Phase 2 and Phase 3 audit findings against the current GitHub source and recorded the implementation decisions in `Claude_Audit_Reconciliation_2027-01-02.md`.
+- Made inbound sync policy fail closed by default. Employee and project remain the only explicitly inbound-enabled entities; all initial Android delivery policies remain disabled.
+- Corrected stale sync tests to follow the current onboarding, employment-period closure and rehire lifecycle.
+- Hardened test-only teardown for append-only machinery, reference-data and project-decision history. Production append-only protections remain enabled.
+- Full sync-policy and sync validation: **164 passed in 230.36 seconds**. Focused regression validation: **5 passed**. Python compileall and `git diff --check` passed. PostgreSQL test safety checks verified the dedicated test database and role.
+- Compared the audit branch with main. Preserved the current main Development_Workflow.md unchanged and carried the 57 main-only progress-log lines into this branch.
+- No pull request created or updated, no GitHub Actions/CI triggered, and no merge to main performed. Audit and integration review continue.
+
