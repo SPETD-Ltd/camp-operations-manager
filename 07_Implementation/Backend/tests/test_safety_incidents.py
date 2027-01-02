@@ -1223,7 +1223,9 @@ def test_safety_incident_corrective_action_due_date_revisions_are_scoped_and_app
         db.execute(text("ALTER TABLE safety_incident_action_due_date_revisions DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentActionDueDateRevision).where(SafetyIncidentActionDueDateRevision.incident_id == incident_id))
         db.execute(text("ALTER TABLE safety_incident_action_due_date_revisions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_action_assignment_events DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_incident_action_assignment_events WHERE incident_id = :incident_id"), {"incident_id": incident_id})
+        db.execute(text("ALTER TABLE safety_incident_action_assignment_events ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
@@ -1826,7 +1828,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     premature_reclose = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "closed",
-        "event_at": (now + timedelta(minutes=14)).isoformat(),
+        "event_at": (now + timedelta(seconds=90)).isoformat(),
         "details": "Attempt to close without a new review.",
     }, headers=api_context["headers"])
     assert premature_reclose.status_code == 409, premature_reclose.text
@@ -1845,7 +1847,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     reclosed = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "closed",
-        "event_at": (now + timedelta(minutes=15)).isoformat(),
+        "event_at": (now + timedelta(seconds=95)).isoformat(),
         "details": "Close after the reopened investigation review.",
     }, headers=api_context["headers"])
     assert reclosed.status_code == 200, reclosed.text
