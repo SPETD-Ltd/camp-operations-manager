@@ -524,7 +524,7 @@ def api_context():
         db.execute(delete(OperationalMilestone).where(OperationalMilestone.company_id == company_id))
         db.execute(delete(OperationalActivity).where(OperationalActivity.company_id == company_id))
         db.execute(delete(OperationalWorkStage).where(OperationalWorkStage.company_id == company_id))
-        db.execute(delete(OperationalPlanRevision).where(OperationalPlanRevision.company_id == company_id))
+        delete_guarded(OperationalPlanRevision, "operational_plan_revisions")
         db.execute(delete(OperationalPlan).where(OperationalPlan.company_id == company_id))
         db.execute(delete(ProjectManagementDecision).where(ProjectManagementDecision.company_id == company_id))
         delete_guarded(ProjectPriorityHistory, "project_priority_history")
