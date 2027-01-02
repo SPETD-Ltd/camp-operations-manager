@@ -2437,7 +2437,7 @@ def change_safety_hazard_status(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    hazard = _hazard_or_404(db, company_id, hazard_id)
+    hazard = _hazard_or_404(db, company_id, hazard_id, lock=True)
     allowed = {
         "reported": {"acknowledged", "immediate_action", "under_assessment"},
         "acknowledged": {"immediate_action", "under_assessment", "action_assigned"},
