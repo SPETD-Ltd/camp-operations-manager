@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models import (
     AuthorisationDefinition, CompetencyDefinition, Employee,
     EmployeeCompetencyAssessment, EmployeeOperationalAuthorisation,
+    EmployeeAuthorisationEvent,
     OperationalTask, Project, Site, TrainingProgram, TrainingSession,
     TrainingParticipation, TrainingSessionAttendance, SupervisedWorkRecord,
     TrainingProgramEvent, TrainingParticipationEvent,
@@ -73,6 +74,56 @@ def _programme(db: Session, company_id: UUID, programme_id: UUID, *, lock=False)
     if programme is None:
         raise HTTPException(status_code=404, detail="Training programme not found.")
     return programme
+
+
+def _authorisation_covers_work_interval(
+    db: Session,
+    authorisation: EmployeeOperationalAuthorisation,
+    start_date,
+    end_date,
+) -> bool:
+    """Evaluate the supervisor's authorisation state over the recorded work dates.
+
+    The current status is not a historical verdict: a later suspension or
+    withdrawal must not invalidate work completed while the grant was active.
+    Conversely, a suspension or withdrawal inside the work interval invalidates
+    the claimed supervision period.
+    """
+    if start_date < authorisation.effective_start_date:
+        return False
+    if authorisation.expiry_date is not None and end_date > authorisation.expiry_date:
+        return False
+
+    events = db.scalars(
+        select(EmployeeAuthorisationEvent)
+        .where(
+            EmployeeAuthorisationEvent.company_id == authorisation.company_id,
+            EmployeeAuthorisationEvent.employee_id == authorisation.employee_id,
+            EmployeeAuthorisationEvent.authorisation_id == authorisation.id,
+        )
+        .order_by(
+            EmployeeAuthorisationEvent.effective_date,
+            EmployeeAuthorisationEvent.event_at,
+            EmployeeAuthorisationEvent.id,
+        )
+    ).all()
+    if not events:
+        return authorisation.status == "active"
+
+    status_as_of_start = None
+    for event in events:
+        if event.effective_date <= start_date:
+            if event.event_type in ("granted", "restored"):
+                status_as_of_start = "active"
+            else:
+                status_as_of_start = event.event_type
+        elif (
+            event.event_type in ("suspended", "withdrawn")
+            and event.effective_date <= end_date
+        ):
+            return False
+
+    return status_as_of_start == "active"
 
 
 @router.get(
@@ -462,15 +513,15 @@ def create_supervised_work(
         EmployeeOperationalAuthorisation.id == payload.supervisor_authorisation_id,
         EmployeeOperationalAuthorisation.company_id == company_id,
         EmployeeOperationalAuthorisation.employee_id == supervisor.id,
-    ))
+    ).with_for_update())
     if authorisation is None:
         raise HTTPException(status_code=422, detail="The supervisor authorisation must belong to the nominated supervisor.")
     work_date = payload.starts_at.date()
     work_end_date = payload.ends_at.date()
-    if authorisation.status != "active" or authorisation.effective_start_date > work_date or (
-        authorisation.expiry_date is not None and authorisation.expiry_date < work_end_date
+    if not _authorisation_covers_work_interval(
+        db, authorisation, work_date, work_end_date
     ):
-        raise HTTPException(status_code=409, detail="The supervisor authorisation was not effective for the recorded work period.")
+        raise HTTPException(status_code=409, detail="The supervisor authorisation was not active for the full recorded work period.")
     definition = db.scalar(select(AuthorisationDefinition).where(
         AuthorisationDefinition.id == authorisation.authorisation_definition_id,
         AuthorisationDefinition.company_id == company_id,
