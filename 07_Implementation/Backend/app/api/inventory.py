@@ -635,11 +635,16 @@ def create_inventory_tool_custody_handover(
         {"company_id": str(company_id), "project_id": str(payload.project_id)},
     )
 
-    people = db.scalars(select(Employee).where(
-        Employee.company_id == company_id,
-        Employee.id.in_((payload.outgoing_employee_id, payload.incoming_employee_id)),
-        Employee.is_active.is_(True),
-    )).all()
+    people = db.scalars(
+        select(Employee)
+        .where(
+            Employee.company_id == company_id,
+            Employee.id.in_((payload.outgoing_employee_id, payload.incoming_employee_id)),
+            Employee.is_active.is_(True),
+        )
+        .order_by(Employee.id)
+        .with_for_update()
+    ).all()
     if len(people) != 2:
         raise HTTPException(status_code=422, detail="Both outgoing and incoming custodians must be active employees of this company.")
 
@@ -772,6 +777,22 @@ def acknowledge_inventory_tool_custody_handover(
     )
     if handover.status != "pending":
         raise HTTPException(status_code=409, detail="Only a pending tool custody handover can be acknowledged.")
+    custodians = db.scalars(
+        select(Employee)
+        .where(
+            Employee.company_id == company_id,
+            Employee.id.in_((handover.outgoing_employee_id, handover.incoming_employee_id)),
+        )
+        .order_by(Employee.id)
+        .with_for_update()
+    ).all()
+    custodians_by_id = {employee.id: employee for employee in custodians}
+    if (
+        len(custodians_by_id) != 2
+        or not custodians_by_id[handover.outgoing_employee_id].is_active
+        or not custodians_by_id[handover.incoming_employee_id].is_active
+    ):
+        raise HTTPException(status_code=409, detail="Both outgoing and incoming custodians must remain active employees until the handover is acknowledged.")
     if handover.created_by_user_id == auth.user.id:
         raise HTTPException(status_code=403, detail="The user who prepared the handover cannot acknowledge acceptance of the same handover.")
     incoming_team_clerk_appointment = db.scalar(
