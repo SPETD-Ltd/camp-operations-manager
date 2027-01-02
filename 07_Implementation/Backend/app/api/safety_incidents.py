@@ -88,6 +88,7 @@ from app.schemas.safety_incident import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on, require_employee_employment_interval
 from app.request_context import get_client_ip
 
 
@@ -246,16 +247,21 @@ def create_safety_incident(
         .with_for_update()
     ).all()
     employees_by_id = {employee.id: employee for employee in locked_employees}
-    if (
-        payload.reported_by_employee_id not in employees_by_id
-        or not employees_by_id[payload.reported_by_employee_id].is_active
-    ):
-        raise HTTPException(status_code=404, detail="Active reporting employee not found in this company.")
-    if payload.assigned_to_employee_id is not None and (
-        payload.assigned_to_employee_id not in employees_by_id
-        or not employees_by_id[payload.assigned_to_employee_id].is_active
-    ):
-        raise HTTPException(status_code=404, detail="Active assigned employee not found in this company.")
+    reporter = employees_by_id.get(payload.reported_by_employee_id)
+    if reporter is None:
+        raise HTTPException(status_code=404, detail="Reporting employee not found in this company.")
+    require_employee_employment_on(
+        db, reporter, payload.reported_at.date(),
+        detail="The reporting employee must be employed on the recorded report date.",
+    )
+    if payload.assigned_to_employee_id is not None:
+        assignee = employees_by_id.get(payload.assigned_to_employee_id)
+        if assignee is None:
+            raise HTTPException(status_code=404, detail="Assigned employee not found in this company.")
+        require_employee_employment_on(
+            db, assignee, payload.reported_at.date(),
+            detail="The assigned employee must be employed when the incident is assigned.",
+        )
     _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
     _require_company_reference(db, Project, payload.project_id, company_id, "Project")
     _require_company_reference(db, ProjectLocation, payload.project_location_id, company_id, "Project location")
@@ -666,11 +672,14 @@ def assign_safety_incident(
             select(Employee).where(
                 Employee.id == payload.assigned_to_employee_id,
                 Employee.company_id == company_id,
-                Employee.is_active.is_(True),
             ).with_for_update()
         )
         if assignee is None:
-            raise HTTPException(status_code=404, detail="Active assigned employee not found in this company.")
+            raise HTTPException(status_code=404, detail="Assigned employee not found in this company.")
+        require_employee_employment_on(
+            db, assignee, payload.event_at.date(),
+            detail="The assignee must be employed on the incident assignment date.",
+        )
     previous_assignee_id = incident.assigned_to_employee_id
     if previous_assignee_id == payload.assigned_to_employee_id:
         raise HTTPException(status_code=409, detail="The incident is already assigned to this employee.")
@@ -1137,11 +1146,14 @@ def create_safety_incident_action(
             select(Employee).where(
                 Employee.id == payload.assigned_to_employee_id,
                 Employee.company_id == company_id,
-                Employee.is_active.is_(True),
             ).with_for_update()
         )
         if assignee is None:
-            raise HTTPException(status_code=404, detail="Active assigned employee not found in this company.")
+            raise HTTPException(status_code=404, detail="Assigned employee not found in this company.")
+        require_employee_employment_interval(
+            db, assignee, payload.event_at.date(), payload.due_at.date(),
+            detail="The corrective-action assignment must fall within the assignee's recorded employment period.",
+        )
     latest_event_at = db.scalar(
         select(SafetyIncidentEvent.event_at).where(
             SafetyIncidentEvent.company_id == company_id,
@@ -1232,10 +1244,13 @@ def create_safety_incident_action_progress(
     reporter = db.scalar(select(Employee).where(
         Employee.id == payload.reported_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if reporter is None:
-        raise HTTPException(status_code=404, detail="Active progress-reporting employee not found in this company.")
+        raise HTTPException(status_code=404, detail="Progress-reporting employee not found in this company.")
+    require_employee_employment_on(
+        db, reporter, payload.progress_at.date(),
+        detail="The progress reporter must be employed on the recorded progress date.",
+    )
     latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
         SafetyIncidentEvent.company_id == company_id,
         SafetyIncidentEvent.incident_id == incident_id,
@@ -1348,10 +1363,13 @@ def transition_safety_incident_action(
         completing_employee = db.scalar(select(Employee).where(
             Employee.id == payload.completed_by_employee_id,
             Employee.company_id == company_id,
-            Employee.is_active.is_(True),
         ).with_for_update())
         if completing_employee is None:
-            raise HTTPException(status_code=404, detail="Active completing employee not found in this company.")
+            raise HTTPException(status_code=404, detail="Completing employee not found in this company.")
+        require_employee_employment_on(
+            db, completing_employee, payload.event_at.date(),
+            detail="The completing employee must be employed on the recorded completion date.",
+        )
         action.completed_at = payload.event_at
         action.completed_by_employee_id = completing_employee.id
         action.completion_notes = payload.completion_notes
@@ -1418,13 +1436,16 @@ def reassign_safety_incident_action(
     if latest_event_at is not None and payload.event_at < latest_event_at:
         raise HTTPException(status_code=422, detail="Assignment event cannot precede the latest incident timeline event.")
     if payload.new_employee_id is not None:
-        employee = db.scalar(select(Employee.id).where(
+        employee = db.scalar(select(Employee).where(
             Employee.id == payload.new_employee_id,
             Employee.company_id == company_id,
-            Employee.is_active.is_(True),
         ).with_for_update())
         if employee is None:
-            raise HTTPException(status_code=404, detail="Active assignee not found in this company.")
+            raise HTTPException(status_code=404, detail="Assignee not found in this company.")
+        require_employee_employment_interval(
+            db, employee, payload.event_at.date(), action.due_at.date(),
+            detail="The corrective-action assignment must fall within the assignee's recorded employment period.",
+        )
     previous_employee_id = action.assigned_to_employee_id
     if previous_employee_id == payload.new_employee_id:
         raise HTTPException(status_code=409, detail="Corrective action is already assigned to that employee.")
@@ -1590,10 +1611,13 @@ def create_safety_incident_action_verification(
     verifier = db.scalar(select(Employee).where(
         Employee.id == payload.verified_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if verifier is None:
-        raise HTTPException(status_code=404, detail="Active verification employee not found in this company.")
+        raise HTTPException(status_code=404, detail="Verification employee not found in this company.")
+    require_employee_employment_on(
+        db, verifier, payload.verified_at.date(),
+        detail="The verifier must be employed on the recorded verification date.",
+    )
     if action.assigned_to_employee_id == payload.verified_by_employee_id:
         raise HTTPException(status_code=409, detail="The corrective action assignee cannot independently verify its effectiveness.")
     latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
@@ -1996,10 +2020,13 @@ def create_safety_incident_closure_review(
     reviewer = db.scalar(select(Employee).where(
         Employee.id == payload.reviewer_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if reviewer is None:
-        raise HTTPException(status_code=404, detail="Active closure reviewer not found in this company.")
+        raise HTTPException(status_code=404, detail="Closure reviewer not found in this company.")
+    require_employee_employment_on(
+        db, reviewer, payload.event_at.date(),
+        detail="The closure reviewer must be employed on the recorded review date.",
+    )
     latest_reopening_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
         SafetyIncidentEvent.company_id == company_id,
         SafetyIncidentEvent.incident_id == incident_id,
