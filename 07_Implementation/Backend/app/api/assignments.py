@@ -175,12 +175,6 @@ def create_assignment(
         db, auth, employee, values, "assignments.manage"
     )
 
-    if not employee.is_active:
-        raise HTTPException(
-            status_code=409,
-            detail="An inactive employee cannot receive a new assignment.",
-        )
-
     require_employee_employment_interval(
         db,
         employee,
