@@ -20,7 +20,7 @@ def test_alembic_revision_history_has_one_head():
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["c3a7f9d2e6b1"]
+    assert script.get_heads() == ["e4b1d7c9a6f2"]
 
 
 def test_safety_incident_event_type_model_and_database_constraints_match():
@@ -121,4 +121,14 @@ def test_inventory_location_scope_denial_is_normalized_to_not_found(monkeypatch)
         )
     assert error.value.status_code == 404
     assert error.value.detail == "Stock count not found."
+
+def test_submitted_operational_plan_revisions_reject_truncate():
+    with engine.connect() as connection:
+        savepoint = connection.begin_nested()
+        try:
+            with pytest.raises(DBAPIError) as error:
+                connection.execute(text("TRUNCATE TABLE operational_plan_revisions"))
+            assert "cannot be truncated" in str(error.value).lower()
+        finally:
+            savepoint.rollback()
 
