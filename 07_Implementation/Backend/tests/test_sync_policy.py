@@ -4276,3 +4276,62 @@ def test_employment_history_replica_projections_exclude_private_reason_and_actor
     assert SYNC_ENTITY_POLICIES["employment_period"].inbound_enabled is False
     assert SYNC_ENTITY_POLICIES["employment_status_event"].android_enabled is False
     assert SYNC_ENTITY_POLICIES["employment_status_event"].inbound_enabled is False
+
+
+def test_sync_delivery_ledger_database_checks_reject_invalid_entries(api_context):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import SyncDeviceDeliveryEntry
+    from app.services.sync_outbox import record_sync_outbox_event
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        project = Project(
+            company_id=company_id,
+            code="LEDGER-CHECKS",
+            name="Delivery ledger constraint test",
+        )
+        db.add(project)
+        db.flush()
+        event = record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=project.id,
+            operation_type="create",
+            payload={"name": project.name},
+            actor_user_id=auth.user.id,
+        )
+        db.flush()
+
+        valid_values = {
+            "device_id": device.id,
+            "company_id": company_id,
+            "delivery_sequence": 1,
+            "outbox_event_id": event.id,
+            "company_revision": event.company_revision,
+            "entity_type": "project",
+            "entity_id": project.id,
+            "entity_revision": 1,
+            "operation_type": "create",
+            "is_tombstone": False,
+            "schema_version": 1,
+            "payload": {"name": project.name},
+            "policy_epoch": 1,
+        }
+        invalid_overrides = [
+            {"delivery_sequence": 0},
+            {"company_revision": 0},
+            {"entity_revision": 0},
+            {"schema_version": 0},
+            {"operation_type": "upsert"},
+            {"is_tombstone": True},
+        ]
+        for overrides in invalid_overrides:
+            with pytest.raises(IntegrityError):
+                with db.begin_nested():
+                    db.add(SyncDeviceDeliveryEntry(**(valid_values | overrides)))
+                    db.flush()
+        db.commit()
