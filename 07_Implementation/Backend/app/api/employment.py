@@ -412,7 +412,7 @@ def close_employment_period(
     )
     current_approved_revision_ids = select(
         latest_live_revisions.c.revision_id
-    ).where(latest_approved_revisions.c.revision_rank == 1)
+    ).where(latest_live_revisions.c.revision_rank == 1)
     for work_model in (
         OperationalWorkStage,
         OperationalActivity,
