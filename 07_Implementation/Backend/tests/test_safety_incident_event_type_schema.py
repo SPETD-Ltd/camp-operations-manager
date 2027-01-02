@@ -22,7 +22,7 @@ def test_alembic_migration_graph_has_one_head():
     config_path = Path(__file__).resolve().parents[1] / "alembic.ini"
     script = ScriptDirectory.from_config(Config(str(config_path)))
 
-    assert script.get_heads() == ["e3b7a9c2d5f1"]
+    assert script.get_heads() == ["f4a8c2d6e9b1"]
 
 
 def test_safety_incident_event_check_matches_database_and_model():
