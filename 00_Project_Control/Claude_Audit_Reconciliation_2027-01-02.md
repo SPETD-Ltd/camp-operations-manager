@@ -647,3 +647,12 @@ These existing distinctions must be preserved. In particular, the stock-count/ad
 The current audit branch itself still has the publication pattern Claude identified: `Replica_Engine/camp_replica/backup.py` (SHA `b2f581520fd564b441cef3522535ae09d9566b18`) publishes with `os.link` at line 176, and `restore.py` (SHA `18eb49bca27dfece5467ddc33732ede2512563f5`) publishes with `os.link` at line 375. Both mask generic publication failures behind `ReplicaBackupError(... ) from None`. The finding is therefore **still present on the current chain tip**.
 
 The separate `feat/backup-publication-hardening` branch improves the backup-side publication with `os.replace`, but is divergent from the current audit branch and contains no restore.py at that point. The later `fix/restore-installed-snapshot-integrity` and `fix/replica-restore-sidecar-cleanup-failure` restore branches still use hard-link publication and suppress the underlying exception. No complete cross-platform backup-and-restore publication correction has been integrated. Keep CLAUDE-015 open and treat backup/restore publication on removable filesystems, plus Windows support under DEC-083, as a dedicated replica-engine release gate. No replica code was changed during this audit pass.
+
+
+## CLAUDE-018 and Phase 4 follow-up
+
+- Current audit branch migration `f1a7c9d3e620` provides the four CHECK constraints identified by Claude; local `alembic heads` confirms one head, `b8d2f4a6c910`.
+- Added direct database rejection tests for all four CLAUDE-018 constraints plus the existing positive delivery-sequence constraint. Full `tests/test_sync_policy.py` passed: **101 passed in 67.14s**.
+- The only secret-like literal identified by Claude was a test-only password in `test_sync.py`; replaced it with `secrets.token_urlsafe(32)`. The specific sync membership-isolation test passed and the complete sync-policy module passed afterward.
+- The delivery ledger is intentionally purged on scope/policy invalidation and snapshot replacement. Its missing append-only trigger is therefore not a defect; it is not a permanent historical event table.
+- CLAUDE-015 remains open on the current chain tip. Backup and restore still use `os.link` and suppress generic publication errors. Off-chain branch improvements do not yet provide a complete, integrated cross-platform restore solution.
