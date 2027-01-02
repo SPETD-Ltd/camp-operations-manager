@@ -656,3 +656,10 @@ The separate `feat/backup-publication-hardening` branch improves the backup-side
 - The only secret-like literal identified by Claude was a test-only password in `test_sync.py`; replaced it with `secrets.token_urlsafe(32)`. The specific sync membership-isolation test passed and the complete sync-policy module passed afterward.
 - The delivery ledger is intentionally purged on scope/policy invalidation and snapshot replacement. Its missing append-only trigger is therefore not a defect; it is not a permanent historical event table.
 - CLAUDE-015 remains open on the current chain tip. Backup and restore still use `os.link` and suppress generic publication errors. Off-chain branch improvements do not yet provide a complete, integrated cross-platform restore solution.
+
+
+## Migration and append-only regression follow-up
+
+- The Alembic head assertion had pinned the former head `d9f4a6c2e810`; the actual current single head is `b8d2f4a6c910`. The test now asserts the invariant `len(get_heads()) == 1`, avoiding another stale revision pin.
+- The previous append-only test used `UPDATE ... WHERE false` and `DELETE ... WHERE false`. Because the database protections are row-level UPDATE/DELETE triggers, those statements affect no rows and correctly do not invoke the triggers. Replaced the invalid probe with checks against PostgreSQL's trigger catalog for UPDATE/DELETE and TRUNCATE guards and their exception-raising function definitions.
+- Full `tests/test_migration_integrity.py`: **11 passed**.
