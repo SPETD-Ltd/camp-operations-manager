@@ -19,7 +19,9 @@ TABLES = (
     "machinery_lifecycle_events",
     "machinery_location_events",
     "machinery_operational_status_events",
+    "machinery_maintenance_labour_entries",
     "machinery_meter_readings",
+    "machinery_repair_progress_events",
 )
 
 
