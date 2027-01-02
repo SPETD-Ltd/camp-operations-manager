@@ -22,6 +22,8 @@ from app.models import (
     OperationalTaskContributor,
     ProjectTeamAppointment,
     SafetyHazard,
+    SafetyIncident,
+    SafetyIncidentAction,
     Site,
     Department,
     Project,
@@ -391,6 +393,44 @@ def close_employment_period(
             detail=(
                 "The employee remains assigned to an unresolved safety hazard. "
                 "Reassign or resolve the hazard before closing employment."
+            ),
+        )
+
+    assigned_incident = db.scalar(
+        select(SafetyIncident.id)
+        .where(
+            SafetyIncident.company_id == employee.company_id,
+            SafetyIncident.assigned_to_employee_id == employee.id,
+            SafetyIncident.status.not_in(("resolved", "closed")),
+        )
+        .order_by(SafetyIncident.id)
+        .limit(1)
+    )
+    if assigned_incident is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains assigned to an unresolved safety incident. "
+                "Reassign or resolve the incident before closing employment."
+            ),
+        )
+
+    assigned_corrective_action = db.scalar(
+        select(SafetyIncidentAction.id)
+        .where(
+            SafetyIncidentAction.company_id == employee.company_id,
+            SafetyIncidentAction.assigned_to_employee_id == employee.id,
+            SafetyIncidentAction.status.in_(("open", "in_progress")),
+        )
+        .order_by(SafetyIncidentAction.id)
+        .limit(1)
+    )
+    if assigned_corrective_action is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains assigned to an open safety corrective action. "
+                "Reassign or complete/cancel the action before closing employment."
             ),
         )
 
