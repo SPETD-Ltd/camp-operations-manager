@@ -370,6 +370,12 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 - A reusable project location could previously have its `site_id` changed after being assigned to projects, silently reclassifying the site context of existing and historical assignments. The update route now rejects site changes once any assignment history exists; a new location record is required. Coordinate edits remain supported and continue to clear prior coordinate verification.
 - Added a regression covering the assigned-location site-change rejection. The focused project-plan/location batch passed **2 tests in 17.55s** with `DATABASE SAFETY CHECK PASSED`.
 
+## Inbound synchronisation policy defaults fail closed
+
+- `SyncEntityPolicy.inbound_enabled` now defaults to `False`. Only the explicitly approved `employee` and `project` entity policies opt in to inbound processing; adding a new policy cannot silently enable inbound writes. This preserves the existing per-entity inbound allow-list while making future policy additions fail closed.
+- Updated sync regressions so Android delivery-entitlement tests explicitly enable the project policy only within that test, and employee scope-refresh coverage follows the employment-period separation/rehire lifecycle rather than the retired identity deactivate/reactivate flow.
+- The complete `tests/test_sync_policy.py` selection passed **100/100 in 89.25s** with `DATABASE SAFETY CHECK PASSED`.
+
 ## Separate Claude hardening branch reconciliation
 
 - The separate `audit/claude-hardening-2027-01` branch is **53 commits ahead and 392 behind** the current `fix/stock-issue-employment-eligibility-test` branch. It is a divergent historical branch, not a safe merge candidate. No cherry-pick or merge was performed.
