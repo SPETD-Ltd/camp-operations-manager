@@ -25,6 +25,7 @@ from app.models import (
     OperationalWorkStage,
     OperationalActivity,
     OperationalMilestone,
+    InventoryToolAsset,
     ProjectTeamAppointment,
     SafetyHazard,
     SafetyIncident,
@@ -451,6 +452,26 @@ def close_employment_period(
             detail=(
                 "The employee remains assigned to an unresolved safety hazard. "
                 "Reassign or resolve the hazard before closing employment."
+            ),
+        )
+
+    outstanding_tool_asset = db.scalar(
+        select(InventoryToolAsset.id)
+        .where(
+            InventoryToolAsset.company_id == employee.company_id,
+            InventoryToolAsset.current_custodian_employee_id == employee.id,
+            InventoryToolAsset.status.in_(("issued", "missing")),
+        )
+        .order_by(InventoryToolAsset.id)
+        .limit(1)
+    )
+    if outstanding_tool_asset is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains the recorded custodian of an issued or "
+                "missing company tool. Complete the tool return or custody "
+                "handover/investigation before closing employment."
             ),
         )
 
