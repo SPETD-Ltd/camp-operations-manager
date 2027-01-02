@@ -3859,16 +3859,26 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     )
     assert ended.status_code == 200, ended.text
 
-    deactivated = client.post(
-        f"/api/v1/employees/{employee_id}/deactivate",
+    closed = client.post(
+        f"/api/v1/employees/{employee_id}/employment-periods/close",
+        json={
+            "status": "resigned",
+            "effective_date": date.today().isoformat(),
+            "reason": "Test employment period closure",
+        },
         headers=headers,
     )
-    assert deactivated.status_code == 200, deactivated.text
-    reactivated = client.post(
-        f"/api/v1/employees/{employee_id}/reactivate",
+    assert closed.status_code == 200, closed.text
+    rehired = client.post(
+        f"/api/v1/employees/{employee_id}/rehire",
+        json={
+            "site_id": str(first_site_id),
+            "position_id": str(position_id),
+            "start_date": (date.today() + timedelta(days=1)).isoformat(),
+        },
         headers=headers,
     )
-    assert reactivated.status_code == 200, reactivated.text
+    assert rehired.status_code == 201, rehired.text
 
     with SessionLocal() as db:
         events = db.scalars(
