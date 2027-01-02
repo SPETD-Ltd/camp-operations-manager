@@ -17162,12 +17162,17 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
     with SessionLocal() as db:
         version = db.get(DocumentVersion, version_id)
         assert version is not None
+        version.upload_status = "uploading"
+        db.flush()
         version.mime_type = "image/jpeg"
         version.file_size_bytes = 4096
         version.sha256_checksum = "b" * 64
-        version.upload_status = "verified"
         version.uploaded_by_user_id = user_id
         version.uploaded_at = now
+        version.upload_status = "quarantined"
+        db.flush()
+        version.upload_status = "verified"
+        db.flush()
 
         location = DocumentStorageLocation(
             company_id=company_id,
@@ -17195,6 +17200,14 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
             last_verified_at=now,
         ))
         db.commit()
+
+    from sqlalchemy.exc import DBAPIError
+
+    with SessionLocal() as db:
+        version = db.get(DocumentVersion, version_id)
+        version.original_filename = "tampered-original-filename.jpg"
+        with pytest.raises(DBAPIError):
+            db.commit()
 
     payload = {
         "document_version_id": str(version_id),
