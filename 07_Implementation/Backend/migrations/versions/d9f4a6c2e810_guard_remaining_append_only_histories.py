@@ -40,9 +40,18 @@ APPEND_ONLY_TABLES = (
 )
 
 
+TRUNCATE_ALREADY_GUARDED = {
+    "sync_outbox_events",
+    "attendance_review_events",
+    "overtime_review_events",
+    "document_scan_attempts",
+}
+
+
 def upgrade() -> None:
     # Some histories already had row-level UPDATE/DELETE triggers. Statement
-    # guards also reject no-op mutations, and TRUNCATE needs its own trigger.
+    # guards also reject no-op mutations. Four tables already received
+    # TRUNCATE guards in f2b8d4a6c910.
     for table in APPEND_ONLY_TABLES:
         op.execute(
             f"CREATE TRIGGER trg_auditguard_{table}_write "
@@ -50,19 +59,21 @@ def upgrade() -> None:
             "FOR EACH STATEMENT "
             "EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
         )
-        op.execute(
-            f"CREATE TRIGGER trg_auditguard_{table}_truncate "
-            f"BEFORE TRUNCATE ON {table} "
-            "FOR EACH STATEMENT "
-            "EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
-        )
+        if table not in TRUNCATE_ALREADY_GUARDED:
+            op.execute(
+                f"CREATE TRIGGER trg_auditguard_{table}_truncate "
+                f"BEFORE TRUNCATE ON {table} "
+                "FOR EACH STATEMENT "
+                "EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
+            )
 
 
 def downgrade() -> None:
     for table in APPEND_ONLY_TABLES:
-        op.execute(
-            f"DROP TRIGGER IF EXISTS trg_auditguard_{table}_truncate ON {table}"
-        )
+        if table not in TRUNCATE_ALREADY_GUARDED:
+            op.execute(
+                f"DROP TRIGGER IF EXISTS trg_auditguard_{table}_truncate ON {table}"
+            )
         op.execute(
             f"DROP TRIGGER IF EXISTS trg_auditguard_{table}_write ON {table}"
         )
