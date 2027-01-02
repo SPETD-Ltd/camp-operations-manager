@@ -1175,6 +1175,7 @@ def test_employee_from_another_company_is_not_visible(
             employee_number="OTHER-001",
             first_name="Private",
             last_name="Employee",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -2388,6 +2389,7 @@ def assignment_records(api_context):
             employee_number=f"E-{suffix}",
             first_name="Test",
             last_name="Employee",
+            employment_legacy_compatibility=True,
         )
         employment_period = EmploymentPeriod(
             company_id=company_id,
@@ -3773,6 +3775,7 @@ def test_attendance_rejects_assignment_owned_by_another_employee(
             employee_number=f"OTHER-{uuid.uuid4().hex[:10].upper()}",
             first_name="Other",
             last_name="Employee",
+            employment_legacy_compatibility=True,
         )
         db.add(other_employee)
         db.flush()
@@ -5878,6 +5881,7 @@ def test_project_team_appointments_are_date_ranged_and_audited(
             first_name="Test",
             last_name="Leader",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         clerk = Employee(
             company_id=uuid.UUID(test_company["id"]),
@@ -5885,6 +5889,7 @@ def test_project_team_appointments_are_date_ranged_and_audited(
             first_name="Test",
             last_name="Clerk",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add_all([leader, clerk])
         db.flush()
@@ -6011,6 +6016,7 @@ def test_project_team_appointments_require_separate_permissions(api_context):
             first_name="Permission",
             last_name="Test",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -6121,6 +6127,7 @@ def test_project_team_appointments_enforce_exact_project_scope(api_context):
             first_name="Project",
             last_name="Scoped",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -6189,6 +6196,7 @@ def test_project_lifecycle_requires_team_leader_and_preserves_history(api_contex
             first_name="Lifecycle",
             last_name="Leader",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -6717,6 +6725,7 @@ def test_project_team_handover_is_atomic_audited_and_acknowledged(api_context):
             first_name="Outgoing",
             last_name="Leader",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         incoming_employee = Employee(
             company_id=uuid.UUID(company_id),
@@ -6724,6 +6733,7 @@ def test_project_team_handover_is_atomic_audited_and_acknowledged(api_context):
             first_name="Incoming",
             last_name="Leader",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add_all([outgoing_employee, incoming_employee])
         db.flush()
@@ -6855,6 +6865,7 @@ def test_project_team_handover_records_unavailable_outgoing_person(api_context):
             first_name="Former",
             last_name="Employee",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         incoming_employee = Employee(
             company_id=uuid.UUID(company_id),
@@ -6862,6 +6873,7 @@ def test_project_team_handover_records_unavailable_outgoing_person(api_context):
             first_name="Replacement",
             last_name="Employee",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add_all([outgoing_employee, incoming_employee])
         db.commit()
@@ -7065,6 +7077,7 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
             first_name="Plan",
             last_name="Leader",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         support_employee = Employee(
@@ -7073,6 +7086,7 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
             first_name="Support",
             last_name="Worker",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(support_employee)
         position = Position(
@@ -10782,6 +10796,7 @@ def test_gm_delta_resolves_task_contributor_for_recipient_and_redacts_actor(
             first_name="Sync",
             last_name="Worker",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -11138,10 +11153,12 @@ def test_machinery_project_and_operator_assignments_require_valid_links(api_cont
         operator = Employee(
             company_id=company_id, employee_number="LAB901",
             first_name="Operator", last_name="One", is_active=True,
+            employment_legacy_compatibility=True,
         )
         trainee = Employee(
             company_id=company_id, employee_number="LAB902",
             first_name="Trainee", last_name="Two", is_active=True,
+            employment_legacy_compatibility=True,
         )
         project_one = Project(
             company_id=company_id, code="MACH-P1", name="Machinery project one",
@@ -11406,10 +11423,12 @@ def test_machinery_inspection_defect_breakdown_and_repair_integrity(api_context)
         inspector = Employee(
             company_id=company_id, employee_number="WORK-EMP-01",
             first_name="Workshop", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         mechanic = Employee(
             company_id=company_id, employee_number="WORK-EMP-02",
             first_name="Workshop", last_name="Mechanic",
+            employment_legacy_compatibility=True,
         )
         db.add_all([asset, other_asset, inspector, mechanic])
         db.flush()
@@ -11564,6 +11583,7 @@ def test_safety_hazard_stop_work_restriction_and_machine_status_integrity(api_co
         reporter = Employee(
             company_id=company_id, employee_number="SAFE-EMP-01",
             first_name="Safety", last_name="Reporter",
+            employment_legacy_compatibility=True,
         )
         db.add_all([asset, reporter])
         db.flush()
@@ -11784,6 +11804,7 @@ def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
         receiver = Employee(
             company_id=company_id, employee_number="INV-RECEIVER-01",
             first_name="Inventory", last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         db.add_all([workshop, bolts, diesel, receiver])
         db.flush()
@@ -12022,6 +12043,7 @@ def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
         counter = Employee(
             company_id=company_id, employee_number="INV-COUNT-01",
             first_name="Stock", last_name="Counter",
+            employment_legacy_compatibility=True,
         )
         db.add(counter)
         db.flush()
@@ -12066,6 +12088,7 @@ def test_inventory_receipts_stock_requests_and_location_reorder_thresholds(api_c
         receiver = Employee(
             company_id=company_id, employee_number="INV-WORKFLOW-01",
             first_name="Inventory", last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         db.add_all([item, location, receiver])
         db.flush()
@@ -12622,12 +12645,14 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
             employee_number="INV-API-RECEIVER-01",
             first_name="Stock",
             last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         storekeeper_employee = Employee(
             company_id=uuid.UUID(company_id),
             employee_number="INV-API-STOREKEEPER-01",
             first_name="Warehouse",
             last_name="Storekeeper",
+            employment_legacy_compatibility=True,
         )
         db.add_all([receiver, storekeeper_employee])
         db.flush()
@@ -14514,6 +14539,7 @@ def test_inventory_permissions_are_separated_and_legacy_grants_do_not_bypass(api
             employee_number=f"PERM-{uuid.uuid4().hex[:10].upper()}",
             first_name="Permission",
             last_name="Requester",
+            employment_legacy_compatibility=True,
         )
         item = InventoryItem(
             company_id=uuid.UUID(company_id),
@@ -14692,6 +14718,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             employee_number=f"TOOL-REG-{uuid.uuid4().hex[:8].upper()}",
             first_name="Tool",
             last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         db.add(receiver)
         incoming_employee = Employee(
@@ -14699,6 +14726,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             employee_number=f"TOOL-IN-{uuid.uuid4().hex[:8].upper()}",
             first_name="Incoming",
             last_name="Team Clerk",
+            employment_legacy_compatibility=True,
         )
         db.add(incoming_employee)
         project = Project(
@@ -14994,6 +15022,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             employee_number=f"TOOL-STORE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Warehouse",
             last_name="Storekeeper",
+            employment_legacy_compatibility=True,
         )
         db.add(storekeeper_employee)
         db.commit()
@@ -15782,6 +15811,7 @@ def test_project_scoped_inventory_request_creation_is_limited_to_assigned_projec
             employee_number=f"REQ-SCOPE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Project",
             last_name="Requester",
+            employment_legacy_compatibility=True,
         )
         item = InventoryItem(
             company_id=company_id,
@@ -15856,12 +15886,14 @@ def test_inventory_project_mutations_require_project_action_permission(api_conte
             employee_number=f"AUTH-OUT-{uuid.uuid4().hex[:8].upper()}",
             first_name="Outgoing",
             last_name="Custodian",
+            employment_legacy_compatibility=True,
         )
         incoming = Employee(
             company_id=company_id,
             employee_number=f"AUTH-IN-{uuid.uuid4().hex[:8].upper()}",
             first_name="Incoming",
             last_name="Custodian",
+            employment_legacy_compatibility=True,
         )
         db.add_all([project, outgoing, incoming])
         db.commit()
@@ -15937,6 +15969,7 @@ def test_inventory_receipt_transfer_count_and_adjustment_writes_require_distinct
             employee_number=f"AUTH-{uuid.uuid4().hex[:8].upper()}",
             first_name="Authorization",
             last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         db.add_all([item, source, destination, employee])
         db.commit()
@@ -16139,6 +16172,7 @@ def test_inventory_high_impact_writes_enforce_site_scope(api_context):
             employee_number=f"INV-WRITE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Site",
             last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         membership_role = db.scalar(
@@ -16281,6 +16315,7 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
             first_name="Task",
             last_name="Worker",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         support_employee = Employee(
@@ -16289,6 +16324,7 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
             first_name="Support",
             last_name="Worker",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(support_employee)
         position = Position(
@@ -19088,6 +19124,7 @@ def test_concurrent_issues_cannot_exceed_approved_request_quantity(api_context):
             employee_number=f"CONC-{suffix}",
             first_name="Concurrency",
             last_name="Test",
+            employment_legacy_compatibility=True,
         )
         db.add_all([item, location_a, location_b, receiver])
         db.flush()
@@ -19961,7 +19998,7 @@ def test_machinery_maintenance_completion_records_meter_and_next_due(api_context
     with SessionLocal() as db:
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="MAINT-EXEC-01",
-                             first_name="Workshop", last_name="Mechanic")
+                             first_name="Workshop", last_name="Mechanic"employment_legacy_compatibility=True, )
         db.add(employee)
         db.commit()
         employee_id = str(employee.id)
@@ -20032,6 +20069,7 @@ def test_machinery_maintenance_completion_rejects_employee_safety_restriction(ap
             employee_number="MAINT-RESTRICT-01",
             first_name="Workshop",
             last_name="Restricted",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.flush()
@@ -20208,17 +20246,19 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     with SessionLocal() as db:
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="WORKSHOP-EMP-01",
-                             first_name="Workshop", last_name="Mechanic")
+                             first_name="Workshop", last_name="Mechanic"employment_legacy_compatibility=True, )
         db.add(employee)
         db.commit()
         employee_id = str(employee.id)
         inspector = Employee(
             company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
             first_name="Independent", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         operator = Employee(
             company_id=company_id, employee_number="DEFECT-LIFE-OPERATOR-01",
             first_name="Receiving", last_name="Operator",
+            employment_legacy_compatibility=True,
         )
         db.add_all([inspector, operator])
         db.commit()
@@ -20379,7 +20419,7 @@ def test_machinery_breakdown_report_creates_repair_work_order(api_context):
     with SessionLocal() as db:
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="BREAKDOWN-EMP-01",
-                             first_name="Field", last_name="Operator")
+                             first_name="Field", last_name="Operator"employment_legacy_compatibility=True, )
         db.add(employee)
         db.commit()
         employee_id = str(employee.id)
@@ -20428,13 +20468,13 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
     with SessionLocal() as db:
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="BREAKDOWN-HISTORY-EMP-01",
-                             first_name="History", last_name="Operator")
+                             first_name="History", last_name="Operator"employment_legacy_compatibility=True, )
         verifier = Employee(company_id=api_context["company"]["id"],
                             employee_number="BREAKDOWN-HISTORY-VERIFIER-01",
-                            first_name="Independent", last_name="Verifier")
+                            first_name="Independent", last_name="Verifier"employment_legacy_compatibility=True, )
         operator = Employee(company_id=api_context["company"]["id"],
                             employee_number="BREAKDOWN-HISTORY-OPERATOR-01",
-                            first_name="Receiving", last_name="Operator")
+                            first_name="Receiving", last_name="Operator"employment_legacy_compatibility=True, )
         db.add_all([employee, verifier, operator])
         db.commit()
         employee_id = str(employee.id)
@@ -20553,12 +20593,13 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
     with SessionLocal() as db:
         employee = Employee(company_id=api_context["company"]["id"],
                             employee_number="OVERVIEW-EMP-01",
-                            first_name="Overview", last_name="Operator")
+                            first_name="Overview", last_name="Operator"employment_legacy_compatibility=True, )
         db.add(employee)
         db.commit()
         inspector = Employee(
             company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
             first_name="Independent", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         db.add(inspector)
         db.commit()
@@ -20644,7 +20685,7 @@ def test_machinery_repair_mechanic_assignments_and_progress_history(api_context)
     assert asset.status_code == 201, asset.text
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="LABOUR-EMP-01",
-                            first_name="Workshop", last_name="Mechanic")
+                            first_name="Workshop", last_name="Mechanic"employment_legacy_compatibility=True, )
         db.add(employee)
         db.commit()
         employee_id = str(employee.id)
@@ -20716,11 +20757,11 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
 
     with SessionLocal() as db:
         mechanic = Employee(company_id=company_id, employee_number="LABOUR-TIME-EMP-01",
-                            first_name="Time", last_name="Mechanic")
+                            first_name="Time", last_name="Mechanic"employment_legacy_compatibility=True, )
         unassigned = Employee(company_id=company_id, employee_number="LABOUR-TIME-EMP-02",
-                              first_name="Unassigned", last_name="Mechanic")
+                              first_name="Unassigned", last_name="Mechanic"employment_legacy_compatibility=True, )
         reviewer = Employee(company_id=company_id, employee_number="LABOUR-TIME-EMP-03",
-                            first_name="Independent", last_name="Reviewer")
+                            first_name="Independent", last_name="Reviewer"employment_legacy_compatibility=True, )
         db.add_all([mechanic, unassigned, reviewer])
         db.commit()
         mechanic_id = str(mechanic.id)
@@ -23547,6 +23588,7 @@ def test_machinery_operational_status_history_and_current_status(api_context):
             employee_number=f"STATUS-RESTRICT-{suffix}",
             first_name="Safety",
             last_name="Officer",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.flush()
@@ -23631,10 +23673,12 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         employee = Employee(
             company_id=company_id, employee_number="DEFECT-LIFE-EMP-01",
             first_name="Defect", last_name="Technician",
+            employment_legacy_compatibility=True,
         )
         inspector = Employee(
             company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
             first_name="Independent", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         db.add_all([employee, inspector])
         db.commit()
@@ -24038,9 +24082,9 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
 
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="BREAKDOWN-MULTI-EMP-01",
-                            first_name="Workshop", last_name="Mechanic")
+                            first_name="Workshop", last_name="Mechanic"employment_legacy_compatibility=True, )
         verifier = Employee(company_id=company_id, employee_number="BREAKDOWN-MULTI-VERIFIER-01",
-                            first_name="Independent", last_name="Verifier")
+                            first_name="Independent", last_name="Verifier"employment_legacy_compatibility=True, )
         db.add_all([employee, verifier])
         db.commit()
         employee_id = str(employee.id)
@@ -24131,6 +24175,7 @@ def test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted(
         inspector = Employee(
             company_id=company_id, employee_number="TEMPLATE-INSPECT-EMP-01",
             first_name="Checklist", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         db.add(inspector)
         db.commit()
@@ -24282,6 +24327,7 @@ def test_machinery_inspection_records_structured_checklist_evidence(api_context)
         inspector = Employee(
             company_id=company_id, employee_number="INSPECT-CHECKLIST-EMP-01",
             first_name="Workshop", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         db.add(inspector)
         db.commit()
@@ -24351,14 +24397,17 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
         reporter = Employee(
             company_id=company_id, employee_number=f"DA-R-{suffix}",
             first_name="Defect", last_name="Reporter",
+            employment_legacy_compatibility=True,
         )
         first_assignee = Employee(
             company_id=company_id, employee_number=f"DA-A-{suffix}",
             first_name="First", last_name="Assignee",
+            employment_legacy_compatibility=True,
         )
         second_assignee = Employee(
             company_id=company_id, employee_number=f"DA-B-{suffix}",
             first_name="Second", last_name="Assignee",
+            employment_legacy_compatibility=True,
         )
         db.add_all([reporter, first_assignee, second_assignee])
         db.commit()
@@ -24569,6 +24618,7 @@ def test_machinery_defects_link_only_to_failed_items_on_their_inspection(api_con
             company_id=company_id,
             employee_number=f"DEFECT-ITEM-{uuid.uuid4().hex[:8].upper()}",
             first_name="Checklist", last_name="Inspector",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -24742,6 +24792,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             company_id=uuid.UUID(company_id),
             employee_number=f"FUEL-OP-{uuid.uuid4().hex[:8].upper()}",
             first_name="Fuel", last_name="Operator",
+            employment_legacy_compatibility=True,
         )
         item = InventoryItem(
             company_id=uuid.UUID(company_id),
@@ -25236,6 +25287,7 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
             company_id=uuid.UUID(company_id),
             employee_number=f"PART-OP-{uuid.uuid4().hex[:8].upper()}",
             first_name="Parts", last_name="Operator",
+            employment_legacy_compatibility=True,
         )
         item = InventoryItem(
             company_id=uuid.UUID(company_id),
@@ -25429,6 +25481,7 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
             employee_number=f"PART-RCV-{uuid.uuid4().hex[:8].upper()}",
             first_name="Stock",
             last_name="Receiver",
+            employment_legacy_compatibility=True,
         )
         db.add(receiver)
         db.commit()
@@ -25609,6 +25662,7 @@ def test_machinery_maintenance_parts_issue_attribution_uses_posted_inventory_lin
             company_id=uuid.UUID(company_id),
             employee_number=f"PART-OP-{uuid.uuid4().hex[:8].upper()}",
             first_name="Parts", last_name="Operator",
+            employment_legacy_compatibility=True,
         )
         item = InventoryItem(
             company_id=uuid.UUID(company_id),
@@ -26057,6 +26111,7 @@ def test_machinery_maintenance_labour_entries_are_attributable_and_time_bounded(
             company_id=company_id,
             employee_number=f"MAINT-LABOUR-{uuid.uuid4().hex[:8].upper()}",
             first_name="Maintenance", last_name="Mechanic",
+            employment_legacy_compatibility=True,
         )
         db.add(mechanic)
         db.flush()
@@ -26137,7 +26192,7 @@ def test_machinery_maintenance_completion_findings_are_append_only_and_scoped(ap
     with SessionLocal() as db:
         mechanic = Employee(company_id=uuid.UUID(company_id),
             employee_number=f"MAINT-FIND-{uuid.uuid4().hex[:8].upper()}",
-            first_name="Maintenance", last_name="Mechanic")
+            first_name="Maintenance", last_name="Mechanic"employment_legacy_compatibility=True, )
         db.add(mechanic)
         db.flush()
         event = MachineryMaintenanceEvent(
@@ -26219,6 +26274,7 @@ def test_machinery_maintenance_completion_verifications_are_append_only_and_scop
             company_id=uuid.UUID(company_id),
             employee_number=f"MAINT-VERIFY-{uuid.uuid4().hex[:8].upper()}",
             first_name="Maintenance", last_name="Mechanic",
+            employment_legacy_compatibility=True,
         )
         db.add(mechanic)
         db.flush()
@@ -26292,11 +26348,11 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
     asset_id = asset.json()["id"]
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-EMP-01",
-                            first_name="Workshop", last_name="Mechanic")
+                            first_name="Workshop", last_name="Mechanic"employment_legacy_compatibility=True, )
         verifier = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-VERIFIER-01",
-                            first_name="Independent", last_name="Verifier")
+                            first_name="Independent", last_name="Verifier"employment_legacy_compatibility=True, )
         operator = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-OPERATOR-01",
-                            first_name="Receiving", last_name="Operator")
+                            first_name="Receiving", last_name="Operator"employment_legacy_compatibility=True, )
         db.add_all([employee, verifier, operator])
         db.commit()
         employee_id = str(employee.id)
@@ -26408,16 +26464,19 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
             company_id=company_id,
             employee_number=f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}",
             first_name="Workshop", last_name="Mechanic",
+            employment_legacy_compatibility=True,
         )
         reviewer = Employee(
             company_id=company_id,
             employee_number=f"REPAIR-VERIFY-{uuid.uuid4().hex[:8].upper()}",
             first_name="Workshop", last_name="Supervisor",
+            employment_legacy_compatibility=True,
         )
         operator = Employee(
             company_id=company_id,
             employee_number=f"REPAIR-RECEIVE-{uuid.uuid4().hex[:8].upper()}",
             first_name="Equipment", last_name="Operator",
+            employment_legacy_compatibility=True,
         )
         db.add_all([employee, reviewer, operator])
         db.commit()
@@ -26797,6 +26856,7 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
             employee_number=f"CANCEL-TEST-{uuid.uuid4().hex[:8].upper()}",
             first_name="Workshop",
             last_name="Coordinator",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -26926,6 +26986,7 @@ def test_machinery_defect_cannot_close_while_linked_repair_is_active(api_context
             employee_number=f"DCG-{uuid.uuid4().hex[:8].upper()}",
             first_name="Workshop",
             last_name="Supervisor",
+            employment_legacy_compatibility=True,
         )
         db.add(employee)
         db.commit()
@@ -26986,7 +27047,7 @@ def test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expi
     now = datetime.now(timezone.utc)
     with SessionLocal() as db:
         suffix = uuid.uuid4().hex[:8].upper()
-        employee = Employee(company_id=company_id, employee_number=f"RISK-{suffix}", first_name="Safety", last_name="Officer")
+        employee = Employee(company_id=company_id, employee_number=f"RISK-{suffix}", first_name="Safety", last_name="Officer"employment_legacy_compatibility=True, )
         category = MachineryCategory(company_id=company_id, code=f"RISK-{suffix}", name="Risk closeout category", created_by_user_id=user_id)
         db.add_all([employee, category])
         db.flush()
