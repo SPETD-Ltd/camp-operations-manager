@@ -60,7 +60,7 @@ def employment_case():
         db.flush()
         machinery_category = MachineryCategory(
             company_id=company.id,
-            code=f"LIF-MC-{suffix}",
+            code=f"LIF-MC-{suffix.upper()}",
             name="Lifecycle Test Machinery",
             created_by_user_id=user.id,
         )
@@ -69,7 +69,7 @@ def employment_case():
         machinery_type = MachineryType(
             company_id=company.id,
             category_id=machinery_category.id,
-            code=f"LIF-MT-{suffix}",
+            code=f"LIF-MT-{suffix.upper()}",
             name="Lifecycle Test Machinery Type",
             meter_type="none",
             created_by_user_id=user.id,
@@ -78,7 +78,7 @@ def employment_case():
         db.flush()
         machinery_asset = MachineryAsset(
             company_id=company.id,
-            asset_code=f"LIF-MA-{suffix}",
+            asset_code=f"LIF-MA-{suffix.upper()}",
             name="Lifecycle Test Asset",
             machinery_type_id=machinery_type.id,
             created_by_user_id=user.id,
