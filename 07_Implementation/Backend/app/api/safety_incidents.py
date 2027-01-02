@@ -2477,7 +2477,7 @@ def change_safety_hazard_status(
             db.add(SafetyHazardAssignmentEvent(
                 company_id=company_id, hazard_id=hazard.id,
                 previous_employee_id=hazard.assigned_to_employee_id,
-                new_employee_id=assignee, event_at=payload.event_at,
+                new_employee_id=assignee.id, event_at=payload.event_at,
                 details=payload.notes, recorded_by_user_id=auth.user.id,
             ))
         hazard.assigned_to_employee_id = assignee.id
