@@ -19965,7 +19965,6 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         ("completed", {"work_performed": "Installed replacement hose",
                        "readiness_outcome": "ready", "test_results": "Pressure test passed",
                        "final_meter_reading_value": "125.0"}),
-        ("returned_to_service", {}),
     ]:
         transition = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
@@ -19976,6 +19975,31 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         )
         assert transition.status_code == 200, transition.text
         assert transition.json()["status"] == next_status
+
+    post_repair_inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "post_repair",
+            "inspected_at": datetime.now(timezone.utc).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "summary": "Independent post-repair inspection passed.",
+        },
+    )
+    assert post_repair_inspection.status_code == 201, post_repair_inspection.text
+    returned_to_service = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={
+            "status": "returned_to_service",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "notes": "Independent post-repair inspection accepted.",
+        },
+    )
+    assert returned_to_service.status_code == 200, returned_to_service.text
 
     status_history = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/operational-status/history",
@@ -20061,9 +20085,14 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="BREAKDOWN-HISTORY-EMP-01",
                              first_name="History", last_name="Operator")
-        db.add(employee)
+        inspector = Employee(
+            company_id=company_id, employee_number="BREAKDOWN-HISTORY-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add_all([employee, inspector])
         db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     reported_at = datetime.now(timezone.utc)
     breakdown = client.post(
@@ -20088,8 +20117,8 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
     for next_status, extra in [
         ("assessed", {}),
         ("in_progress", {"work_performed": "Repaired engine fuel supply"}),
-        ("completed", {"readiness_outcome": "ready", "test_results": "Engine load test passed"}),
-        ("returned_to_service", {}),
+        ("completed", {"readiness_outcome": "ready", "test_results": "Engine load test passed",
+                       "final_meter_reading_value": "125.0"}),
     ]:
         transition = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
@@ -20099,6 +20128,31 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
                   "notes": f"Repair moved to {next_status}", **extra},
         )
         assert transition.status_code == 200, transition.text
+
+    post_repair_inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "post_repair",
+            "inspected_at": datetime.now(timezone.utc).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "summary": "Independent post-repair inspection passed.",
+        },
+    )
+    assert post_repair_inspection.status_code == 201, post_repair_inspection.text
+    returned_to_service = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={
+            "status": "returned_to_service",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "notes": "Independent post-repair inspection accepted.",
+        },
+    )
+    assert returned_to_service.status_code == 200, returned_to_service.text
 
     history = client.get(
         f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
@@ -23500,9 +23554,14 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="BREAKDOWN-MULTI-EMP-01",
                             first_name="Workshop", last_name="Mechanic")
-        db.add(employee)
+        inspector = Employee(
+            company_id=company_id, employee_number="BREAKDOWN-MULTI-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add_all([employee, inspector])
         db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc)
     breakdown = client.post(
@@ -23538,8 +23597,25 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
 
     transition(repairs[0], "assessed", 1)
     transition(repairs[0], "in_progress", 2)
-    transition(repairs[0], "completed", 3, readiness_outcome="ready",
-               test_results="Operational checks passed")
+    transition(
+        repairs[0], "completed", 3,
+        readiness_outcome="ready",
+        test_results="Operational checks passed",
+        final_meter_reading_value="125.0",
+    )
+    post_repair_inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "post_repair",
+            "inspected_at": (now + timedelta(seconds=3, milliseconds=500)).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "summary": "Independent post-repair inspection passed.",
+        },
+    )
+    assert post_repair_inspection.status_code == 201, post_repair_inspection.text
     transition(repairs[0], "returned_to_service", 4)
 
     current = client.get(
@@ -23814,11 +23890,16 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
             company_id=company_id, employee_number=f"DA-B-{suffix}",
             first_name="Second", last_name="Assignee",
         )
-        db.add_all([reporter, first_assignee, second_assignee])
+        closer = Employee(
+            company_id=company_id, employee_number=f"DA-C-{suffix}",
+            first_name="Independent", last_name="Closer",
+        )
+        db.add_all([reporter, first_assignee, second_assignee, closer])
         db.commit()
         reporter_id = str(reporter.id)
         first_assignee_id = str(first_assignee.id)
         second_assignee_id = str(second_assignee.id)
+        closer_id = str(closer.id)
 
     now = datetime.now(timezone.utc)
     defect = client.post(
@@ -23989,7 +24070,7 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
         headers=headers,
         json={
             "status": "closed",
-            "recorded_by_employee_id": reporter_id,
+            "recorded_by_employee_id": closer_id,
             "recorded_at": (now + timedelta(seconds=8)).isoformat(),
             "notes": "Defect record formally closed.",
         },
@@ -24405,6 +24486,8 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
         company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset_id),
         repair_code=f"FUEL-CLOSED-{uuid.uuid4().hex[:8].upper()}",
         status="cancelled", priority="normal", created_by_user_id=user_id,
+        cancelled_at=datetime.now(timezone.utc),
+        cancelled_by_employee_id=uuid.UUID(operator_id),
     )
     with SessionLocal() as db:
         db.add(closed_repair)
@@ -25745,9 +25828,14 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-EMP-01",
                             first_name="Workshop", last_name="Mechanic")
-        db.add(employee)
+        inspector = Employee(
+            company_id=company_id, employee_number="BREAKDOWN-LINKS-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add_all([employee, inspector])
         db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc)
     breakdown_ids = []
@@ -25789,20 +25877,48 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
         ).all()
         assert {str(link.breakdown_id) for link in links} == set(breakdown_ids)
 
-    for next_status, extra in [
-        ("assessed", {}),
-        ("in_progress", {"work_performed": "Repaired both reported faults"}),
-        ("completed", {"readiness_outcome": "ready", "test_results": "Functional checks passed"}),
-        ("returned_to_service", {}),
+    for next_status, minutes, extra in [
+        ("assessed", 1, {}),
+        ("in_progress", 2, {"work_performed": "Repaired both reported faults"}),
+        ("completed", 3, {
+            "readiness_outcome": "ready",
+            "test_results": "Functional checks passed",
+            "final_meter_reading_value": "125.0",
+        }),
     ]:
         response = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers,
             json={"status": next_status, "recorded_by_employee_id": employee_id,
-                  "recorded_at": (now + timedelta(minutes=next_status == "returned_to_service" and 5 or 2)).isoformat(),
+                  "recorded_at": (now + timedelta(minutes=minutes)).isoformat(),
                   "notes": f"Repair {next_status}", **extra},
         )
         assert response.status_code == 200, response.text
+
+    post_repair_inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "post_repair",
+            "inspected_at": (now + timedelta(minutes=4)).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "summary": "Independent post-repair inspection passed.",
+        },
+    )
+    assert post_repair_inspection.status_code == 201, post_repair_inspection.text
+    returned = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={
+            "status": "returned_to_service",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": (now + timedelta(minutes=5)).isoformat(),
+            "notes": "Independent post-repair inspection accepted.",
+        },
+    )
+    assert returned.status_code == 200, returned.text
 
     for breakdown_id in breakdown_ids:
         record = client.get(
