@@ -3884,7 +3884,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         ).all()
         assert [event.operation_type for event in events] == [
             "create", "update", "update", "update", "update", "update", "update"
-        ]
+        ], [event.payload for event in events]
         assert set(events[0].payload) == SYNC_ENTITY_POLICIES["employee"].delivery_fields
         assert events[0].payload["id"] == employee_id
         assert events[0].payload["company_id"] == str(company_id)
