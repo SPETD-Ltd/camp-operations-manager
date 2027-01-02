@@ -544,7 +544,7 @@ def api_context():
         db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
         db.execute(delete(Document).where(Document.company_id == company_id))
         db.execute(delete(DocumentStorageLocation).where(DocumentStorageLocation.company_id == company_id))
-        db.execute(delete(ReferenceDataItemVersion).where(ReferenceDataItemVersion.company_id == company_id))
+        delete_guarded(ReferenceDataItemVersion, "reference_data_item_versions")
         db.execute(delete(ReferenceDataItem).where(ReferenceDataItem.company_id == company_id))
         db.execute(delete(ReferenceDataCategory).where(ReferenceDataCategory.company_id == company_id))
         db.execute(
