@@ -63,6 +63,10 @@ def _active_stock_issue_recipient(db: Session, company_id: UUID, employee_id: UU
             status_code=422,
             detail="The receiving employee is not active in this company.",
         )
+    require_employee_employment_on(
+        db, employee, date.today(),
+        detail="The receiving employee must be employed today to take custody of company stock or tools.",
+    )
     return employee
 
 
@@ -151,6 +155,7 @@ from app.schemas.inventory import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 
 
 router = APIRouter(tags=["Inventory"])
@@ -666,6 +671,11 @@ def create_inventory_tool_custody_handover(
         raise HTTPException(status_code=422, detail="Both outgoing and incoming custodians must be active employees of this company.")
 
     today = date.today()
+    for person in people:
+        require_employee_employment_on(
+            db, person, today,
+            detail="Both custodians must be employed today for a tool custody handover.",
+        )
     outgoing_team_clerk_appointment = db.scalar(
         select(ProjectTeamAppointment.id)
         .where(
@@ -810,6 +820,11 @@ def acknowledge_inventory_tool_custody_handover(
         or not custodians_by_id[handover.incoming_employee_id].is_active
     ):
         raise HTTPException(status_code=409, detail="Both outgoing and incoming custodians must remain active employees until the handover is acknowledged.")
+    for person in custodians_by_id.values():
+        require_employee_employment_on(
+            db, person, date.today(),
+            detail="Both custodians must be employed today to acknowledge a tool custody handover.",
+        )
     if handover.created_by_user_id == auth.user.id:
         raise HTTPException(status_code=403, detail="The user who prepared the handover cannot acknowledge acceptance of the same handover.")
     incoming_team_clerk_appointment = db.scalar(
