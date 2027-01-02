@@ -206,12 +206,6 @@ def grant_employee_authorisation(
 ):
     require_company_permission(db, auth, company_id, "authorisation_records.grant")
     employee = _get_employee(db, company_id, employee_id, lock=True)
-    if not employee.is_active:
-        raise HTTPException(
-            status_code=409,
-            detail="A new operational authorisation cannot be granted to an inactive employee.",
-        )
-
     require_employee_employment_interval(
         db,
         employee,
