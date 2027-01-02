@@ -74,7 +74,7 @@ TRUNCATE_ALREADY_GUARDED = {
 
 def upgrade() -> None:
     # Some histories already had row-level UPDATE/DELETE triggers. Statement
-    # guards also reject no-op mutations. Six tables already received
+    # guards also reject no-op mutations. Seven tables already received
     # TRUNCATE guards in their original migrations.
     for table in APPEND_ONLY_TABLES:
         op.execute(
