@@ -166,17 +166,24 @@ def _establish_test_employment(company_id, employee_id, start_date=None):
 def test_stock_issue_recipient_validation_locks_employee_and_checks_employment_date():
     from sqlalchemy.dialects import postgresql
 
+    company_id = uuid.uuid4()
+    employee_id = uuid.uuid4()
+    employee_record = type(
+        "EmployeeRecord",
+        (),
+        {"id": employee_id, "company_id": company_id},
+    )()
+
     class CapturingSession:
-        statements = []
+        def __init__(self):
+            self.statements = []
+            self.responses = iter((employee_record, object()))
 
         def scalar(self, statement):
             self.statements.append(statement)
-            return object()
+            return next(self.responses)
 
     db = CapturingSession()
-    company_id = uuid.uuid4()
-    employee_id = uuid.uuid4()
-
     employee = inventory_api._require_inventory_employee_on_date(
         db,
         company_id,
@@ -185,7 +192,7 @@ def test_stock_issue_recipient_validation_locks_employee_and_checks_employment_d
         detail="The receiving employee must be employed on the stock issue date.",
     )
 
-    assert employee is not None
+    assert employee is employee_record
     assert len(db.statements) == 2
 
     employee_sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
