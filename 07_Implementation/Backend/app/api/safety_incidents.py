@@ -2260,12 +2260,20 @@ def create_safety_hazard(
     ).all()
     employees_by_id = {employee.id: employee for employee in locked_employees}
     reporter = employees_by_id.get(payload.reported_by_employee_id)
-    if reporter is None or not reporter.is_active:
-        raise HTTPException(status_code=404, detail="Active hazard reporter not found in this company.")
+    if reporter is None:
+        raise HTTPException(status_code=404, detail="Hazard reporter not found in this company.")
+    require_employee_employment_on(
+        db, reporter, payload.reported_at.date(),
+        detail="The hazard reporter must be employed on the recorded report date.",
+    )
     if payload.assigned_to_employee_id is not None:
         assignee = employees_by_id.get(payload.assigned_to_employee_id)
-        if assignee is None or not assignee.is_active:
-            raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+        if assignee is None:
+            raise HTTPException(status_code=404, detail="Hazard assignee not found in this company.")
+        require_employee_employment_on(
+            db, assignee, payload.reported_at.date(),
+            detail="The hazard assignee must be employed on the recorded assignment date.",
+        )
     _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
     _require_company_reference(db, Project, payload.project_id, company_id, "Project")
     _require_company_reference(db, ProjectLocation, payload.project_location_id, company_id, "Project location")
@@ -2357,13 +2365,16 @@ def transition_safety_hazard(
     if payload.new_status == "action_assigned":
         if hazard.assigned_to_employee_id is None:
             raise HTTPException(status_code=422, detail="An active assignee is required when assigning corrective action.")
-        active_assignee = db.scalar(select(Employee.id).where(
+        active_assignee = db.scalar(select(Employee).where(
             Employee.id == hazard.assigned_to_employee_id,
             Employee.company_id == company_id,
-            Employee.is_active.is_(True),
         ).with_for_update())
         if active_assignee is None:
-            raise HTTPException(status_code=409, detail="The current hazard assignee is no longer active.")
+            raise HTTPException(status_code=409, detail="The current hazard assignee is unavailable.")
+        require_employee_employment_on(
+            db, active_assignee, payload.event_at.date(),
+            detail="The current hazard assignee must be employed on the recorded action date.",
+        )
     if hazard.resolved_at is not None and payload.event_at < hazard.resolved_at:
         raise HTTPException(status_code=422, detail="Hazard transition cannot predate its resolution.")
     if payload.new_status == "closed" and hazard.status != "resolved":
@@ -2425,13 +2436,16 @@ def change_safety_hazard_status(
     if payload.status == "action_assigned":
         if payload.assigned_to_employee_id is None:
             raise HTTPException(status_code=422, detail="An active assignee is required when assigning corrective action.")
-        assignee = db.scalar(select(Employee.id).where(
+        assignee = db.scalar(select(Employee).where(
             Employee.id == payload.assigned_to_employee_id,
             Employee.company_id == company_id,
-            Employee.is_active.is_(True),
         ).with_for_update())
         if assignee is None:
-            raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+            raise HTTPException(status_code=404, detail="Hazard assignee not found in this company.")
+        require_employee_employment_on(
+            db, assignee, payload.event_at.date(),
+            detail="The hazard assignee must be employed on the recorded assignment date.",
+        )
         if payload.assigned_to_employee_id != hazard.assigned_to_employee_id:
             if payload.event_at <= hazard.reported_at:
                 raise HTTPException(status_code=422, detail="Hazard assignment timestamp must follow the report timestamp.")
@@ -2551,10 +2565,13 @@ def create_safety_hazard_risk_assessment(
     assessor = db.scalar(select(Employee).where(
         Employee.id == payload.assessed_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if assessor is None:
-        raise HTTPException(status_code=404, detail="Active risk assessor not found in this company.")
+        raise HTTPException(status_code=404, detail="Risk assessor not found in this company.")
+    require_employee_employment_on(
+        db, assessor, payload.assessed_at.date(),
+        detail="The risk assessor must be employed on the recorded assessment date.",
+    )
     latest = db.scalar(select(SafetyHazardRiskAssessmentEvent).where(
         SafetyHazardRiskAssessmentEvent.company_id == company_id,
         SafetyHazardRiskAssessmentEvent.hazard_id == hazard_id,
@@ -2640,9 +2657,16 @@ def change_safety_hazard_assignment(
     if payload.assigned_to_employee_id is None and hazard.status == "action_assigned":
         raise HTTPException(status_code=409, detail="An assigned-action hazard must retain an active assignee.")
     if payload.assigned_to_employee_id is not None:
-        employee = db.scalar(select(Employee.id).where(Employee.id == payload.assigned_to_employee_id, Employee.company_id == company_id, Employee.is_active.is_(True)).with_for_update())
+        employee = db.scalar(select(Employee).where(
+            Employee.id == payload.assigned_to_employee_id,
+            Employee.company_id == company_id,
+        ).with_for_update())
         if employee is None:
-            raise HTTPException(status_code=404, detail="Active hazard assignee not found in this company.")
+            raise HTTPException(status_code=404, detail="Hazard assignee not found in this company.")
+        require_employee_employment_on(
+            db, employee, payload.event_at.date(),
+            detail="The hazard assignee must be employed on the recorded assignment date.",
+        )
     latest_assignment_at = db.scalar(select(SafetyHazardAssignmentEvent.event_at).where(SafetyHazardAssignmentEvent.company_id == company_id, SafetyHazardAssignmentEvent.hazard_id == hazard_id).order_by(SafetyHazardAssignmentEvent.event_at.desc(), SafetyHazardAssignmentEvent.id.desc()).limit(1))
     if latest_assignment_at is not None and payload.event_at <= latest_assignment_at:
         raise HTTPException(status_code=422, detail="Hazard assignment timestamp must follow the previous assignment event.")
@@ -2713,13 +2737,16 @@ def create_safety_stop_work_action(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    stopper = db.scalar(select(Employee.id).where(
+    stopper = db.scalar(select(Employee).where(
         Employee.id == payload.stopped_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if stopper is None:
-        raise HTTPException(status_code=404, detail="Active stop-work employee not found in this company.")
+        raise HTTPException(status_code=404, detail="Stop-work employee not found in this company.")
+    require_employee_employment_on(
+        db, stopper, payload.stopped_at.date(),
+        detail="The stop-work employee must be employed on the recorded stop date.",
+    )
     if payload.hazard_id is not None:
         hazard = db.scalar(select(SafetyHazard).where(
             SafetyHazard.id == payload.hazard_id,
@@ -2892,13 +2919,16 @@ def resume_safety_stop_work_action(
         raise HTTPException(status_code=422, detail="Resumption must occur after the stop-work action.")
     if action.management_approval_required and action.management_approved_by_user_id is None:
         raise HTTPException(status_code=409, detail="Management approval is required before work can resume.")
-    resumer = db.scalar(select(Employee.id).where(
+    resumer = db.scalar(select(Employee).where(
         Employee.id == payload.resumed_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if resumer is None:
-        raise HTTPException(status_code=404, detail="Active resuming employee not found in this company.")
+        raise HTTPException(status_code=404, detail="Resuming employee not found in this company.")
+    require_employee_employment_on(
+        db, resumer, payload.resumed_at.date(),
+        detail="The resuming employee must be employed on the recorded resumption date.",
+    )
     action.status = "resumed"
     action.resumed_at = payload.resumed_at
     action.resumed_by_employee_id = payload.resumed_by_employee_id
@@ -2944,13 +2974,16 @@ def create_safety_operational_restriction(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    employee = db.scalar(select(Employee.id).where(
+    employee = db.scalar(select(Employee).where(
         Employee.id == payload.imposed_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if employee is None:
-        raise HTTPException(status_code=404, detail="Active restriction-imposing employee not found in this company.")
+        raise HTTPException(status_code=404, detail="Restriction-imposing employee not found in this company.")
+    require_employee_employment_on(
+        db, employee, payload.imposed_at.date(),
+        detail="The restriction-imposing employee must be employed on the recorded restriction date.",
+    )
     if payload.hazard_id is not None:
         hazard = db.scalar(select(SafetyHazard).where(
             SafetyHazard.id == payload.hazard_id,
