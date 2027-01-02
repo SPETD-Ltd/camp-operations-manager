@@ -285,3 +285,26 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - A further termination race was found in the physical stock-issue workflow. The receiving employee was checked with a raw SQL SELECT for `is_active`, but the employee row was not locked. A stock issue could therefore validate an active recipient while employment closure concurrently checked that employee's tool custody, found no issued asset, and committed termination before the issue created the custody record.
 - Replaced the unlocked raw query with a company-scoped ORM lookup using `FOR UPDATE`, extracted as `_active_stock_issue_recipient`. This uses the same employee-first lock order as employment closure and prevents an issue from being posted to a former employee after closure passes its custody check.
 - Added a focused query-contract regression asserting the employee/company/active filters and PostgreSQL row lock. Guarded local validation at `7f66f2594761e3a60b3af246a1ffb0b8a628e323`: **2 passed, 253 deselected in 16.14s** covering the lock contract and full stock-issue workflow; database safety check passed.
+
+## Date-aware employment eligibility review
+
+| Finding | Result | Reconciliation |
+|---|---|---|
+| EMP-001 | **Partly remediated; route coverage and validation remain in progress** | Employee identity and employment-period dates were not consistently distinguished. A future-dated onboarding or rehire can leave `Employee.is_active` true before commencement, while several employee-bound assignment and work routes checked only that flag. Added `app/services/employment_eligibility.py` with inclusive, date-aware point and interval checks. Historical work remains eligible when its date falls inside a closed employment period. A legacy fallback is retained only for active employees with no period and only for current/past dates; it never infers future employment. |
+
+### Implemented source coverage
+
+- Standalone employee creation now leaves an identity inactive; onboarding remains the route that creates the initial dated employment period.
+- Project-team appointments, training programme responsibility, training session trainers, training participation and supervised-work participants/supervisors now validate the relevant employment date or interval.
+- Operational task assignment and task start, task contributor addition, employee operational authorisation grants, machinery operator and supervisor appointments, machinery workshop activity, preventive-maintenance completion and inventory stock/tool custody now use the shared date-aware rule.
+- The employee row remains the serialization point for lifecycle writes. The helper checks the period after the employee has been loaded/locked by the calling workflow.
+- Future-dated rehire remains supported. The employee identity may exist before commencement, but the new helper denies activity before the period start and permits it on/after the inclusive start date.
+- The first regression tests cover inclusive period boundaries, historical corrections after separation, unperioded legacy compatibility, and a future-dated rehire.
+
+### Remaining work
+
+- Continue the route inventory for every employee-bound create, assignment, approval and actual-work path. In particular, inspect training-programme updates, remaining operational-plan/workforce assignment paths, and every inventory custody/investigation path.
+- Confirm whether the legacy no-period fallback is acceptable for all pre-lifecycle employee records. The employment-period migration did not backfill old employee identities, and no synthetic commencement dates should be invented. The fallback is deliberately restricted to current/past dates pending a documented legacy-data policy.
+- Review the generic employee reactivation route alongside the identity-only creation path; it must not become an alternate way to establish employment without a period.
+- Add endpoint-level regression coverage for future-start hires and rehires across the affected modules, then run a consolidated guarded local test batch.
+- Local validation is **pending**. The available local checkout was detached and contained pre-existing untracked user files. The guarded test command stopped before fetching, switching branches or changing any file. No untracked file was touched or removed. Desktop Commander allowance remains reserved for the eventual safe test batch.
