@@ -79,6 +79,15 @@ from app.sync_policy import SYNC_ENTITY_POLICIES
 router = APIRouter(prefix="/sync", tags=["Synchronisation"])
 
 
+def _require_android_entity_snapshot_delivery_enabled(db: Session) -> None:
+    if not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values()):
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail="Android entity snapshot delivery is not enabled yet.",
+        )
+
+
 def _sync_marker_timestamp_matches(marker_value: object, stored_value: datetime) -> bool:
     """Compare timestamp markers by UTC instant, independent of ISO formatting."""
     if not isinstance(marker_value, str) or not isinstance(stored_value, datetime):
@@ -1384,6 +1393,7 @@ def create_android_snapshot(
         device_credential=device_credential,
         request=request,
     )
+    _require_android_entity_snapshot_delivery_enabled(db)
     snapshot = stage_device_snapshot(
         db, device_id=device.id, auth=current_auth
     )
@@ -1445,6 +1455,7 @@ def get_android_snapshot_page(
         device_credential=device_credential,
         request=request,
     )
+    _require_android_entity_snapshot_delivery_enabled(db)
     page = list_device_snapshot_page(
         db,
         device_id=device.id,
@@ -1505,6 +1516,7 @@ def acknowledge_android_snapshot(
         device_credential=device_credential,
         request=request,
     )
+    _require_android_entity_snapshot_delivery_enabled(db)
     acknowledged = acknowledge_device_snapshot(
         db,
         device_id=device.id,
