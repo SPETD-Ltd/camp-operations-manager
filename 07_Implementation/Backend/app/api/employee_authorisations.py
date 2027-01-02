@@ -25,6 +25,7 @@ from app.schemas.employee_authorisation import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_interval
 from app.request_context import get_client_ip
 
 
@@ -210,6 +211,14 @@ def grant_employee_authorisation(
             status_code=409,
             detail="A new operational authorisation cannot be granted to an inactive employee.",
         )
+
+    require_employee_employment_interval(
+        db,
+        employee,
+        payload.effective_start_date,
+        payload.expiry_date,
+        detail="The authorisation dates must fall within the employee's recorded employment period.",
+    )
 
     definition = db.scalar(
         select(AuthorisationDefinition)
