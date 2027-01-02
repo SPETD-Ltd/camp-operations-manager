@@ -47,7 +47,10 @@ def create_employee(
         db, auth, data.company_id, "employees.create"
     )
 
-    employee = Employee(**data.model_dump())
+    # A standalone employee record is an identity, not proof of a hire.
+    # Only onboarding creates the dated employment period that makes the
+    # employee eligible for operational work.
+    employee = Employee(**data.model_dump(), is_active=False)
     db.add(employee)
 
     try:
