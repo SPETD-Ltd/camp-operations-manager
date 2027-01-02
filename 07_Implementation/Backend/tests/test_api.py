@@ -641,7 +641,11 @@ def api_context():
         )
         db.execute(text("ALTER TABLE project_priority_history DISABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE project_status_history DISABLE TRIGGER USER"))
+        # Project deletion cascades to management decisions. Disable their
+        # append-only trigger for this isolated test-company teardown only.
+        db.execute(text("ALTER TABLE project_management_decisions DISABLE TRIGGER USER"))
         db.execute(delete(Project).where(Project.company_id == company_id))
+        db.execute(text("ALTER TABLE project_management_decisions ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE project_priority_history ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
         db.commit()
