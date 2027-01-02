@@ -79,15 +79,18 @@ def _programme(db: Session, company_id: UUID, programme_id: UUID, *, lock=False)
 def _authorisation_covers_work_interval(
     db: Session,
     authorisation: EmployeeOperationalAuthorisation,
+    starts_at: datetime,
+    ends_at: datetime,
     start_date,
     end_date,
 ) -> bool:
-    """Evaluate the supervisor's authorisation state over the recorded work dates.
+    """Evaluate authorisation state across the complete recorded work interval.
 
-    The current status is not a historical verdict: a later suspension or
-    withdrawal must not invalidate work completed while the grant was active.
-    Conversely, a suspension or withdrawal inside the work interval invalidates
-    the claimed supervision period.
+    A later suspension or withdrawal must not invalidate work completed while
+    the grant was active. A transition effective before or during the interval
+    must, however, prevent work from being accepted for an unauthorised period.
+    Date-effective changes are combined with their recorded event timestamp so
+    work completed earlier on the same date is not retrospectively rejected.
     """
     if start_date < authorisation.effective_start_date:
         return False
@@ -110,16 +113,20 @@ def _authorisation_covers_work_interval(
     if not events:
         return authorisation.status == "active"
 
-    status_as_of_start = None
+    status_as_of_start = "active"
     for event in events:
-        if event.effective_date <= start_date:
-            if event.event_type in ("granted", "restored"):
-                status_as_of_start = "active"
-            else:
-                status_as_of_start = event.event_type
+        if event.event_type == "granted":
+            continue
+        if event.effective_date < start_date or (
+            event.effective_date == start_date and event.event_at <= starts_at
+        ):
+            status_as_of_start = (
+                "active" if event.event_type == "restored" else event.event_type
+            )
         elif (
             event.event_type in ("suspended", "withdrawn")
             and event.effective_date <= end_date
+            and event.event_at < ends_at
         ):
             return False
 
@@ -519,7 +526,7 @@ def create_supervised_work(
     work_date = payload.starts_at.date()
     work_end_date = payload.ends_at.date()
     if not _authorisation_covers_work_interval(
-        db, authorisation, work_date, work_end_date
+        db, authorisation, starts_at, ends_at, work_date, work_end_date
     ):
         raise HTTPException(status_code=409, detail="The supervisor authorisation was not active for the full recorded work period.")
     definition = db.scalar(select(AuthorisationDefinition).where(
