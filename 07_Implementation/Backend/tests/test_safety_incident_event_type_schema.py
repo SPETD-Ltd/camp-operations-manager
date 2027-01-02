@@ -112,7 +112,9 @@ def test_documented_machinery_histories_have_update_delete_and_truncate_guards()
         "machinery_lifecycle_events",
         "machinery_location_events",
         "machinery_operational_status_events",
+        "machinery_maintenance_labour_entries",
         "machinery_meter_readings",
+        "machinery_repair_progress_events",
     )
     statement = text("""
         SELECT
@@ -127,7 +129,9 @@ def test_documented_machinery_histories_have_update_delete_and_truncate_guards()
               'machinery_lifecycle_events',
               'machinery_location_events',
               'machinery_operational_status_events',
-              'machinery_meter_readings'
+              'machinery_maintenance_labour_entries',
+              'machinery_meter_readings',
+              'machinery_repair_progress_events'
           )
           AND NOT trigger.tgisinternal
         GROUP BY relation.relname
