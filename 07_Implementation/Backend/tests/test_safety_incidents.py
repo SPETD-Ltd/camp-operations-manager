@@ -6939,7 +6939,6 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
             is_active=True,
         ))
         db.commit()
-    _delete_independent_safety_approver(approver)
 
     approver = _create_independent_safety_approver(api_context)
     approver["company_id"] = str(company_id)
@@ -6968,6 +6967,12 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     }
     blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
+    unapproved_clearance = client.post(
+        f"{base}/{restriction_id}/clear",
+        json=clear_payload,
+        headers=approver["headers"],
+    )
+    assert unapproved_clearance.status_code == 409, unapproved_clearance.text
 
     self_approval = client.post(
         f"{base}/{restriction_id}/management-approval",
@@ -7001,12 +7006,12 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
             **clear_payload,
             "cleared_at": (now + timedelta(minutes=10)).isoformat(),
         },
-        headers=api_context["headers"],
+        headers=approver["headers"],
     )
     assert future_clearance.status_code == 422, future_clearance.text
 
     clearance_started_at = datetime.now(timezone.utc)
-    cleared = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
+    cleared = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=approver["headers"])
     clearance_finished_at = datetime.now(timezone.utc)
     assert cleared.status_code == 200, cleared.text
     recorded_clearance_at = datetime.fromisoformat(cleared.json()["cleared_at"])
@@ -7030,6 +7035,8 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
         ))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id == employee_id))
         db.commit()
+    _delete_independent_safety_approver(approver)
+
 
 def test_safety_incident_database_accepts_every_supported_event_type(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
