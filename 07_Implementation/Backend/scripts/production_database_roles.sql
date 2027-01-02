@@ -109,7 +109,6 @@ BEGIN
         'machinery_maintenance_findings',
         'machinery_repair_part_dispositions',
         'machinery_repair_labour_entries',
-        'document_versions',
         'project_management_decisions',
         'reference_data_item_versions',
         'machinery_inspection_checklist_templates',
@@ -137,7 +136,27 @@ BEGIN
         END IF;
     END LOOP;
 END
-$$;
+$;
+
+-- Document-version identity is immutable, but the upload pipeline needs a
+-- narrowly-scoped lifecycle update. The database trigger validates every
+-- transition; the runtime role cannot update original version metadata.
+DO $
+BEGIN
+    IF to_regclass('public.document_versions') IS NOT NULL THEN
+        REVOKE UPDATE, DELETE, TRUNCATE
+            ON TABLE public.document_versions FROM PUBLIC, campops_app;
+        GRANT UPDATE (
+            mime_type,
+            file_size_bytes,
+            sha256_checksum,
+            upload_status,
+            uploaded_at,
+            uploaded_by_user_id
+        ) ON TABLE public.document_versions TO campops_app;
+    END IF;
+END
+$;
 
 -- Draft operational-plan revisions remain editable, but TRUNCATE is never
 -- permitted; submitted content and deletion are guarded by database triggers.
