@@ -2636,18 +2636,32 @@ def test_assignment_cannot_start_before_future_employment_period(
     records = assignment_records
     today = date.today()
     future_start = today + timedelta(days=2)
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_number = f"FUTURE-{uuid.uuid4().hex[:10].upper()}"
+
+    # Create the future-dated employment period in its original state. The
+    # database deliberately makes employment-period identity/start dates immutable.
     with SessionLocal() as db:
-        employee = db.get(Employee, uuid.UUID(records["employee_id"]))
-        period = db.scalar(
-            select(EmploymentPeriod).where(
-                EmploymentPeriod.company_id == employee.company_id,
-                EmploymentPeriod.employee_id == employee.id,
+        employee = Employee(
+            company_id=company_id,
+            employee_number=employee_number,
+            first_name="Future",
+            last_name="Employee",
+            employment_legacy_compatibility=False,
+        )
+        db.add(employee)
+        db.flush()
+        db.add(
+            EmploymentPeriod(
+                company_id=company_id,
+                employee_id=employee.id,
+                start_date=future_start,
             )
         )
-        period.start_date = future_start
         db.commit()
+        employee_id = str(employee.id)
 
-    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+    base = f"/api/v1/employees/{employee_id}/assignments"
     payload = {
         "site_id": records["site_id"],
         "position_id": records["position_id"],
