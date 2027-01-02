@@ -16,7 +16,6 @@ from app.schemas.safety_emergency import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.safety_event_time import require_safety_event_time_not_future
 from app.request_context import get_client_ip
 
 
@@ -49,9 +48,6 @@ def issue_emergency_instruction(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.issued_at, label="Emergency instruction issue timestamp"
-    )
     record = SafetyEmergencyInstruction(
         company_id=company_id,
         **payload.model_dump(),
@@ -118,9 +114,6 @@ def record_emergency_instruction_event(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Emergency instruction event timestamp"
-    )
     instruction = db.scalar(select(SafetyEmergencyInstruction).where(
         SafetyEmergencyInstruction.id == instruction_id,
         SafetyEmergencyInstruction.company_id == company_id,
