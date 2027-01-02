@@ -64,7 +64,7 @@ def _employee(db, company_id, employee_id):
     employee = db.scalar(select(Employee).where(
         Employee.id == employee_id, Employee.company_id == company_id,
         Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
     return employee
