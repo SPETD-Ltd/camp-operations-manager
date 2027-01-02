@@ -258,9 +258,9 @@ def create_safety_incident(
         assignee = employees_by_id.get(payload.assigned_to_employee_id)
         if assignee is None:
             raise HTTPException(status_code=404, detail="Assigned employee not found in this company.")
-        require_employee_employment_on(
-            db, assignee, payload.reported_at.date(),
-            detail="The assigned employee must be employed when the incident is assigned.",
+        require_employee_employment_interval(
+            db, assignee, payload.reported_at.date(), None,
+            detail="The incident assignee must have an open employment period for this ongoing assignment.",
         )
     _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
     _require_company_reference(db, Project, payload.project_id, company_id, "Project")
@@ -676,9 +676,9 @@ def assign_safety_incident(
         )
         if assignee is None:
             raise HTTPException(status_code=404, detail="Assigned employee not found in this company.")
-        require_employee_employment_on(
-            db, assignee, payload.event_at.date(),
-            detail="The assignee must be employed on the incident assignment date.",
+        require_employee_employment_interval(
+            db, assignee, payload.event_at.date(), None,
+            detail="The incident assignee must have an open employment period for this ongoing assignment.",
         )
     previous_assignee_id = incident.assigned_to_employee_id
     if previous_assignee_id == payload.assigned_to_employee_id:
@@ -2270,9 +2270,9 @@ def create_safety_hazard(
         assignee = employees_by_id.get(payload.assigned_to_employee_id)
         if assignee is None:
             raise HTTPException(status_code=404, detail="Hazard assignee not found in this company.")
-        require_employee_employment_on(
-            db, assignee, payload.reported_at.date(),
-            detail="The hazard assignee must be employed on the recorded assignment date.",
+        require_employee_employment_interval(
+            db, assignee, payload.reported_at.date(), None,
+            detail="The hazard assignee must have an open employment period for this ongoing assignment.",
         )
     _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
     _require_company_reference(db, Project, payload.project_id, company_id, "Project")
@@ -2371,9 +2371,9 @@ def transition_safety_hazard(
         ).with_for_update())
         if active_assignee is None:
             raise HTTPException(status_code=409, detail="The current hazard assignee is unavailable.")
-        require_employee_employment_on(
-            db, active_assignee, payload.event_at.date(),
-            detail="The current hazard assignee must be employed on the recorded action date.",
+        require_employee_employment_interval(
+            db, active_assignee, payload.event_at.date(), None,
+            detail="The current hazard assignee must have an open employment period for this ongoing assignment.",
         )
     if hazard.resolved_at is not None and payload.event_at < hazard.resolved_at:
         raise HTTPException(status_code=422, detail="Hazard transition cannot predate its resolution.")
@@ -2442,9 +2442,9 @@ def change_safety_hazard_status(
         ).with_for_update())
         if assignee is None:
             raise HTTPException(status_code=404, detail="Hazard assignee not found in this company.")
-        require_employee_employment_on(
-            db, assignee, payload.event_at.date(),
-            detail="The hazard assignee must be employed on the recorded assignment date.",
+        require_employee_employment_interval(
+            db, assignee, payload.event_at.date(), None,
+            detail="The hazard assignee must have an open employment period for this ongoing assignment.",
         )
         if payload.assigned_to_employee_id != hazard.assigned_to_employee_id:
             if payload.event_at <= hazard.reported_at:
@@ -2663,9 +2663,9 @@ def change_safety_hazard_assignment(
         ).with_for_update())
         if employee is None:
             raise HTTPException(status_code=404, detail="Hazard assignee not found in this company.")
-        require_employee_employment_on(
-            db, employee, payload.event_at.date(),
-            detail="The hazard assignee must be employed on the recorded assignment date.",
+        require_employee_employment_interval(
+            db, employee, payload.event_at.date(), None,
+            detail="The hazard assignee must have an open employment period for this ongoing assignment.",
         )
     latest_assignment_at = db.scalar(select(SafetyHazardAssignmentEvent.event_at).where(SafetyHazardAssignmentEvent.company_id == company_id, SafetyHazardAssignmentEvent.hazard_id == hazard_id).order_by(SafetyHazardAssignmentEvent.event_at.desc(), SafetyHazardAssignmentEvent.id.desc()).limit(1))
     if latest_assignment_at is not None and payload.event_at <= latest_assignment_at:
