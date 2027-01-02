@@ -22,7 +22,6 @@ APPEND_ONLY_TABLES = (
     "machinery_repair_labour_approval_events",
     "machinery_defect_lifecycle_events",
     "machinery_defect_assignment_events",
-    "safety_incident_assignment_events",
     "safety_incident_events",
     "safety_incident_findings",
     "safety_incident_finding_reviews",
@@ -39,7 +38,6 @@ APPEND_ONLY_TABLES = (
 def upgrade() -> None:
     # Some histories already had row-level UPDATE/DELETE triggers. Statement
     # guards also reject no-op mutations, and TRUNCATE needs its own trigger.
-    # The incident assignment history had no existing mutation trigger.
     for table in APPEND_ONLY_TABLES:
         op.execute(
             f"CREATE TRIGGER trg_auditguard_{table}_write "
