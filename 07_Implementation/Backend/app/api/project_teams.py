@@ -16,6 +16,7 @@ from app.schemas.project_team import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_interval
 from app.services.sync_events import record_project_relationship_sync_event
 from app.request_context import get_client_ip
 
@@ -157,6 +158,14 @@ def create_project_team_appointment(
         raise HTTPException(
             status_code=409, detail="An inactive employee cannot receive a new project appointment."
         )
+
+    require_employee_employment_interval(
+        db,
+        employee,
+        payload.start_date,
+        payload.end_date,
+        detail="The project-team appointment dates must fall within the employee's recorded employment period.",
+    )
 
     existing = db.scalars(
         select(ProjectTeamAppointment).where(
