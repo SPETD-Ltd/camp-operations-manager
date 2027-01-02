@@ -297,7 +297,7 @@ def _require_no_task_assignment_safety_restriction(db, company_id, project_id, e
     if restriction:
         raise HTTPException(
             status_code=409,
-            detail="An effective safety restriction prevents assigning this employee to or starting work on the task, or suspends activity on the project.",
+            detail="An effective safety restriction prevents starting this task or suspends activity on the project.",
         )
 
 
@@ -774,10 +774,10 @@ def change_task_status(
                     status_code=409,
                     detail="The accountable employee is no longer active. Reassign the task before starting work.",
                 )
-            _require_no_task_assignment_safety_restriction(
-                db, company_id, project_id, task.responsible_employee_id,
-                datetime.now(timezone.utc),
-            )
+        _require_no_task_assignment_safety_restriction(
+            db, company_id, project_id, task.responsible_employee_id,
+            datetime.now(timezone.utc),
+        )
         if (
             task.acknowledgement_required
             and task.actual_start_at is None
