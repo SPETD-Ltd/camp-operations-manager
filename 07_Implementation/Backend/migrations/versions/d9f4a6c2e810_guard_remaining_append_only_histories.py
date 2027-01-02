@@ -43,6 +43,8 @@ APPEND_ONLY_TABLES = (
     "safety_emergency_landing_zone_verification_events",
     "safety_emergency_evacuation_arrangement_verification_events",
     "safety_emergency_instruction_events",
+    "safety_hazard_risk_assessment_events",
+    "safety_hazard_assignment_events",
 )
 
 
@@ -51,13 +53,15 @@ TRUNCATE_ALREADY_GUARDED = {
     "attendance_review_events",
     "overtime_review_events",
     "document_scan_attempts",
+    "safety_hazard_risk_assessment_events",
+    "safety_hazard_assignment_events",
 }
 
 
 def upgrade() -> None:
     # Some histories already had row-level UPDATE/DELETE triggers. Statement
-    # guards also reject no-op mutations. Four tables already received
-    # TRUNCATE guards in f2b8d4a6c910.
+    # guards also reject no-op mutations. Six tables already received
+    # TRUNCATE guards in their original migrations.
     for table in APPEND_ONLY_TABLES:
         op.execute(
             f"CREATE TRIGGER trg_ao_{table[:48]}_w "
