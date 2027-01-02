@@ -150,9 +150,6 @@ def require_emergency_landing_zone_review(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.review_required_at, label="Emergency landing-zone review timestamp"
-    )
     record = db.scalar(select(SafetyEmergencyLandingZone).where(
         SafetyEmergencyLandingZone.id == landing_zone_id,
         SafetyEmergencyLandingZone.company_id == company_id,
@@ -195,9 +192,6 @@ def retire_emergency_landing_zone(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.retired_at, label="Emergency landing-zone retirement timestamp"
-    )
     record = db.scalar(select(SafetyEmergencyLandingZone).where(
         SafetyEmergencyLandingZone.id == landing_zone_id,
         SafetyEmergencyLandingZone.company_id == company_id,
