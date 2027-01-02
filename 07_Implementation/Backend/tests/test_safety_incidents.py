@@ -1008,6 +1008,13 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
         "completed_by_employee_id": str(assignee_id),
     }, headers=api_context["headers"])
     assert completed.status_code == 200, completed.text
+    future_verification = client.post(verify_url, json={
+        "outcome": "effective", "notes": "Future-dated verification must be rejected.",
+        "verified_at": (now + timedelta(minutes=10)).isoformat(),
+        "verified_by_employee_id": str(verifier_id), "details": "Future verification rejected.",
+    }, headers=api_context["headers"])
+    assert future_verification.status_code == 422, future_verification.text
+
     self_verification = client.post(verify_url, json={
         "outcome": "effective", "notes": "Assignee cannot verify own work.",
         "verified_at": (now + timedelta(minutes=4)).isoformat(),
