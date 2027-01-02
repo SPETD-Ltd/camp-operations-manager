@@ -18,6 +18,7 @@
 - GitHub comparison at code checkpoint `250b0b08`: the audit branch is **3,792 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 195 changed files from the merge base.
 - The 12 commits on `main` since the branch point affect only `00_Project_Control/Development_Workflow.md` and `00_Project_Control/Progress/Progress_Log.md`. No code-file changes were found in those 12 commits.
 - At restriction-centralisation checkpoint `426371beb854c7c552b8c9601991b46287448daf`, the audit branch was **3,825 commits ahead** and **12 commits behind**, with **202 changed files** in the comparison to `main`. The count includes the accumulated feature stack and the audit-branch remediation, test and reconciliation commits.
+- At membership-continuity checkpoint `065f02e4a389494e32cbfd18f885dc19828b1a5e`, the audit branch was **3,830 commits ahead** and **12 commits behind**, with **204 changed files** in the comparison to `main`.
 - Preserve the current `main` workflow file exactly: blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines). The audit branch carries a separate 966-line historical copy (blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`). Treat this as an add/add integration conflict and retain the `main` copy. Do not replace or rewrite it.
 - Preserve the current `main` progress log and reconcile any useful branch-only entries separately; do not replace the newer main-side entries with the accumulated branch copy.
 - The backend workflow is configured for pull requests, pushes to `main`, and manual dispatch only. No PR was created, no workflow was dispatched, and direct commits to this audit branch do not match its push trigger.
@@ -61,6 +62,13 @@
 | Restriction checks were duplicated across task and machinery modules | **Remediated** | Added `app/services/safety_restrictions.py` as the shared source for target mapping, company scope, `active`/`review_pending` status, imposed/expiry windows, inclusive expiry semantics and optional row locking. Task progress/completion, assignment/start, contributor addition and machinery release now call it; endpoint-specific denial messages remain at the API layer. |
 | Forwarded client-address headers and trusted proxy configuration | **Deployment review outstanding** | The source review did not identify direct application trust of arbitrary forwarded headers. Production deployment must still restrict trusted proxy handling to the known proxy chain and must not trust client-supplied forwarding headers directly. |
 
+## Supplemental access-continuity review
+
+- Membership deactivation, membership-role assignment/revocation and company-role permission changes serialize on the company row and recheck the actor's authority after acquiring the lock.
+- The administrator definition is now shared through `membership_admin.py`; membership deactivation no longer carries a second copy of the administrator-count query.
+- Focused validation of last-administrator and last-auditor protections, role-assignment lifecycle and concurrent auditor revocation: **8 passed, 269 deselected in 20.37s** at checkpoint `065f02e4a389494e32cbfd18f885dc19828b1a5e`.
+- This is targeted continuity coverage, not a complete per-endpoint separation-of-duties audit.
+
 ## Important implementation details
 
 ### Migration and event vocabulary
@@ -70,6 +78,7 @@
 - Sync delivery-ledger integrity constraints: `f1a7c9d3e620`.
 - Legacy append-only TRUNCATE guards: `f2b8d4a6c910`.
 - Shared safety restriction evaluation: `app/services/safety_restrictions.py`.
+- Shared company-administrator membership policy: `app/services/membership_admin.py`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
 - Final Alembic head on this branch: `f2b8d4a6c910`
@@ -116,4 +125,5 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - Latest guarded restriction-boundary regression at `f8790aeefef561724fcb5fa7f088309b6e6dd35c`: **4 passed, 249 deselected in 52.04s**. This covers task completion, machinery accepted-risk expiry, operational-status restrictions and repair return-to-service, including a restriction effective exactly at its expiry timestamp but expired by server acceptance.
 - Latest schema-parity, unique-index, append-only and migration-integrity run at `7bfc37fa4f6b4e8f62d7f081c87491d585856594`: **26 passed in 8.66s** after applying the two new migrations to the isolated test database. This verifies registered model tables, foreign keys, check constraints, unique constraints/indexes, all 20 append-only history guards, and the single Alembic head (`f2b8d4a6c910`). A subsequent `alembic check` reported **No new upgrade operations detected**.
 - Latest combined guarded regression after restriction centralisation at `426371beb854c7c552b8c9601991b46287448daf`: **65 passed, 368 deselected in 106.51s**. This re-ran the API, safety, role-isolation, sync and inventory regressions together with schema-parity, unique-index, append-only and migration-integrity checks after the shared service refactor. The test database was first advanced with the guarded migration script.
+- Latest membership-continuity regression at `065f02e4a389494e32cbfd18f885dc19828b1a5e`: **8 passed, 269 deselected in 20.37s**.
 - Every test/migration run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
