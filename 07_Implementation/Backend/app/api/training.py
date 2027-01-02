@@ -112,7 +112,7 @@ def create_training_programme(
         if definition is None:
             raise HTTPException(status_code=422, detail="The competency definition is unavailable.")
     if payload.responsible_employee_id is not None:
-        _employee(db, company_id, payload.responsible_employee_id, active=True)
+        _employee(db, company_id, payload.responsible_employee_id, active=True, lock=True)
     if payload.status in ("completed", "cancelled"):
         raise HTTPException(status_code=422, detail="A new programme must begin as draft, planned or in progress.")
     programme = TrainingProgram(
@@ -188,7 +188,7 @@ def create_training_session(
     start = payload.starts_at.astimezone(timezone.utc)
     end = payload.ends_at.astimezone(timezone.utc)
     if payload.trainer_employee_id is not None:
-        _employee(db, company_id, payload.trainer_employee_id, active=True)
+        _employee(db, company_id, payload.trainer_employee_id, active=True, lock=True)
     session = TrainingSession(
         company_id=company_id,
         programme_id=programme_id,
