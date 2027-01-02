@@ -105,8 +105,6 @@ BEGIN
         'safety_incident_closure_reviews',
         'safety_hazard_risk_assessment_events',
         'safety_hazard_assignment_events',
-        'employee_experience_events',
-        'machinery_repair_progress_events',
         'machinery_maintenance_verifications',
         'machinery_maintenance_findings',
         'machinery_repair_part_dispositions',
