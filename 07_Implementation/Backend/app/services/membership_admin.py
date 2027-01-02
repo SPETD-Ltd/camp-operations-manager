@@ -12,10 +12,8 @@ from app.models import (
 )
 
 
-def active_company_administrator_count(
-    db: Session, company_id: UUID
-) -> int:
-    administrator_memberships = (
+def _active_company_administrator_memberships(db: Session, company_id: UUID):
+    return (
         select(MembershipRole.membership_id)
         .join(Role, Role.id == MembershipRole.role_id)
         .join(RolePermission, RolePermission.role_id == Role.id)
@@ -38,9 +36,33 @@ def active_company_administrator_count(
         .having(func.count(distinct(Permission.code)) == 2)
         .subquery()
     )
+
+
+def active_company_administrator_count(
+    db: Session, company_id: UUID
+) -> int:
+    administrator_memberships = _active_company_administrator_memberships(
+        db, company_id
+    )
     return db.scalar(
         select(func.count()).select_from(administrator_memberships)
     ) or 0
+
+
+def is_active_company_administrator(
+    db: Session, company_id: UUID, membership_id: UUID
+) -> bool:
+    administrator_memberships = _active_company_administrator_memberships(
+        db, company_id
+    )
+    return (
+        db.scalar(
+            select(administrator_memberships.c.membership_id).where(
+                administrator_memberships.c.membership_id == membership_id
+            )
+        )
+        is not None
+    )
 
 
 def active_company_permission_holder_count(
