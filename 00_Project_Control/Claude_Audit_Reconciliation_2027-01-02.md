@@ -374,7 +374,8 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - Updated isolated API-test cleanup for append-only machinery meter corrections, external service records, inspection checklist templates, reference-data item versions and project management decisions. The project-management decision trigger is also held disabled during parent-project cleanup because its statement-level trigger fires on the cascading DELETE even after child rows have been removed.
 - Production append-only triggers remain enabled. Trigger disabling is confined to the test fixture's isolated cleanup and is reversed before the fixture completes.
 - Post-fix focused validation passed: **5 passed in 26.24s**, covering the Android entitlement epoch, employee/assignment scope refresh, task-parent delivery, sync-device registration and machinery external-service history. Database safety check passed for camp_operations_test / campops_test / 127.0.0.1:5433.
-- The full sync-policy and sync test files were started again after these fixes. Record their final result before marking this area complete.
+- Final broad validation: **164 passed in 230.36s**, zero failures and zero teardown errors across tests/test_sync_policy.py and tests/test_sync.py. The test-session safety guard verified the actual SQLAlchemy engine and PostgreSQL connection against camp_operations_test / campops_test / 127.0.0.1:5433 before allowing execution.
+- Python compileall passed for app and tests; git diff --check passed. The isolated test worktree was left clean after removing its temporary virtual-environment symlink.
 
 ### Main-branch divergence and protected project-control files
 
@@ -391,3 +392,5 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - Reconcile the remaining Phase 2 and Phase 3 Claude findings against current source and tests.
 - Recheck main divergence and preserve the current main workflow document during eventual integration. Do not merge until the audit findings and required local verification are complete.
 
+
+- Read-only pull-request review found no open PR for audit/claude-findings-remediation. Existing draft PR stack remains untouched; no PR was created or updated.
