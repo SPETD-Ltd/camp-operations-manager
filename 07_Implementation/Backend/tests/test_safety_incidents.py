@@ -745,7 +745,8 @@ def test_safety_incident_investigation_findings_preserve_evidence_classification
 def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc) - timedelta(minutes=30)
+    now = now.replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id,
@@ -922,7 +923,8 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
 def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc) - timedelta(minutes=30)
+    now = now.replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=Trueemployment_legacy_compatibility=True, ))
         db.commit()
@@ -961,7 +963,8 @@ def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_
 def test_safety_incident_corrective_action_effectiveness_requires_independent_post_completion_verification(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     assignee_id, verifier_id = uuid.uuid4(), uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc) - timedelta(minutes=30)
+    now = now.replace(microsecond=0)
     with SessionLocal() as db:
         for employee_id, number, first in [
             (assignee_id, "ACTV-A", "Action"),
@@ -1435,7 +1438,8 @@ def test_safety_incident_corrective_action_progress_updates_are_scoped_and_appen
 def test_safety_incident_resolution_requires_completed_and_effective_corrective_actions(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     worker_id, verifier_id = uuid.uuid4(), uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc) - timedelta(minutes=30)
+    now = now.replace(microsecond=0)
     with SessionLocal() as db:
         db.add_all([
             Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=Trueemployment_legacy_compatibility=True, ),
@@ -1526,7 +1530,8 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
 def test_safety_incident_resolution_requires_formal_investigation_conclusion(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc) - timedelta(minutes=30)
+    now = now.replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id, company_id=company_id,
@@ -1611,7 +1616,8 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
 def test_safety_incident_closure_requires_formal_review_and_management_decision(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc) - timedelta(minutes=30)
+    now = now.replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id, company_id=company_id,
@@ -3093,7 +3099,7 @@ def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_
     }, headers=api_context["headers"])
     assert future_verification.status_code == 422, future_verification.text
 
-    verified_at = datetime.now(timezone.utc)
+    verified_at = datetime.now(timezone.utc) - timedelta(days=60)
     verified = client.post(f"{base}/{arrangement_id}/verify", json={
         "verified_at": verified_at.isoformat(),
         "verification_evidence": "Test-only evidence: provider confirmation checked for this test record.",
@@ -6986,7 +6992,7 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
 
     resume_payload = {
         "resumed_by_employee_id": str(employee_ids[1]),
-        "resumed_at": (now + timedelta(minutes=10)).isoformat(),
+        "resumed_at": (now + timedelta(minutes=2)).isoformat(),
         "resume_notes": "Inspection completed and safe conditions restored.",
     }
     blocked = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
