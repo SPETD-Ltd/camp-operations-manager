@@ -416,10 +416,12 @@ def company_boundary_context():
                 "project_b": ids["project_b"],
             },
         )
-        db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
+        # Keep the append-only guard disabled through the parent delete as
+        # PostgreSQL may invoke the child-table trigger during FK cascades.
         db.execute(delete(Project).where(
             Project.id.in_([ids["project_a"], ids["project_b"]])
         ))
+        db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
         db.execute(delete(Department).where(
             Department.id.in_([
                 ids["department_a"], ids["department_b"]
