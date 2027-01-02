@@ -16,6 +16,10 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 APPEND_ONLY_TABLES = (
+    "sync_outbox_events",
+    "attendance_review_events",
+    "overtime_review_events",
+    "document_scan_attempts",
     "employment_status_events",
     "machinery_breakdown_lifecycle_events",
     "machinery_repair_assignment_events",
