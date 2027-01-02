@@ -19901,6 +19901,40 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
     }
 
 
+def _record_independent_repair_release_evidence(
+    company_id, asset_id, repair_id, headers, verifier_employee_id, completed_at
+):
+    """Record independent completion approval and post-repair inspection."""
+    verified_at = completed_at + timedelta(seconds=1)
+    verification = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications",
+        headers=headers,
+        json={
+            "verified_by_employee_id": verifier_employee_id,
+            "verified_at": verified_at.isoformat(),
+            "outcome": "approved",
+            "notes": "Independent completion verification passed.",
+        },
+    )
+    assert verification.status_code == 201, verification.text
+
+    inspected_at = verified_at + timedelta(seconds=1)
+    inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": verifier_employee_id,
+            "inspection_type": "post_repair",
+            "inspected_at": inspected_at.isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "summary": "Independent post-repair inspection passed.",
+        },
+    )
+    assert inspection.status_code == 201, inspection.text
+    return inspected_at + timedelta(seconds=1)
+
+
 def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     from datetime import datetime, timezone
     from app.database import SessionLocal
@@ -19962,22 +19996,37 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     assert repair.status_code == 201, repair.text
     repair_id = repair.json()["id"]
 
+    completed_at = None
     for next_status, extra in [
         ("assessed", {}),
         ("in_progress", {"work_performed": "Removed damaged hose"}),
         ("completed", {"work_performed": "Installed replacement hose",
                        "readiness_outcome": "ready", "test_results": "Pressure test passed", "final_meter_reading_value": "1250.50"}),
-        ("returned_to_service", {}),
     ]:
+        recorded_at = datetime.now(timezone.utc)
         transition = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers,
             json={"status": next_status, "recorded_by_employee_id": employee_id,
-                  "recorded_at": datetime.now(timezone.utc).isoformat(),
+                  "recorded_at": recorded_at.isoformat(),
                   "notes": f"Repair moved to {next_status}", **extra},
         )
         assert transition.status_code == 200, transition.text
         assert transition.json()["status"] == next_status
+        if next_status == "completed":
+            completed_at = recorded_at
+
+    release_at = _record_independent_repair_release_evidence(
+        company_id, asset_id, repair_id, headers, inspector_id, completed_at
+    )
+    returned = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={"status": "returned_to_service", "recorded_by_employee_id": inspector_id,
+              "recorded_at": release_at.isoformat(), "notes": "Independent approval recorded; machine released."},
+    )
+    assert returned.status_code == 200, returned.text
+    assert returned.json()["status"] == "returned_to_service"
 
     status_history = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/operational-status/history",
@@ -20063,9 +20112,13 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="BREAKDOWN-HISTORY-EMP-01",
                              first_name="History", last_name="Operator")
-        db.add(employee)
+        verifier = Employee(company_id=api_context["company"]["id"],
+                            employee_number="BREAKDOWN-HISTORY-VERIFIER-01",
+                            first_name="Independent", last_name="Verifier")
+        db.add_all([employee, verifier])
         db.commit()
         employee_id = str(employee.id)
+        verifier_id = str(verifier.id)
 
     reported_at = datetime.now(timezone.utc)
     breakdown = client.post(
@@ -20087,20 +20140,34 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
     assert repair.status_code == 201, repair.text
     repair_id = repair.json()["id"]
 
+    completed_at = None
     for next_status, extra in [
         ("assessed", {}),
         ("in_progress", {"work_performed": "Repaired engine fuel supply"}),
         ("completed", {"readiness_outcome": "ready", "test_results": "Engine load test passed", "final_meter_reading_value": "1250.50"}),
-        ("returned_to_service", {}),
     ]:
+        recorded_at = datetime.now(timezone.utc)
         transition = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers,
             json={"status": next_status, "recorded_by_employee_id": employee_id,
-                  "recorded_at": datetime.now(timezone.utc).isoformat(),
+                  "recorded_at": recorded_at.isoformat(),
                   "notes": f"Repair moved to {next_status}", **extra},
         )
         assert transition.status_code == 200, transition.text
+        if next_status == "completed":
+            completed_at = recorded_at
+
+    release_at = _record_independent_repair_release_evidence(
+        company_id, asset_id, repair_id, headers, verifier_id, completed_at
+    )
+    returned = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={"status": "returned_to_service", "recorded_by_employee_id": verifier_id,
+              "recorded_at": release_at.isoformat(), "notes": "Repair moved to returned_to_service"},
+    )
+    assert returned.status_code == 200, returned.text
 
     history = client.get(
         f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
@@ -23531,9 +23598,12 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="BREAKDOWN-MULTI-EMP-01",
                             first_name="Workshop", last_name="Mechanic")
-        db.add(employee)
+        verifier = Employee(company_id=company_id, employee_number="BREAKDOWN-MULTI-VERIFIER-01",
+                            first_name="Independent", last_name="Verifier")
+        db.add_all([employee, verifier])
         db.commit()
         employee_id = str(employee.id)
+        verifier_id = str(verifier.id)
 
     now = datetime.now(timezone.utc)
     breakdown = client.post(
@@ -23571,7 +23641,11 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
     transition(repairs[0], "in_progress", 2)
     transition(repairs[0], "completed", 3, readiness_outcome="ready",
                test_results="Operational checks passed", final_meter_reading_value="1250.50")
-    transition(repairs[0], "returned_to_service", 4)
+    _record_independent_repair_release_evidence(
+        company_id, asset_id, repairs[0], headers, verifier_id,
+        now + timedelta(seconds=3),
+    )
+    transition(repairs[0], "returned_to_service", 5)
 
     current = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
@@ -24020,7 +24094,7 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
         headers=headers,
         json={
             "status": "closed",
-            "recorded_by_employee_id": reporter_id,
+            "recorded_by_employee_id": first_assignee_id,
             "recorded_at": (now + timedelta(seconds=8)).isoformat(),
             "notes": "Defect record formally closed.",
         },
@@ -24435,7 +24509,9 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     closed_repair = MachineryRepair(
         company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset_id),
         repair_code=f"FUEL-CLOSED-{uuid.uuid4().hex[:8].upper()}",
-        status="cancelled", priority="normal", created_by_user_id=user_id,
+        status="cancelled", priority="normal",
+        cancelled_at=now, cancelled_by_employee_id=uuid.UUID(operator_id),
+        created_by_user_id=user_id,
     )
     with SessionLocal() as db:
         db.add(closed_repair)
@@ -25776,9 +25852,12 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
     with SessionLocal() as db:
         employee = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-EMP-01",
                             first_name="Workshop", last_name="Mechanic")
-        db.add(employee)
+        verifier = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-VERIFIER-01",
+                            first_name="Independent", last_name="Verifier")
+        db.add_all([employee, verifier])
         db.commit()
         employee_id = str(employee.id)
+        verifier_id = str(verifier.id)
 
     now = datetime.now(timezone.utc)
     breakdown_ids = []
@@ -25820,20 +25899,31 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
         ).all()
         assert {str(link.breakdown_id) for link in links} == set(breakdown_ids)
 
-    for next_status, extra in [
-        ("assessed", {}),
-        ("in_progress", {"work_performed": "Repaired both reported faults"}),
-        ("completed", {"readiness_outcome": "ready", "test_results": "Functional checks passed", "final_meter_reading_value": "1250.50"}),
-        ("returned_to_service", {}),
+    for next_status, minute, extra in [
+        ("assessed", 1, {}),
+        ("in_progress", 2, {"work_performed": "Repaired both reported faults"}),
+        ("completed", 3, {"readiness_outcome": "ready", "test_results": "Functional checks passed", "final_meter_reading_value": "1250.50"}),
     ]:
         response = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers,
             json={"status": next_status, "recorded_by_employee_id": employee_id,
-                  "recorded_at": (now + timedelta(minutes=next_status == "returned_to_service" and 5 or 2)).isoformat(),
+                  "recorded_at": (now + timedelta(minutes=minute)).isoformat(),
                   "notes": f"Repair {next_status}", **extra},
         )
         assert response.status_code == 200, response.text
+
+    release_at = _record_independent_repair_release_evidence(
+        company_id, asset_id, repair_id, headers, verifier_id,
+        now + timedelta(minutes=3),
+    )
+    returned = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+        headers=headers,
+        json={"status": "returned_to_service", "recorded_by_employee_id": verifier_id,
+              "recorded_at": release_at.isoformat(), "notes": "Repair returned to service"},
+    )
+    assert returned.status_code == 200, returned.text
 
     for breakdown_id in breakdown_ids:
         record = client.get(
