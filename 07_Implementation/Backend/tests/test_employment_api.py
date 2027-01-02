@@ -743,6 +743,68 @@ def test_close_employment_period_refuses_open_assigned_corrective_action(
         db.rollback()
 
 
+def test_close_employment_period_refuses_pending_draft_plan_responsibility(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        project = Project(
+            company_id=ids["company_id"],
+            code=f"LIF-DRAFT-{uuid.uuid4().hex[:8].upper()}",
+            name="Employment Lifecycle Draft Plan Test",
+        )
+        db.add(project)
+        db.flush()
+        plan = OperationalPlan(
+            company_id=ids["company_id"],
+            project_id=project.id,
+            code=f"LIF-DRAFT-{uuid.uuid4().hex[:8].upper()}",
+            created_by_user_id=ids["user_id"],
+        )
+        db.add(plan)
+        db.flush()
+        revision = OperationalPlanRevision(
+            company_id=ids["company_id"],
+            project_id=project.id,
+            plan_id=plan.id,
+            revision_number=1,
+            title="Draft test plan",
+            revision_reason="Pending plan employment lifecycle regression",
+            created_by_user_id=ids["user_id"],
+            status="draft",
+        )
+        db.add(revision)
+        db.flush()
+        db.add(
+            OperationalWorkStage(
+                company_id=ids["company_id"],
+                project_id=project.id,
+                plan_revision_id=revision.id,
+                stage_code=f"LIF-DRAFT-{uuid.uuid4().hex[:6].upper()}",
+                name="Pending assigned operational stage",
+                sequence_no=1,
+                responsible_employee_id=ids["employee_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "current operational plan revision" in exc.value.detail.lower()
+        db.rollback()
+
+
 def test_close_employment_period_refuses_current_approved_plan_responsibility(
     employment_case, employment_api_stubs
 ):
