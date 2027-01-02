@@ -12,6 +12,40 @@ APPEND_ONLY_TABLES = (
     ("document_scan_attempts", "append-only"),
 )
 
+ROW_MUTATION_TRIGGER_NAMES = (
+    ("sync_outbox_events", "trg_sync_outbox_events_append_only"),
+    ("attendance_review_events", "trg_attendance_review_events_append_only"),
+    ("overtime_review_events", "trg_overtime_review_events_append_only"),
+    ("document_scan_attempts", "trg_document_scan_attempt_immutable"),
+)
+
+
+@pytest.mark.parametrize(
+    ("table_name", "trigger_name"),
+    ROW_MUTATION_TRIGGER_NAMES,
+)
+def test_append_only_history_has_enabled_row_mutation_trigger(table_name, trigger_name):
+    with SessionLocal() as db:
+        enabled = db.execute(
+            text("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_trigger
+                    WHERE tgrelid = to_regclass(:table_name)
+                      AND tgname = :trigger_name
+                      AND NOT tgisinternal
+                      AND tgenabled = 'O'
+                )
+            """),
+            {
+                "table_name": f"public.{table_name}",
+                "trigger_name": trigger_name,
+            },
+        ).scalar_one()
+
+        assert enabled is True
+
+
 
 @pytest.mark.parametrize(
     ("table_name", "expected_error_text"),
