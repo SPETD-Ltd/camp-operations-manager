@@ -49,27 +49,6 @@ from app.models import (
     ProjectTeamAppointment,
 )
 from app.request_context import get_client_ip
-def _active_stock_issue_recipient(db: Session, company_id: UUID, employee_id: UUID):
-    """Lock the receiving employee so tool custody cannot race employment closure."""
-    employee = db.scalar(
-        select(Employee).where(
-            Employee.id == employee_id,
-            Employee.company_id == company_id,
-            Employee.is_active.is_(True),
-        ).with_for_update()
-    )
-    if employee is None:
-        raise HTTPException(
-            status_code=422,
-            detail="The receiving employee is not active in this company.",
-        )
-    require_employee_employment_on(
-        db, employee, date.today(),
-        detail="The receiving employee must be employed today to take custody of company stock or tools.",
-    )
-    return employee
-
-
 from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_inventory_location_sync_event,
@@ -159,6 +138,27 @@ from app.services.employment_eligibility import require_employee_employment_on
 
 
 router = APIRouter(tags=["Inventory"])
+
+
+def _active_stock_issue_recipient(db: Session, company_id: UUID, employee_id: UUID):
+    """Lock the receiving employee so tool custody cannot race employment closure."""
+    employee = db.scalar(
+        select(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ).with_for_update()
+    )
+    if employee is None:
+        raise HTTPException(
+            status_code=422,
+            detail="The receiving employee is not active in this company.",
+        )
+    require_employee_employment_on(
+        db, employee, date.today(),
+        detail="The receiving employee must be employed today to take custody of company stock or tools.",
+    )
+    return employee
 
 
 def _audit(db, auth, request, company_id, action, entity_type, entity_id, details):
