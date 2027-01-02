@@ -35,7 +35,7 @@
 
 1. Cut a fresh integration target from the then-current `main`; do not use the stale bundled local `main`.
 2. Preserve the latest `main` versions of `Development_Workflow.md` and `Progress_Log.md`. The workflow file remains authoritative and is not to be rewritten as part of this remediation branch.
-3. Bring schema-parity, unique-index-parity and append-only-protection work into the integration target before the feature stack.
+3. The selected schema-parity, unique-index-parity and append-only-protection migrations/tests from off-chain branches are now ported onto this audit branch with new revision IDs. Integrate this hardened chain before the feature stack; do not merge the off-chain branches wholesale.
 4. Resolve Alembic merge points deliberately and retain a single migration head after each integration milestone.
 5. Integrate the accumulated feature chain oldest-first, validating at dependency milestones rather than relying on PR number order.
 6. Keep the replica, SQLCipher, backup/restore and design branches on their separate integration track until their source trees receive a dedicated audit.
@@ -72,7 +72,7 @@
 - Shared safety restriction evaluation: `app/services/safety_restrictions.py`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
-- Final Alembic head on this branch: `a4d9e2f7c1b6`
+- Final Alembic head on this branch: `f2b8d4a6c910`
 - The seven original heads are joined by the merge revision; subsequent remediation migrations form a single chain.
 
 ### Append-only classification
