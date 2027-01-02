@@ -16,6 +16,7 @@ from app.models import (
     EmploymentPeriod,
     EmploymentStatusEvent,
     OvertimeRecord,
+    MachineryOperatorAssignment,
     Site,
     Department,
     Project,
@@ -246,6 +247,36 @@ def close_employment_period(
                         f"work date ({latest_work_date.isoformat()})."
                     ),
                 )
+
+    # Machinery operator appointments are a separate, time-ranged safety record.
+    # Do not deactivate an employee while an appointment remains open or extends
+    # beyond the employment end date; require its recorded end time first.
+    operator_assignments = db.scalars(
+        select(MachineryOperatorAssignment)
+        .where(
+            MachineryOperatorAssignment.company_id == employee.company_id,
+            MachineryOperatorAssignment.employee_id == employee.id,
+        )
+        .order_by(
+            MachineryOperatorAssignment.start_at,
+            MachineryOperatorAssignment.id,
+        )
+        .with_for_update()
+    ).all()
+    for operator_assignment in operator_assignments:
+        if (
+            operator_assignment.start_at.date() > payload.effective_date
+            or operator_assignment.end_at is None
+            or operator_assignment.end_at.date() > payload.effective_date
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A machinery operator assignment is open or extends beyond "
+                    "the proposed employment end date. Record its end time "
+                    "before closing employment."
+                ),
+            )
 
     now = datetime.now(timezone.utc)
     event_type = payload.status
