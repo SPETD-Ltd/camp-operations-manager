@@ -21142,6 +21142,45 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert self_supervised.status_code == 422, self_supervised.text
     assert "cannot supervise their own" in str(self_supervised.json()["detail"]).lower()
 
+    from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
+
+    mid_period_restriction = SafetyOperationalRestriction(
+        company_id=uuid.UUID(company_id),
+        restriction_code=f"OP-MID-{suffix}",
+        restriction_type="machinery_prohibited",
+        severity="high",
+        status="active",
+        reason="Machine prohibited during the middle of the proposed assignment.",
+        scope_code=machinery_type["code"],
+        imposed_at=now + timedelta(hours=2),
+        expires_at=now + timedelta(hours=3),
+        imposed_by_employee_id=uuid.UUID(employee_id),
+        created_by_user_id=uuid.UUID(api_context["user_id"]),
+    )
+    with SessionLocal() as db:
+        db.add(mid_period_restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=mid_period_restriction.id,
+            target_type="machine",
+            machinery_asset_id=uuid.UUID(asset.json()["id"]),
+        ))
+        db.commit()
+    overlapping_restriction_assignment = client.post(
+        url,
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "assignment_type": "independent",
+            "authorisation_id": grant.json()["id"],
+            "start_at": (now + timedelta(hours=1)).isoformat(),
+            "end_at": (now + timedelta(hours=4)).isoformat(),
+        },
+    )
+    assert overlapping_restriction_assignment.status_code == 409
+    assert "active safety restriction" in overlapping_restriction_assignment.json()["detail"].lower()
+
     assigned = client.post(
         url, headers=headers,
         json={"employee_id": employee_id, "assignment_type": "independent",
