@@ -602,10 +602,12 @@ def api_context():
         db.execute(delete(OperationalTaskContributor).where(OperationalTaskContributor.company_id == company_id))
         delete_guarded(OperationalTaskAssignmentHistory, "operational_task_assignment_history")
         delete_guarded(OperationalTaskStatusHistory, "operational_task_status_history")
-        # Parent-task cascades may revisit history rows during isolated teardown.
+        # Parent-task cascades may revisit append-only history rows during isolated teardown.
         db.execute(text("ALTER TABLE operational_task_assignment_history DISABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE operational_task_status_history DISABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE operational_task_progress_updates DISABLE TRIGGER USER"))
         db.execute(delete(OperationalTask).where(OperationalTask.company_id == company_id))
+        db.execute(text("ALTER TABLE operational_task_progress_updates ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE operational_task_assignment_history ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE operational_task_status_history ENABLE TRIGGER USER"))
         db.commit()
