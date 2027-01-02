@@ -34,6 +34,11 @@ from app.models import (
     SafetyHazard,
     SafetyIncident,
     SafetyIncidentAction,
+    TrainingProgram,
+    TrainingSession,
+    TrainingParticipation,
+    TrainingSessionAttendance,
+    SupervisedWorkRecord,
     SyncOutboxEvent,
     Position,
     Site,
@@ -152,6 +157,21 @@ def employment_case():
         ))
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
+        ))
+        db.execute(delete(SupervisedWorkRecord).where(
+            SupervisedWorkRecord.company_id == ids["company_id"]
+        ))
+        db.execute(delete(TrainingSessionAttendance).where(
+            TrainingSessionAttendance.company_id == ids["company_id"]
+        ))
+        db.execute(delete(TrainingParticipation).where(
+            TrainingParticipation.company_id == ids["company_id"]
+        ))
+        db.execute(delete(TrainingSession).where(
+            TrainingSession.company_id == ids["company_id"]
+        ))
+        db.execute(delete(TrainingProgram).where(
+            TrainingProgram.company_id == ids["company_id"]
         ))
         db.execute(delete(SafetyIncidentAction).where(
             SafetyIncidentAction.company_id == ids["company_id"]
@@ -752,6 +772,43 @@ def test_close_employment_period_refuses_current_approved_plan_responsibility(
             )
         assert exc.value.status_code == 409
         assert "current approved operational plan" in exc.value.detail.lower()
+        db.rollback()
+
+
+def test_close_employment_period_refuses_active_training_programme_responsibility(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        db.add(
+            TrainingProgram(
+                company_id=ids["company_id"],
+                programme_code=f"LIF-TRAIN-{uuid.uuid4().hex[:8].upper()}",
+                programme_name="Employment Lifecycle Training Test",
+                description="",
+                category_code="GENERAL",
+                provider_type="internal",
+                status="planned",
+                responsible_employee_id=ids["employee_id"],
+                created_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "active training programme" in exc.value.detail.lower()
         db.rollback()
 
 
