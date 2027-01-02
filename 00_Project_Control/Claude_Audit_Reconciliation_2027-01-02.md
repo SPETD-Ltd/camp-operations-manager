@@ -78,11 +78,12 @@
 - Append-only history revision: `c3a7f9d2e6b1`
 - Sync delivery-ledger integrity constraints: `f1a7c9d3e620`.
 - Legacy append-only TRUNCATE guards: `f2b8d4a6c910`.
+- Legacy employment compatibility marker: `c7e9a1b3d5f0`.
 - Shared safety restriction evaluation: `app/services/safety_restrictions.py`.
 - Shared company-administrator membership policy: `app/services/membership_admin.py`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
-- Final Alembic head on this branch: `f2b8d4a6c910`
+- Final Alembic head on this branch: `c7e9a1b3d5f0`
 - The seven original heads are joined by the merge revision; subsequent remediation migrations form a single chain.
 
 ### Append-only classification
@@ -290,7 +291,7 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 | Finding | Result | Reconciliation |
 |---|---|---|
-| EMP-001 | **Partly remediated; route coverage and validation remain in progress** | Employee identity and employment-period dates were not consistently distinguished. A future-dated onboarding or rehire can leave `Employee.is_active` true before commencement, while several employee-bound assignment and work routes checked only that flag. Added `app/services/employment_eligibility.py` with inclusive, date-aware point and interval checks. Historical work remains eligible when its date falls inside a closed employment period. A legacy fallback is retained only for active employees with no period and only for current/past dates; it never infers future employment. |
+| EMP-001 | **Partly remediated; route coverage and validation remain in progress** | Employee identity and employment-period dates were not consistently distinguished. A future-dated onboarding or rehire can leave `Employee.is_active` true before commencement, while several employee-bound assignment and work routes checked only that flag. Added `app/services/employment_eligibility.py` with inclusive, date-aware point and interval checks. Historical work remains eligible when its date falls inside a closed employment period. A migration-added `employment_legacy_compatibility` marker explicitly identifies pre-lifecycle employee rows without periods. Only marked, active legacy rows receive current/past fallback; new identities and generic reactivations without an employment period do not. The migration invents no commencement dates. |
 
 ### Implemented source coverage
 
@@ -299,12 +300,12 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - Operational task assignment and task start, task contributor addition, employee operational authorisation grants, machinery operator and supervisor appointments, machinery workshop activity, preventive-maintenance completion and inventory stock/tool custody now use the shared date-aware rule.
 - The employee row remains the serialization point for lifecycle writes. The helper checks the period after the employee has been loaded/locked by the calling workflow.
 - Future-dated rehire remains supported. The employee identity may exist before commencement, but the new helper denies activity before the period start and permits it on/after the inclusive start date.
-- The first regression tests cover inclusive period boundaries, historical corrections after separation, unperioded legacy compatibility, and a future-dated rehire.
+- The first regression tests cover inclusive period boundaries, historical corrections after separation, explicitly marked legacy compatibility, rejection of an unmarked identity without a period, and a future-dated rehire. The migration-integrity test now expects the new single Alembic head and checks the model/database compatibility column.
 
 ### Remaining work
 
 - Continue the route inventory for every employee-bound create, assignment, approval and actual-work path. In particular, inspect training-programme updates, remaining operational-plan/workforce assignment paths, and every inventory custody/investigation path.
-- Confirm whether the legacy no-period fallback is acceptable for all pre-lifecycle employee records. The employment-period migration did not backfill old employee identities, and no synthetic commencement dates should be invented. The fallback is deliberately restricted to current/past dates pending a documented legacy-data policy.
+- Review the legacy compatibility backfill against a production-like dataset. It marks pre-existing employees with no period without inventing a commencement date; the fallback remains limited to active employees and current/past effective dates.
 - Review the generic employee reactivation route alongside the identity-only creation path; it must not become an alternate way to establish employment without a period.
 - Add endpoint-level regression coverage for future-start hires and rehires across the affected modules, then run a consolidated guarded local test batch.
 - Local validation is **pending**. The available local checkout was detached and contained pre-existing untracked user files. The guarded test command stopped before fetching, switching branches or changing any file. No untracked file was touched or removed. Desktop Commander allowance remains reserved for the eventual safe test batch.
