@@ -7027,7 +7027,7 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
         stop_approval_audit = db.scalar(
             select(AuditLog).where(
                 AuditLog.action == "safety_stop_work.resumption_approved",
-                AuditLog.entity_id == action_id,
+                AuditLog.entity_id == str(action_id),
             )
         )
         assert stop_approval_audit is not None
@@ -7136,7 +7136,7 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
         restriction_approval_audit = db.scalar(
             select(AuditLog).where(
                 AuditLog.action == "safety_operational_restriction.clearance_approved",
-                AuditLog.entity_id == restriction_id,
+                AuditLog.entity_id == str(restriction_id),
             )
         )
         assert restriction_approval_audit is not None
