@@ -532,6 +532,7 @@ def test_safety_incident_documents_are_scoped_and_visible_only_through_incident_
         db.execute(text("ALTER TABLE document_attachments ENABLE TRIGGER USER"))
         db.delete(document)
         db.delete(incident)
+        db.flush()
         db.delete(employee)
         db.commit()
 
