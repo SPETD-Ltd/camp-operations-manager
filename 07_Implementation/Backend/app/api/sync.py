@@ -1,10 +1,11 @@
 import uuid
+from functools import wraps
 
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
@@ -128,6 +129,42 @@ def _begin_device_transaction(
         request=request,
     )
     return current_auth, device
+
+
+def _is_postgres_serialization_failure(error: DBAPIError) -> bool:
+    original = error.orig
+    diagnostic = getattr(original, "diag", None)
+    return (
+        getattr(original, "sqlstate", None) == "40001"
+        or getattr(original, "pgcode", None) == "40001"
+        or getattr(diagnostic, "sqlstate", None) == "40001"
+    )
+
+
+def _retry_sync_snapshot_serialization(operation):
+    """Retry one complete snapshot request after a PostgreSQL 40001 conflict."""
+    @wraps(operation)
+    def wrapped(*args, **kwargs):
+        db = kwargs.get("db")
+        for attempt in range(2):
+            try:
+                return operation(*args, **kwargs)
+            except DBAPIError as error:
+                if not _is_postgres_serialization_failure(error):
+                    raise
+                if db is not None:
+                    db.rollback()
+                if attempt == 1:
+                    raise HTTPException(
+                        status_code=503,
+                        detail=(
+                            "Snapshot processing conflicted with concurrent device "
+                            "activity. Retry the request."
+                        ),
+                    ) from error
+        raise RuntimeError("Snapshot retry loop exited unexpectedly.")
+
+    return wrapped
 
 
 @router.post(
@@ -1194,6 +1231,7 @@ def acknowledge_android_device_delta(
     response_model=SyncDeviceSnapshotRead,
     status_code=status.HTTP_201_CREATED,
 )
+@_retry_sync_snapshot_serialization
 def create_gm_device_snapshot(
     device_id: uuid.UUID,
     request: Request,
@@ -1250,6 +1288,7 @@ def create_gm_device_snapshot(
     "/devices/{device_id}/gm-snapshots/{snapshot_id}/pages",
     response_model=SyncDeviceSnapshotPageRead,
 )
+@_retry_sync_snapshot_serialization
 def get_gm_device_snapshot_page(
     device_id: uuid.UUID,
     snapshot_id: uuid.UUID,
@@ -1298,6 +1337,7 @@ def get_gm_device_snapshot_page(
     "/devices/{device_id}/gm-snapshots/{snapshot_id}/acknowledge",
     response_model=SyncDeviceSnapshotAcknowledgeRead,
 )
+@_retry_sync_snapshot_serialization
 def acknowledge_gm_device_snapshot_route(
     device_id: uuid.UUID,
     snapshot_id: uuid.UUID,
@@ -1365,6 +1405,7 @@ def acknowledge_gm_device_snapshot_route(
     response_model=SyncDeviceSnapshotRead,
     status_code=status.HTTP_201_CREATED,
 )
+@_retry_sync_snapshot_serialization
 def create_android_snapshot(
     device_id: uuid.UUID,
     request: Request,
@@ -1425,6 +1466,7 @@ def create_android_snapshot(
     "/devices/{device_id}/snapshots/{snapshot_id}/pages",
     response_model=SyncDeviceSnapshotPageRead,
 )
+@_retry_sync_snapshot_serialization
 def get_android_snapshot_page(
     device_id: uuid.UUID,
     snapshot_id: uuid.UUID,
@@ -1486,6 +1528,7 @@ def get_android_snapshot_page(
     "/devices/{device_id}/snapshots/{snapshot_id}/acknowledge",
     response_model=SyncDeviceSnapshotAcknowledgeRead,
 )
+@_retry_sync_snapshot_serialization
 def acknowledge_android_snapshot(
     device_id: uuid.UUID,
     snapshot_id: uuid.UUID,
