@@ -26,6 +26,7 @@ from app.models import (
     MachineryOperatorAssignment,
     MachineryRepair,
     MachineryRepairAssignment,
+    MachineryDefect,
     OperationalTask,
     OperationalPlan,
     OperationalPlanRevision,
@@ -159,6 +160,9 @@ def employment_case():
         ))
         db.execute(delete(MachineryRepairAssignment).where(
             MachineryRepairAssignment.company_id == ids["company_id"]
+        ))
+        db.execute(delete(MachineryDefect).where(
+            MachineryDefect.company_id == ids["company_id"]
         ))
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
@@ -1023,6 +1027,45 @@ def test_close_employment_period_suspends_active_operational_authorisations(
         assert events[0].event_type == "suspended"
         assert events[0].effective_date == date.today()
         assert "employment ended" in events[0].reason.lower()
+
+
+def test_close_employment_period_refuses_unresolved_assigned_machinery_defect(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        db.add(
+            MachineryDefect(
+                company_id=ids["company_id"],
+                machinery_asset_id=ids["machinery_asset_id"],
+                reported_by_employee_id=ids["employee_id"],
+                assigned_to_employee_id=ids["employee_id"],
+                reported_at=datetime.now(timezone.utc) - timedelta(hours=2),
+                category="mechanical",
+                severity="high",
+                safety_related=True,
+                operation_restricted=True,
+                description="A defect awaiting corrective work.",
+                created_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "unresolved machinery defect" in exc.value.detail.lower()
+        db.rollback()
 
 
 def test_close_employment_period_requires_dedicated_permission(
