@@ -541,3 +541,11 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - **Rehire pay-rate continuity:** added `Q-PAY-006` because the intended carry-forward rule across employment gaps is not established.
 - The audit branch now compares as **4,165 commits ahead / 12 behind** `main`, with **220 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge-readiness signal.
 - Desktop Commander allowance remains at **83%**. No local test, PR, CI, rebase or merge was initiated during this continuation.
+
+
+## CLAUDE-015 / CLAUDE-012 replica-track spot check — 2 January 2027
+
+- The replica/backup work remains deliberately outside the current backend audit branch. A read-only spot check of the separate `feat/backup-publication-hardening` branch shows its backup publication has moved from hard-link publication to same-directory `os.replace` for the database and manifest, and its outer exception handler preserves the original exception instead of suppressing it. This appears to address the backup-side publication/error-reporting concern in Claude's older snapshot, subject to review of no-overwrite race semantics and the branch's tests.
+- The separate `feat/replica-encrypted-backup-restore-staging` branch still publishes the staged restore with `os.link(..., follow_symlinks=False)` and wraps generic failures with `from None`. CLAUDE-015 therefore remains open for restore publication. A filesystem without hard-link support can still fail with an unhelpful generic error.
+- No replica branch was merged or modified. Complete the dedicated replica/backup audit before integrating this track; inspect the later directory-anchoring and rollback branches together rather than applying a one-file fix in isolation.
+- The backup-hardening branch explicitly requires a POSIX installation lock and imports `fcntl`. That is consistent with Claude's Windows release-gate concern, not with DEC-083's confirmed Windows desktop target. Windows remains a release gate for the replica engine until its locking, filesystem-permission and key-store adapters and Windows tests are complete.
