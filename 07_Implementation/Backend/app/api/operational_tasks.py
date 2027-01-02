@@ -763,6 +763,17 @@ def change_task_status(
         )
     if payload.new_status == "in_progress":
         if task.responsible_employee_id is not None:
+            accountable_employee = db.scalar(
+                select(Employee).where(
+                    Employee.id == task.responsible_employee_id,
+                    Employee.company_id == company_id,
+                ).with_for_update()
+            )
+            if accountable_employee is None or not accountable_employee.is_active:
+                raise HTTPException(
+                    status_code=409,
+                    detail="The accountable employee is no longer active. Reassign the task before starting work.",
+                )
             _require_no_task_assignment_safety_restriction(
                 db, company_id, project_id, task.responsible_employee_id,
                 datetime.now(timezone.utc),
