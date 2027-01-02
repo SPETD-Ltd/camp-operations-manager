@@ -1064,3 +1064,8 @@ The model must remain consistent with DM-001, DM-002, ARC-001, SEC-001 and SYNC-
 Formal approval will follow detailed design and review.
 
 **End of document DM-003.**
+
+
+## Project-location site identity protection — 2 January 2027
+
+A reusable project location's `site_id` is part of its historical identity. Once the location has any project-location assignment history, its site association cannot be changed in place; a new location record must be created for a different site. This prevents existing and historical project assignments from being silently reclassified when a location is edited. Coordinate corrections remain possible and invalidate the previous coordinate verification as before.
