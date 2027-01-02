@@ -26,6 +26,7 @@ from app.models import (
     OperationalTask,
     Project,
     ProjectTeamAppointment,
+    SafetyHazard,
     SyncOutboxEvent,
     Position,
     Site,
@@ -144,6 +145,9 @@ def employment_case():
         ))
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
+        ))
+        db.execute(delete(SafetyHazard).where(
+            SafetyHazard.company_id == ids["company_id"]
         ))
         db.execute(delete(ProjectTeamAppointment).where(
             ProjectTeamAppointment.company_id == ids["company_id"]
@@ -506,6 +510,49 @@ def test_close_employment_period_refuses_open_accountable_task(
             )
         assert exc.value.status_code == 409
         assert "open operational task" in exc.value.detail.lower()
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+def test_close_employment_period_refuses_unresolved_assigned_hazard(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        db.add(
+            SafetyHazard(
+                company_id=ids["company_id"],
+                hazard_code=f"LIF-HAZ-{uuid.uuid4().hex[:10].upper()}",
+                reported_at=datetime.now(timezone.utc) - timedelta(hours=2),
+                reported_by_employee_id=ids["employee_id"],
+                assigned_to_employee_id=ids["employee_id"],
+                category="Equipment",
+                severity="high",
+                description="A hazard awaiting corrective action.",
+                created_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "unresolved safety hazard" in exc.value.detail.lower()
         db.rollback()
 
     with SessionLocal() as db:
