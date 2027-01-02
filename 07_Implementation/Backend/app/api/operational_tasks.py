@@ -306,7 +306,7 @@ def _validate_employee(db, company_id, employee_id):
         select(Employee).where(
             Employee.id == employee_id,
             Employee.company_id == company_id,
-        )
+        ).with_for_update()
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found.")
