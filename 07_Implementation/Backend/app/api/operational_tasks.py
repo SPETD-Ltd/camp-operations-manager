@@ -39,7 +39,10 @@ from app.services.employment_eligibility import (
     require_employee_employment_interval,
     require_employee_employment_on,
 )
-from app.services.safety_restrictions import get_effective_safety_restrictions
+from app.services.safety_restrictions import (
+    get_effective_safety_restrictions,
+    get_overlapping_safety_restrictions,
+)
 from app.services.task_read_access import (
     serialize_task_read_record,
     serialize_task_read_records,
@@ -302,6 +305,28 @@ def _require_no_task_assignment_safety_restriction(db, company_id, project_id, e
         raise HTTPException(
             status_code=409,
             detail="An effective safety restriction prevents starting this task or suspends activity on the project.",
+        )
+
+
+def _require_no_task_assignment_safety_restriction_for_interval(
+    db, company_id, project_id, employee_id, start_at, end_at
+):
+    restrictions = get_overlapping_safety_restrictions(
+        db,
+        company_id,
+        start_at,
+        end_at,
+        target_restriction_types=[
+            ("employee", employee_id, ("employee_task_restricted", "activity_suspended")),
+            ("project", project_id, ("employee_task_restricted", "activity_suspended")),
+        ],
+        for_update=True,
+        limit=1,
+    )
+    if restrictions:
+        raise HTTPException(
+            status_code=409,
+            detail="An effective safety restriction overlaps the planned task period and prevents this assignment.",
         )
 
 
@@ -623,8 +648,28 @@ def assign_task(
         task.target_completion_date,
         detail="The task's planned dates must fall within the employee's recorded employment period.",
     )
-    _require_no_task_assignment_safety_restriction(
-        db, company_id, project_id, employee.id, datetime.now(timezone.utc)
+    planned_start_date = task.planned_start_date or datetime.now(timezone.utc).date()
+    planned_start_at = datetime.combine(
+        planned_start_date,
+        datetime.min.time(),
+        tzinfo=timezone.utc,
+    )
+    planned_end_at = (
+        datetime.combine(
+            task.target_completion_date,
+            datetime.max.time(),
+            tzinfo=timezone.utc,
+        )
+        if task.target_completion_date is not None
+        else planned_start_at
+    )
+    _require_no_task_assignment_safety_restriction_for_interval(
+        db,
+        company_id,
+        project_id,
+        employee.id,
+        planned_start_at,
+        planned_end_at,
     )
     if task.responsible_employee_id == employee.id:
         raise HTTPException(status_code=409, detail="This employee is already the accountable task owner.")
