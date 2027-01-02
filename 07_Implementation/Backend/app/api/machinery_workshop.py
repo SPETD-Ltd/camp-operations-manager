@@ -49,12 +49,14 @@ def _audit(db, auth, request, company_id, entity_type, entity_id, action, detail
     )
 
 
-def _asset(db, company_id, asset_id, active=True):
+def _asset(db, company_id, asset_id, active=True, *, for_update=False):
     stmt = select(MachineryAsset).where(
         MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
     )
     if active:
         stmt = stmt.where(MachineryAsset.lifecycle_status == "active")
+    if for_update:
+        stmt = stmt.with_for_update()
     asset = db.scalar(stmt)
     if asset is None:
         raise HTTPException(404, "Active machinery asset not found.")
@@ -570,6 +572,13 @@ def assign_defect(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
+    asset_id = db.scalar(select(MachineryDefect.machinery_asset_id).where(
+        MachineryDefect.id == defect_id,
+        MachineryDefect.company_id == company_id,
+    ))
+    if asset_id is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    _asset(db, company_id, asset_id, active=False, for_update=True)
     defect = db.scalar(select(MachineryDefect).where(
         MachineryDefect.id == defect_id,
         MachineryDefect.company_id == company_id,
@@ -958,6 +967,13 @@ def transition_repair(
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
+    asset_id = db.scalar(select(MachineryRepair.machinery_asset_id).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ))
+    if asset_id is None:
+        raise HTTPException(404, "Repair work order not found.")
+    _asset(db, company_id, asset_id, active=False, for_update=True)
     repair = db.scalar(select(MachineryRepair).where(
         MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id
     ).with_for_update())
@@ -2649,7 +2665,7 @@ def record_operational_status(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
-    _asset(db, company_id, asset_id)
+    _asset(db, company_id, asset_id, for_update=True)
 
     restrictions_at_event = _active_machine_restrictions(
         db, company_id, asset_id, payload.effective_at
