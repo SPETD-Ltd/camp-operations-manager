@@ -1335,3 +1335,8 @@ Recording a progress update must revalidate the task's accountable employee agai
 ## Planned task safety-restriction interval validation — 2 January 2027
 
 Task assignment evaluates employee and project safety restrictions over the task's planned start-to-completion interval, rather than checking only whether a restriction is active at the moment the assignment is entered. Cleared and expired restrictions still prevent an assignment when their effective interval overlapped the planned task period; restrictions cleared or expired before the task begins do not. Starting work continues to perform a point-in-time safety check at the actual start of work.
+
+
+## Operational-plan Team Leader reference validity — 2 January 2027
+
+A plan's responsible Team Leader appointment must cover the entire planned interval, not only the planned start date. The appointed employee's employment period must also cover that interval. These references are revalidated when a draft is created or edited, when it is submitted, and when management decides it, so an appointment that ends or changes while a draft is open cannot silently leave a stale reference in a submitted or approved plan. Plan workflows acquire the project lock before employee and appointment locks, matching project-team appointment mutation order.
