@@ -681,3 +681,11 @@ The current `main` branch contains 12 commits not in this audit branch, all affe
    - **Integration must use the full current `main` progress log as the historical base, then reconcile and append the branch-only progress entries chronologically, deduplicating repeated entries. Do not choose either whole file as the replacement for the other.**
 
 These control-file reconciliations are explicit integration tasks, not reasons to alter either file during the current audit. No merge, rebase or control-file overwrite has been performed.
+
+
+## CLAUDE-013 residual historical-correction policy
+
+- The shared future-time guard prevents a new far-future risk assessment from poisoning a hazard's latest-assessment ordering or overdue-review status.
+- It cannot repair a future-dated or otherwise erroneous assessment that was already committed before the guard existed. The risk-assessment stream is append-only and no supersession/correction endpoint exists.
+- Added `Q-SAF-004` to the Open Questions Register. It asks which safety event types may be corrected, whether correction must be a linked immutable supersession event, who may initiate/approve it, how current registers should treat the corrected record, and whether hazard lifecycle reopening remains separate.
+- No correction API or data-model change was invented. This remains a policy decision before implementation.
