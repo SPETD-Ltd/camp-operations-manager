@@ -3809,3 +3809,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - CLAUDE-015 remains open on the current replica chain tip: both backup and restore still use hard-link publication and mask generic errors. The off-chain backup improvement does not include a complete restore solution and has not been integrated.
 - Full local current-date inventory corrected: **45 `date.today()` calls across 19 files plus 8 SQL `CURRENT_DATE` calls across 5 files**. No operating timezone was selected or imposed.
 - Desktop Commander allowance remains at 82%. No PR, CI run, rebase or merge was initiated.
+
+
+## 2 January 2027 — Migration integrity and append-only verification
+
+- The migration-integrity suite exposed a stale hardcoded head assertion (`d9f4a6c2e810`) after the chain advanced to `b8d2f4a6c910`. Replaced the pinned revision comparison with the durable invariant that Alembic has exactly one head.
+- The same suite's append-only test attempted UPDATE/DELETE statements with `WHERE false`. Row-level triggers correctly do not fire when no rows are affected, so the test was asserting behaviour that PostgreSQL does not promise. Replaced the zero-row DML probe with verification that every registered history table has UPDATE/DELETE and TRUNCATE triggers whose functions raise exceptions.
+- Full `tests/test_migration_integrity.py`: **11 passed** with `DATABASE SAFETY CHECK PASSED`.
+- The local Alembic graph reports one head, `b8d2f4a6c910`. No migration files or schema revisions were changed in this step.
