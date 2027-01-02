@@ -201,7 +201,7 @@ def create_training_session(
     start = payload.starts_at.astimezone(timezone.utc)
     end = payload.ends_at.astimezone(timezone.utc)
     if payload.trainer_employee_id is not None:
-        trainer = _employee(db, company_id, payload.trainer_employee_id, active=True, lock=True)
+        trainer = _employee(db, company_id, payload.trainer_employee_id, active=False, lock=True)
         require_employee_employment_interval(
             db,
             trainer,
@@ -277,7 +277,7 @@ def create_training_participation(
     programme = _programme(db, company_id, programme_id, lock=True)
     if programme.status in ("completed", "cancelled"):
         raise HTTPException(status_code=409, detail="Participants cannot be added to a completed or cancelled programme.")
-    employee = _employee(db, company_id, payload.employee_id, active=True, lock=True)
+    employee = _employee(db, company_id, payload.employee_id, active=False, lock=True)
     require_employee_employment_on(
         db,
         employee,
@@ -429,8 +429,8 @@ def create_supervised_work(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "training_records.manage")
-    trainee = _employee(db, company_id, payload.trainee_employee_id, active=True, lock=True)
-    supervisor = _employee(db, company_id, payload.supervisor_employee_id, active=True, lock=True)
+    trainee = _employee(db, company_id, payload.trainee_employee_id, active=False, lock=True)
+    supervisor = _employee(db, company_id, payload.supervisor_employee_id, active=False, lock=True)
     if trainee.id == supervisor.id:
         raise HTTPException(status_code=422, detail="A trainee cannot supervise their own practical work.")
     starts_at = payload.starts_at.astimezone(timezone.utc)
