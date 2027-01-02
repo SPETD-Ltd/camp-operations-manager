@@ -27712,12 +27712,24 @@ def test_operational_plan_requires_team_leader_appointment_for_full_period_and_r
             "code": f"PLAN-LONG-{suffix}",
             "title": "Plan exceeding appointment coverage",
             "responsible_team_leader_appointment_id": appointment_id,
-            "planned_start_date": today.isoformat(),
+            "planned_start_date": (today + timedelta(days=1)).isoformat(),
             "planned_completion_date": (today + timedelta(days=20)).isoformat(),
             "revision_reason": "Verify full-period Team Leader appointment coverage.",
         },
     )
     assert short_coverage.status_code == 409, short_coverage.text
+
+    continuing_appointment = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/team-appointments",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "responsibility": "team_leader",
+            "start_date": (today + timedelta(days=11)).isoformat(),
+        },
+    )
+    assert continuing_appointment.status_code == 201, continuing_appointment.text
+    continuing_appointment_id = continuing_appointment.json()["id"]
 
     valid_plan = client.post(
         plans_url,
@@ -27725,9 +27737,9 @@ def test_operational_plan_requires_team_leader_appointment_for_full_period_and_r
         json={
             "code": f"PLAN-VALID-{suffix}",
             "title": "Plan within appointment coverage",
-            "responsible_team_leader_appointment_id": appointment_id,
-            "planned_start_date": today.isoformat(),
-            "planned_completion_date": (today + timedelta(days=5)).isoformat(),
+            "responsible_team_leader_appointment_id": continuing_appointment_id,
+            "planned_start_date": (today + timedelta(days=11)).isoformat(),
+            "planned_completion_date": (today + timedelta(days=20)).isoformat(),
             "revision_reason": "Create a plan within the current appointment.",
         },
     )
@@ -27739,9 +27751,9 @@ def test_operational_plan_requires_team_leader_appointment_for_full_period_and_r
     revision_id = revisions.json()[0]["id"]
 
     ended = client.post(
-        f"/api/v1/companies/{company_id}/projects/{project_id}/team-appointments/{appointment_id}/end",
+        f"/api/v1/companies/{company_id}/projects/{project_id}/team-appointments/{continuing_appointment_id}/end",
         headers=headers,
-        json={"end_date": (today - timedelta(days=1)).isoformat()},
+        json={"end_date": (today + timedelta(days=15)).isoformat()},
     )
     assert ended.status_code == 200, ended.text
 
