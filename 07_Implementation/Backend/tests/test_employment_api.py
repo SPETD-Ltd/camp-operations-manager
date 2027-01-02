@@ -1205,6 +1205,12 @@ def test_resigned_employee_can_be_rehired_into_a_new_period_and_assignment(
         assert result["employee"].is_active is True
         assert result["employment_period"].status == "active"
         assert result["employment_period"].start_date == start_date
+        assert employee_is_employed_on(
+            db, result["employee"], date.today()
+        ) is False
+        assert employee_is_employed_on(
+            db, result["employee"], start_date
+        ) is True
         assert result["event"].event_type == "rehired"
         assert result["event"].from_status is None
         assert result["event"].to_status == "active"
