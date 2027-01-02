@@ -88,7 +88,6 @@ def employee_is_employed_for_interval(
         employee.employment_legacy_compatibility
         and employee.is_active
         and start_date <= date.today()
-        and (end_date is None or end_date <= date.today())
     )
 
 
