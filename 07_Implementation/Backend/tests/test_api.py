@@ -7135,6 +7135,26 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()["status"] == "proposed"
 
+    from sqlalchemy.exc import IntegrityError
+
+    revision_id = uuid.UUID(first["id"])
+    with SessionLocal() as db:
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.execute(
+                    text("UPDATE operational_plan_revisions SET title = :title WHERE id = :id"),
+                    {"title": "Tampered after submission", "id": revision_id},
+                )
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.execute(
+                    text("DELETE FROM operational_plan_revisions WHERE id = :id"),
+                    {"id": revision_id},
+                )
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.execute(text("TRUNCATE TABLE operational_plan_revisions"))
+
     locked_structure = client.post(
         f"{structure_url}/stages",
         headers=headers,
@@ -7167,6 +7187,17 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "approved"
     assert approved.json()["decision_by_user_id"] == api_context["user_id"]
+
+    with SessionLocal() as db:
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.execute(
+                    text(
+                        "UPDATE operational_plan_revisions "
+                        "SET decision_reason = :reason WHERE id = :id"
+                    ),
+                    {"reason": "Tampered after approval", "id": revision_id},
+                )
 
     tasks_url = f"{base}/tasks"
     task = client.post(
