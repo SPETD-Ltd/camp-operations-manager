@@ -657,6 +657,13 @@ def transition_defect(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
+    asset_id = db.scalar(select(MachineryDefect.machinery_asset_id).where(
+        MachineryDefect.id == defect_id,
+        MachineryDefect.company_id == company_id,
+    ))
+    if asset_id is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    _asset(db, company_id, asset_id, active=False, for_update=True)
     defect = db.scalar(select(MachineryDefect).where(
         MachineryDefect.id == defect_id,
         MachineryDefect.company_id == company_id,
