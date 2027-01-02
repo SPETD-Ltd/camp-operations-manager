@@ -21,6 +21,18 @@
 | CLAUDE-002 | **Remediated** | The new merge revision produces one Alembic head. `migrate_test_database.sh` now uses `alembic upgrade head`. Added a `ScriptDirectory` single-head regression test. CI remains untouched. |
 | CLAUDE-003 | **Partly remediated, classification bounded** | Added database UPDATE/DELETE/TRUNCATE guards and runtime-role revokes for 16 clearly append-only histories: employee authorisation, competency, experience and qualification histories; machinery lifecycle, location, maintenance labour, meter, repair progress and operational-status histories; operational-task assignment/status histories; project priority/status histories; and training participation/programme histories. Added conditional immutability for submitted operational-plan revisions, while preserving draft editing and management decisions. Candidate tables whose mutability is part of the workflow, including attendance work entries, maintenance event records and sync delivery/revision state, were not blanket-locked. |
 | CLAUDE-004 | **Deferred to integration** | The accumulated branch stack and off-chain branches still require a deliberate oldest-first integration plan. No branch was merged into `main`. The stale workflow/progress-log copies are deliberately left alone. |
+
+### Integration sequence to preserve for the later main merge
+
+1. Cut a fresh integration target from the then-current `main`; do not use the stale bundled local `main`.
+2. Preserve the latest `main` versions of `Development_Workflow.md` and `Progress_Log.md`. The workflow file remains authoritative and is not to be rewritten as part of this remediation branch.
+3. Bring schema-parity, unique-index-parity and append-only-protection work into the integration target before the feature stack.
+4. Resolve Alembic merge points deliberately and retain a single migration head after each integration milestone.
+5. Integrate the accumulated feature chain oldest-first, validating at dependency milestones rather than relying on PR number order.
+6. Keep the replica, SQLCipher, backup/restore and design branches on their separate integration track until their source trees receive a dedicated audit.
+7. Verify that the corrected dollar-quoting version of `7b4c1d9e2a60_add_safety_incident_investigation_findings.py` is the only version retained; do not reintroduce the broken older variant.
+8. Run the full guarded local suite at milestones. Do not create PRs or trigger CI until the repository's no-CI restriction is lifted and the integration audit is ready.
+
 | CLAUDE-005 | **Remediated** | Stop-work resumption approval, restriction-clearance approval and restriction clearing now persist server-recorded timestamps. Client-supplied timestamps remain attributable claims, are timezone-checked, and cannot be more than five minutes ahead of server time. The claimed and recorded times are retained separately in audit-event details. |
 | CLAUDE-006 | **Partly remediated; wider policy mapping remains** | Added separation of duties between the creator and the management approver/clearer for stop-work resumption and operational-restriction clearance. The audit's wider set of decision/verification endpoints still needs an explicit per-operation policy map. No blanket independence rule was imposed on unrelated workflows. |
 | CLAUDE-007 | **Deferred pending scope requirements** | Existing company-wide permission use narrows role granularity rather than exposing cross-company data. No project/site scoping model was invented without an approved requirement. |
