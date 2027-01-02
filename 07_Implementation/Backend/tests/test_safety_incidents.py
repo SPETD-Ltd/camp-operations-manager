@@ -1783,7 +1783,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     second_review = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
-        "event_at": (now + timedelta(minutes=14)).isoformat(),
+        "event_at": (now + timedelta(seconds=80)).isoformat(),
         "findings_summary": "The reopened investigation was reviewed.",
         "completed_actions_summary": "No additional corrective actions were required.",
         "outstanding_actions_summary": "No outstanding actions",
