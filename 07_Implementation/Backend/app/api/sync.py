@@ -79,6 +79,16 @@ from app.sync_policy import SYNC_ENTITY_POLICIES
 router = APIRouter(prefix="/sync", tags=["Synchronisation"])
 
 
+def _require_android_entity_delivery_enabled(db: Session, capability: str) -> None:
+    if not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values()):
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail=f"Android {capability} is not enabled yet.",
+        )
+
+
+
 def _sync_marker_timestamp_matches(marker_value: object, stored_value: datetime) -> bool:
     """Compare timestamp markers by UTC instant, independent of ISO formatting."""
     if not isinstance(marker_value, str) or not isinstance(stored_value, datetime):
@@ -1052,12 +1062,7 @@ def pull_android_device_delta(
         device_credential=device_credential,
         request=request,
     )
-    if not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values()):
-        db.rollback()
-        raise HTTPException(
-            status_code=403,
-            detail="Android entity delta delivery is not enabled yet.",
-        )
+    _require_android_entity_delivery_enabled(db, "entity delta delivery")
 
     scan = scan_android_device_outbox(
         db, device=device, auth=current_auth, limit=limit
@@ -1140,12 +1145,7 @@ def acknowledge_android_device_delta(
         device_credential=device_credential,
         request=request,
     )
-    if not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values()):
-        db.rollback()
-        raise HTTPException(
-            status_code=403,
-            detail="Android entity delta acknowledgement is not enabled yet.",
-        )
+    _require_android_entity_delivery_enabled(db, "entity delta acknowledgement")
 
     state = get_or_refresh_device_delivery_state(
         db, device=device, auth=current_auth
@@ -1384,6 +1384,7 @@ def create_android_snapshot(
         device_credential=device_credential,
         request=request,
     )
+    _require_android_entity_delivery_enabled(db, "snapshot creation")
     snapshot = stage_device_snapshot(
         db, device_id=device.id, auth=current_auth
     )
@@ -1445,6 +1446,7 @@ def get_android_snapshot_page(
         device_credential=device_credential,
         request=request,
     )
+    _require_android_entity_delivery_enabled(db, "snapshot page delivery")
     page = list_device_snapshot_page(
         db,
         device_id=device.id,
@@ -1505,6 +1507,7 @@ def acknowledge_android_snapshot(
         device_credential=device_credential,
         request=request,
     )
+    _require_android_entity_delivery_enabled(db, "snapshot acknowledgement")
     acknowledged = acknowledge_device_snapshot(
         db,
         device_id=device.id,
