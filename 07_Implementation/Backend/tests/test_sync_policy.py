@@ -3883,7 +3883,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
             .order_by(SyncOutboxEvent.company_revision)
         ).all()
         assert [event.operation_type for event in events] == [
-            "create", "update", "update", "update", "update", "update", "update"
+            "create", "update", "update", "update", "update", "update", "update", "update"
         ], [event.payload for event in events]
         assert set(events[0].payload) == SYNC_ENTITY_POLICIES["employee"].delivery_fields
         assert events[0].payload["id"] == employee_id
@@ -3896,11 +3896,14 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         assert "middle_name" not in events[0].payload
         assert "PrivateMiddleName" not in str(events[0].payload)
         assert events[1].payload == {"first_name": "Alexander"}
+        assert all("middle_name" not in event.payload for event in events)
+        assert "ChangedPrivateMiddleName" not in str([event.payload for event in events])
         assert events[2].payload == {"is_active": True}
         assert events[3].payload == {"is_active": True}
         assert events[4].payload == {"is_active": True}
-        assert events[5].payload == {"is_active": False}
-        assert events[6].payload == {"is_active": True}
+        assert events[5].payload == {"is_active": True}
+        assert events[6].payload == {"is_active": False}
+        assert events[7].payload == {"is_active": True}
 
 
 def test_sync_update_for_never_cached_record_requires_replacement_snapshot(
