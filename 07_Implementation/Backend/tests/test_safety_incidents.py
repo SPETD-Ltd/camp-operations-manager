@@ -6771,6 +6771,68 @@ def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_haz
 
 
 
+def _create_independent_safety_approver(api_context):
+    from app.models import AuthSession, AuditLog, CompanyMembership, MembershipRole, User
+    from app.security import hash_password
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    username = f"safety-approver-{uuid.uuid4().hex[:12]}"
+    password = "Safety-Approver-Test-2027!"
+    with SessionLocal() as db:
+        user = User(
+            username=username,
+            email=f"{username}@example.test",
+            password_hash=hash_password(password),
+            is_active=True,
+        )
+        db.add(user)
+        db.flush()
+        membership = CompanyMembership(
+            user_id=user.id,
+            company_id=company_id,
+            is_active=True,
+        )
+        db.add(membership)
+        db.flush()
+        db.add(MembershipRole(
+            membership_id=membership.id,
+            company_id=company_id,
+            role_id=uuid.UUID(api_context["role_id"]),
+            scope_type="company",
+        ))
+        user_id = user.id
+        membership_id = membership.id
+        db.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": username, "password": password},
+    )
+    assert login.status_code == 200, login.text
+    return {
+        "user_id": str(user_id),
+        "membership_id": str(membership_id),
+        "headers": {"Authorization": f"Bearer {login.json()['access_token']}"},
+    }
+
+
+def _delete_independent_safety_approver(approver):
+    from app.models import AuthSession, AuditLog, CompanyMembership, MembershipRole, User
+
+    user_id = uuid.UUID(approver["user_id"])
+    membership_id = uuid.UUID(approver["membership_id"])
+    with SessionLocal() as db:
+        db.execute(delete(AuditLog).where(
+            AuditLog.actor_user_id == user_id,
+            AuditLog.company_id == uuid.UUID(approver["company_id"]),
+        ))
+        db.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
+        db.execute(delete(MembershipRole).where(MembershipRole.membership_id == membership_id))
+        db.execute(delete(CompanyMembership).where(CompanyMembership.id == membership_id))
+        db.execute(delete(User).where(User.id == user_id))
+        db.commit()
+
+
 def test_safety_stop_work_action_requires_management_approval_before_resumption(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_ids = [uuid.uuid4(), uuid.uuid4()]
@@ -6787,6 +6849,8 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
             ))
         db.commit()
 
+    approver = _create_independent_safety_approver(api_context)
+    approver["company_id"] = str(company_id)
     base = f"/api/v1/companies/{company_id}/safety/stop-work-actions"
     created = client.post(base, json={
         "action_code": f"SW-{uuid.uuid4().hex[:10]}",
@@ -6811,10 +6875,17 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
     blocked = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
 
+    self_approval = client.post(
+        f"{base}/{action_id}/management-approval",
+        params={"approved_at": (now + timedelta(minutes=1)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert self_approval.status_code == 409, self_approval.text
+
     future_approval = client.post(
         f"{base}/{action_id}/management-approval",
         params={"approved_at": (now + timedelta(minutes=10)).isoformat()},
-        headers=api_context["headers"],
+        headers=approver["headers"],
     )
     assert future_approval.status_code == 422, future_approval.text
 
@@ -6822,11 +6893,11 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
     approved = client.post(
         f"{base}/{action_id}/management-approval",
         params={"approved_at": (now + timedelta(minutes=1)).isoformat()},
-        headers=api_context["headers"],
+        headers=approver["headers"],
     )
     approval_finished_at = datetime.now(timezone.utc)
     assert approved.status_code == 200, approved.text
-    assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+    assert approved.json()["management_approved_by_user_id"] == approver["user_id"]
     recorded_approval_at = datetime.fromisoformat(approved.json()["management_approved_at"])
     assert approval_started_at <= recorded_approval_at <= approval_finished_at
 
@@ -6850,6 +6921,7 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
         ))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_(employee_ids)))
         db.commit()
+    _delete_independent_safety_approver(approver)
 
 
 
@@ -6867,7 +6939,10 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
             is_active=True,
         ))
         db.commit()
+    _delete_independent_safety_approver(approver)
 
+    approver = _create_independent_safety_approver(api_context)
+    approver["company_id"] = str(company_id)
     base = f"/api/v1/companies/{company_id}/safety/operational-restrictions"
     created = client.post(base, json={
         "restriction_code": f"OR-{uuid.uuid4().hex[:10]}",
@@ -6894,10 +6969,17 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
 
+    self_approval = client.post(
+        f"{base}/{restriction_id}/management-approval",
+        json={"approved_at": (now + timedelta(minutes=1)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert self_approval.status_code == 409, self_approval.text
+
     future_approval = client.post(
         f"{base}/{restriction_id}/management-approval",
         json={"approved_at": (now + timedelta(minutes=10)).isoformat()},
-        headers=api_context["headers"],
+        headers=approver["headers"],
     )
     assert future_approval.status_code == 422, future_approval.text
 
@@ -6905,11 +6987,11 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     approved = client.post(
         f"{base}/{restriction_id}/management-approval",
         json={"approved_at": (now + timedelta(minutes=1)).isoformat()},
-        headers=api_context["headers"],
+        headers=approver["headers"],
     )
     approval_finished_at = datetime.now(timezone.utc)
     assert approved.status_code == 200, approved.text
-    assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+    assert approved.json()["management_approved_by_user_id"] == approver["user_id"]
     recorded_approval_at = datetime.fromisoformat(approved.json()["management_approved_at"])
     assert approval_started_at <= recorded_approval_at <= approval_finished_at
 
@@ -6931,7 +7013,7 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert clearance_started_at <= recorded_clearance_at <= clearance_finished_at
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["status"] == "cleared"
-    assert cleared.json()["cleared_by_user_id"] == api_context["user_id"]
+    assert cleared.json()["cleared_by_user_id"] == approver["user_id"]
 
     listed = client.get(base, params={"status": "cleared", "severity": "high"}, headers=api_context["headers"])
     assert listed.status_code == 200, listed.text
