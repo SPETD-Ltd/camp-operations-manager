@@ -858,7 +858,7 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
     with SessionLocal() as db:
         db.add(Employee(id=employee_id, company_id=company_id,
             employee_number=f"SUP-{uuid.uuid4().hex[:10].upper()}",
-            first_name="Finding", last_name="Author", is_active=Trueemployment_legacy_compatibility=True, ))
+            first_name="Finding", last_name="Author", is_active=True, employment_legacy_compatibility=True, ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
     created = client.post(base, json={
@@ -926,7 +926,7 @@ def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_
     now = datetime.now(timezone.utc) - timedelta(minutes=30)
     now = now.replace(microsecond=0)
     with SessionLocal() as db:
-        db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=Trueemployment_legacy_compatibility=True, ))
+        db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=True, employment_legacy_compatibility=True, ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
     created = client.post(base, json={"incident_code": f"INC-CON-{uuid.uuid4().hex[:8]}", "occurred_at": now.isoformat(), "reported_at": (now+timedelta(minutes=1)).isoformat(), "reported_by_employee_id": str(employee_id), "category": "machinery", "severity": "moderate", "description": "Investigation conclusion regression."}, headers=api_context["headers"])
@@ -1449,8 +1449,8 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     now = now.replace(microsecond=0)
     with SessionLocal() as db:
         db.add_all([
-            Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=Trueemployment_legacy_compatibility=True, ),
-            Employee(id=verifier_id, company_id=company_id, employee_number=f"RES-V-{uuid.uuid4().hex[:8].upper()}", first_name="Independent", last_name="Verifier", is_active=Trueemployment_legacy_compatibility=True, ),
+            Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=True, employment_legacy_compatibility=True, ),
+            Employee(id=verifier_id, company_id=company_id, employee_number=f"RES-V-{uuid.uuid4().hex[:8].upper()}", first_name="Independent", last_name="Verifier", is_active=True, employment_legacy_compatibility=True, ),
         ])
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
