@@ -17305,6 +17305,9 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
         )
         db.add(version)
         db.flush()
+        # Upload-session creation moves the version into the uploading state.
+        version.upload_status = "uploading"
+        db.flush()
 
         session = DocumentUploadSession(
             company_id=company_id,
