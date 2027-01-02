@@ -1392,6 +1392,9 @@ def test_unperioded_legacy_employee_fallback_does_not_infer_future_employment(
             db, legacy_employee, date.today(), None
         ) is True
         assert employee_is_employed_for_interval(
+            db, legacy_employee, date.today(), date.today() + timedelta(days=30)
+        ) is True
+        assert employee_is_employed_for_interval(
             db, legacy_employee, date.today() + timedelta(days=1), None
         ) is False
         db.rollback()
