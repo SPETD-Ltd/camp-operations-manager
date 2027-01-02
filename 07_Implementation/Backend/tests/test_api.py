@@ -27659,3 +27659,94 @@ def test_document_attachment_permission_is_checked_before_document_lookup(api_co
     )
     assert existing_document.status_code == 403
     assert missing_document.status_code == 403
+
+
+def test_operational_plan_requires_team_leader_appointment_for_full_period_and_revalidates_on_submit(
+    api_context,
+):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = datetime.now(timezone.utc).date()
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"PLAN-COVER-{suffix}", "name": "Plan appointment coverage"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"PLAN-TL-{suffix}",
+            "first_name": "Plan",
+            "last_name": "Leader",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=30))
+
+    appointment = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/team-appointments",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "responsibility": "team_leader",
+            "start_date": (today - timedelta(days=10)).isoformat(),
+            "end_date": (today + timedelta(days=10)).isoformat(),
+        },
+    )
+    assert appointment.status_code == 201, appointment.text
+    appointment_id = appointment.json()["id"]
+
+    plans_url = f"/api/v1/companies/{company_id}/projects/{project_id}/operational-plans"
+    short_coverage = client.post(
+        plans_url,
+        headers=headers,
+        json={
+            "code": f"PLAN-LONG-{suffix}",
+            "title": "Plan exceeding appointment coverage",
+            "responsible_team_leader_appointment_id": appointment_id,
+            "planned_start_date": today.isoformat(),
+            "planned_completion_date": (today + timedelta(days=20)).isoformat(),
+            "revision_reason": "Verify full-period Team Leader appointment coverage.",
+        },
+    )
+    assert short_coverage.status_code == 409, short_coverage.text
+
+    valid_plan = client.post(
+        plans_url,
+        headers=headers,
+        json={
+            "code": f"PLAN-VALID-{suffix}",
+            "title": "Plan within appointment coverage",
+            "responsible_team_leader_appointment_id": appointment_id,
+            "planned_start_date": today.isoformat(),
+            "planned_completion_date": (today + timedelta(days=5)).isoformat(),
+            "revision_reason": "Create a plan within the current appointment.",
+        },
+    )
+    assert valid_plan.status_code == 201, valid_plan.text
+    plan_id = valid_plan.json()["id"]
+
+    revisions = client.get(f"{plans_url}/{plan_id}/revisions", headers=headers)
+    assert revisions.status_code == 200, revisions.text
+    revision_id = revisions.json()[0]["id"]
+
+    ended = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/team-appointments/{appointment_id}/end",
+        headers=headers,
+        json={"end_date": (today - timedelta(days=1)).isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+
+    submitted = client.post(
+        f"{plans_url}/{plan_id}/revisions/{revision_id}/submit",
+        headers=headers,
+    )
+    assert submitted.status_code == 409, submitted.text
