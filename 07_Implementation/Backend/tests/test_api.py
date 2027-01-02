@@ -19976,6 +19976,18 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         assert transition.status_code == 200, transition.text
         assert transition.json()["status"] == next_status
 
+    verification = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications",
+        headers=headers,
+        json={
+            "verified_by_employee_id": inspector_id,
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "outcome": "approved",
+            "notes": "Independent completion verification passed.",
+        },
+    )
+    assert verification.status_code == 201, verification.text
+
     post_repair_inspection = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
         headers=headers,
@@ -20128,6 +20140,18 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
                   "notes": f"Repair moved to {next_status}", **extra},
         )
         assert transition.status_code == 200, transition.text
+
+    verification = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications",
+        headers=headers,
+        json={
+            "verified_by_employee_id": inspector_id,
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "outcome": "approved",
+            "notes": "Independent completion verification passed.",
+        },
+    )
+    assert verification.status_code == 201, verification.text
 
     post_repair_inspection = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
@@ -23603,6 +23627,18 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
         test_results="Operational checks passed",
         final_meter_reading_value="125.0",
     )
+    verification = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repairs[0]}/completion-verifications",
+        headers=headers,
+        json={
+            "verified_by_employee_id": inspector_id,
+            "verified_at": (now + timedelta(seconds=3, milliseconds=250)).isoformat(),
+            "outcome": "approved",
+            "notes": "Independent completion verification passed.",
+        },
+    )
+    assert verification.status_code == 201, verification.text
+
     post_repair_inspection = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
         headers=headers,
@@ -25894,6 +25930,18 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
                   "notes": f"Repair {next_status}", **extra},
         )
         assert response.status_code == 200, response.text
+
+    verification = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications",
+        headers=headers,
+        json={
+            "verified_by_employee_id": inspector_id,
+            "verified_at": (now + timedelta(minutes=3, seconds=30)).isoformat(),
+            "outcome": "approved",
+            "notes": "Independent completion verification passed.",
+        },
+    )
+    assert verification.status_code == 201, verification.text
 
     post_repair_inspection = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
