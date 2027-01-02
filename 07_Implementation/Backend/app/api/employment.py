@@ -389,7 +389,7 @@ def close_employment_period(
                 ),
             )
 
-    latest_approved_revisions = (
+    latest_live_revisions = (
         select(
             OperationalPlanRevision.id.label("revision_id"),
             func.row_number().over(
@@ -406,12 +406,12 @@ def close_employment_period(
         .where(
             OperationalPlan.company_id == employee.company_id,
             OperationalPlan.is_active.is_(True),
-            OperationalPlanRevision.status == "approved",
+            OperationalPlanRevision.status.in_(("draft", "proposed", "approved")),
         )
         .subquery()
     )
     current_approved_revision_ids = select(
-        latest_approved_revisions.c.revision_id
+        latest_live_revisions.c.revision_id
     ).where(latest_approved_revisions.c.revision_rank == 1)
     for work_model in (
         OperationalWorkStage,
@@ -433,7 +433,7 @@ def close_employment_period(
                 status_code=409,
                 detail=(
                     "The employee remains responsible for work in the current "
-                    "approved operational plan. Reassign the responsibility "
+                    "operational plan revision. Reassign the responsibility "
                     "before closing employment."
                 ),
             )
