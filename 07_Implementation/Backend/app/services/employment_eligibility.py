@@ -59,7 +59,11 @@ def employee_is_employed_on(
         return True
     if _has_any_employment_period(db, employee):
         return False
-    return employee.is_active and effective_date <= date.today()
+    return (
+        employee.employment_legacy_compatibility
+        and employee.is_active
+        and effective_date <= date.today()
+    )
 
 
 def employee_is_employed_for_interval(
@@ -81,7 +85,8 @@ def employee_is_employed_for_interval(
     # Legacy unperioded employees retain only present-day compatibility. Do
     # not manufacture evidence for a future assignment or a future end date.
     return (
-        employee.is_active
+        employee.employment_legacy_compatibility
+        and employee.is_active
         and start_date <= date.today()
         and (end_date is None or end_date <= date.today())
     )
