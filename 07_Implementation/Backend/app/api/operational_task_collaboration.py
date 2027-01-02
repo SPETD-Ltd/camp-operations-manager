@@ -103,7 +103,7 @@ def _require_no_task_contributor_safety_restriction(db, company_id, project_id, 
     if restriction is not None:
         raise HTTPException(
             status_code=409,
-            detail="An active safety restriction prevents adding this employee as a task contributor or suspends activity on the project.",
+            detail="An effective safety restriction prevents adding this employee as a task contributor or suspends activity on the project.",
         )
 
 
