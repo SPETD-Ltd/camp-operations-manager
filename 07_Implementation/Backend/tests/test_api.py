@@ -620,9 +620,35 @@ def api_context():
         db.execute(delete(Position).where(Position.company_id == company_id))
         db.execute(delete(Department).where(Department.company_id == company_id))
         db.execute(delete(Site).where(Site.company_id == company_id))
-        # Test teardown may bypass the append-only incident timeline trigger.
-        delete_guarded(SafetyIncidentEvent, "safety_incident_events")
-        db.execute(text("DELETE FROM safety_incidents WHERE company_id = :company_id"), {"company_id": company_id})
+        # Test teardown may bypass append-only safety history after all API work
+        # for this temporary company has finished.
+        def delete_guarded_table(table_name: str) -> None:
+            db.execute(text(f"ALTER TABLE {table_name} DISABLE TRIGGER USER"))
+            db.execute(
+                text(f"DELETE FROM {table_name} WHERE company_id = :company_id"),
+                {"company_id": company_id},
+            )
+            db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
+            db.commit()
+
+        for table_name in (
+            "safety_incident_action_verifications",
+            "safety_incident_action_progress_updates",
+            "safety_incident_action_assignment_events",
+            "safety_incident_action_due_date_revisions",
+            "safety_incident_closure_reviews",
+            "safety_incident_finding_reviews",
+            "safety_incident_finding_supersessions",
+            "safety_incident_findings",
+            "safety_incident_investigation_conclusions",
+            "safety_incident_actions",
+            "safety_incident_events",
+        ):
+            delete_guarded_table(table_name)
+        db.execute(
+            text("DELETE FROM safety_incidents WHERE company_id = :company_id"),
+            {"company_id": company_id},
+        )
         db.execute(
             delete(Employee).where(Employee.company_id == company_id)
         )
