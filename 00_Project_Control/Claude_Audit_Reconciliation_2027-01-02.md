@@ -589,3 +589,20 @@ No code changes have been made for CLAUDE-017. The operating timezone is still a
 - `resolve_pay_rate` selects the employee override by work date and position, then falls back to the position rate. It does not itself constrain the employee override to an employment period.
 - The compensation endpoints reject new employee rates for inactive employees, but an existing effective-dated rate can span an employment gap unless it is explicitly ended. The attendance/payroll path has separate employment validation; that does not resolve the business rule for a rate's validity after rehire.
 - DEC-027 confirms effective-dated rates and historical payroll reproducibility, but does not decide whether an employee-specific rate automatically carries across a later rehire period. Q-PAY-006 therefore remains open. Do not add an employment-period FK or auto-copy/end rates until that policy is confirmed.
+
+
+### Database-side current-date dependencies found in the same review
+
+The source inventory also found 8 calls to SQL `CURRENT_DATE` via SQLAlchemy `func.current_date()` across 5 backend files:
+
+| File | Occurrences | Relevant behaviour |
+|---|---:|---|
+| `app/authorization.py` | 1 | Date-bounded workforce scope |
+| `app/api/assignments.py` | 2 | Current employment assignment filtering |
+| `app/services/sync_delivery.py` | 2 | Current assignment scope in sync delivery |
+| `app/services/sync_snapshot.py` | 1 | Records the date of snapshot scope validation |
+| `app/services/sync_delivery_ledger.py` | 2 | Determines whether daily scope validation is due and records its date |
+
+This means the confirmed review surface is **37 current-date dependencies across 17 backend files** (29 Python `date.today()` calls plus 8 database `CURRENT_DATE` calls). This count is the reviewed set, not a claim that every occurrence must be replaced. In particular, PostgreSQL `CURRENT_DATE` follows the database session timezone, while Python `date.today()` follows the host process timezone. A server/database timezone mismatch can therefore produce inconsistent workforce scope and daily sync-scope refresh decisions near midnight.
+
+The eventual implementation should provide one explicit business-date value/rule to both application and database paths, or deliberately set and verify a consistent database session timezone. Include midnight-boundary tests for authorisation scope, assignment visibility and sync snapshot/ledger revalidation. Do not solve this by blindly changing the PostgreSQL server timezone or by substituting UTC dates for operational dates.
