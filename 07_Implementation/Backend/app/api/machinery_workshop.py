@@ -234,10 +234,6 @@ def create_inspection_checklist_template(
     ):
         raise HTTPException(409, "A template code cannot be reused for a different scope or inspection type.")
     version = (prior[0].version + 1) if prior else 1
-    for previous in prior:
-        if previous.is_active:
-            previous.is_active = False
-
     template = MachineryInspectionChecklistTemplate(
         company_id=company_id,
         created_by_user_id=auth.user.id,
@@ -274,12 +270,26 @@ def list_inspection_checklist_templates(
     stmt = select(MachineryInspectionChecklistTemplate).where(
         MachineryInspectionChecklistTemplate.company_id == company_id
     )
-    if not include_inactive:
-        stmt = stmt.where(MachineryInspectionChecklistTemplate.is_active.is_(True))
-    return db.scalars(stmt.order_by(
+    templates = db.scalars(stmt.order_by(
         MachineryInspectionChecklistTemplate.template_code,
         MachineryInspectionChecklistTemplate.version.desc(),
     )).all()
+    latest_versions = {}
+    for template in templates:
+        latest_versions.setdefault(template.template_code, template.version)
+    if not include_inactive:
+        templates = [
+            template for template in templates
+            if template.version == latest_versions[template.template_code]
+        ]
+    return [
+        MachineryInspectionChecklistTemplateRead.model_validate(template).model_copy(
+            update={
+                "is_active": template.version == latest_versions[template.template_code]
+            }
+        )
+        for template in templates
+    ]
 
 
 @router.post("/assets/{asset_id}/inspections", response_model=MachineryInspectionRead, status_code=201)
@@ -296,12 +306,23 @@ def create_inspection(
     )
     template = None
     if payload.checklist_template_id is not None:
-        template = db.scalar(select(MachineryInspectionChecklistTemplate).where(
-            MachineryInspectionChecklistTemplate.id == payload.checklist_template_id,
-            MachineryInspectionChecklistTemplate.company_id == company_id,
-            MachineryInspectionChecklistTemplate.is_active.is_(True),
-        ))
+        template = db.scalar(
+            select(MachineryInspectionChecklistTemplate)
+            .where(
+                MachineryInspectionChecklistTemplate.id == payload.checklist_template_id,
+                MachineryInspectionChecklistTemplate.company_id == company_id,
+            )
+            .with_for_update()
+        )
         if template is None:
+            raise HTTPException(404, "Active inspection checklist template not found.")
+        latest_version = db.scalar(
+            select(func.max(MachineryInspectionChecklistTemplate.version)).where(
+                MachineryInspectionChecklistTemplate.company_id == company_id,
+                MachineryInspectionChecklistTemplate.template_code == template.template_code,
+            )
+        )
+        if template.version != latest_version:
             raise HTTPException(404, "Active inspection checklist template not found.")
         asset = _asset(db, company_id, asset_id)
         machinery_type = db.scalar(select(MachineryType).where(
