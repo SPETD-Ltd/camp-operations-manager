@@ -64,6 +64,7 @@ APPEND_ONLY_HISTORY_TABLES = (
     "attendance_review_events",
     "overtime_review_events",
     "document_scan_attempts",
+    "operational_plan_revisions",
     "employee_authorisation_events",
     "employee_competency_assessments",
     "employee_experience_events",
