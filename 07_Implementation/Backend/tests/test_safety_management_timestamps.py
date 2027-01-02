@@ -1,0 +1,96 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+pytest_plugins = ("test_api",)
+
+from test_api import client
+
+from app.database import SessionLocal
+from app.models import Employee
+
+
+def test_safety_management_approval_and_clearance_use_server_time(api_context):
+    company_id = api_context["company"]["id"]
+    employee_id = uuid.uuid4()
+    before = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=uuid.UUID(company_id),
+            employee_number=f"SAFE-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Safety",
+            last_name="Manager",
+            is_active=True,
+        ))
+        db.commit()
+
+    headers = api_context["headers"]
+    future_claim = (before + timedelta(days=365)).isoformat()
+    stopped_at = (before - timedelta(minutes=10)).isoformat()
+
+    stop_work = client.post(
+        f"/api/v1/companies/{company_id}/safety/stop-work-actions",
+        json={
+            "action_code": f"SW-{uuid.uuid4().hex[:10].upper()}",
+            "stopped_by_employee_id": str(employee_id),
+            "stopped_at": stopped_at,
+            "scope_type": "other",
+            "reason": "Test stop-work action for server timestamp verification.",
+            "management_approval_required": True,
+            "targets": [],
+        },
+        headers=headers,
+    )
+    assert stop_work.status_code == 201, stop_work.text
+
+    stop_approval = client.post(
+        f"/api/v1/companies/{company_id}/safety/stop-work-actions/{stop_work.json()['id']}/management-approval",
+        params={"approved_at": future_claim},
+        headers=headers,
+    )
+    assert stop_approval.status_code == 200, stop_approval.text
+    stop_approved_at = datetime.fromisoformat(stop_approval.json()["management_approved_at"])
+    assert before <= stop_approved_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
+
+    restriction = client.post(
+        f"/api/v1/companies/{company_id}/safety/operational-restrictions",
+        json={
+            "restriction_code": f"OR-{uuid.uuid4().hex[:10].upper()}",
+            "restriction_type": "employee_task_restricted",
+            "severity": "high",
+            "management_approval_required": True,
+            "reason": "Test restriction for server timestamp verification.",
+            "imposed_at": stopped_at,
+            "imposed_by_employee_id": str(employee_id),
+            "targets": [{"target_type": "employee", "target_id": str(employee_id)}],
+        },
+        headers=headers,
+    )
+    assert restriction.status_code == 201, restriction.text
+
+    restriction_id = restriction.json()["id"]
+    restriction_approval = client.post(
+        f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/management-approval",
+        json={"approved_at": future_claim},
+        headers=headers,
+    )
+    assert restriction_approval.status_code == 200, restriction_approval.text
+    restriction_approved_at = datetime.fromisoformat(
+        restriction_approval.json()["management_approved_at"]
+    )
+    assert before <= restriction_approved_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
+
+    cleared = client.post(
+        f"/api/v1/companies/{company_id}/safety/operational-restrictions/{restriction_id}/clear",
+        json={
+            "cleared_at": future_claim,
+            "clearance_notes": "The test restriction controls were checked and verified.",
+        },
+        headers=headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+    cleared_at = datetime.fromisoformat(cleared.json()["cleared_at"])
+    assert before <= cleared_at <= datetime.now(timezone.utc) + timedelta(seconds=5)
