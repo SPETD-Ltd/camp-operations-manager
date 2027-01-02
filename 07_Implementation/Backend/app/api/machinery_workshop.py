@@ -69,6 +69,29 @@ def _employee(db, company_id, employee_id):
     return employee
 
 
+def _active_machine_restrictions(db, company_id, asset_id, at):
+    """Lock and return formal machine restrictions effective at a given instant."""
+    return db.scalars(
+        select(SafetyOperationalRestriction)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_(("active", "review_pending")),
+            SafetyOperationalRestriction.imposed_at <= at,
+            SafetyOperationalRestriction.expires_at.is_(None)
+            | (SafetyOperationalRestriction.expires_at > at),
+            SafetyRestrictionTarget.company_id == company_id,
+            SafetyRestrictionTarget.target_type == "machine",
+            SafetyRestrictionTarget.machinery_asset_id == asset_id,
+        )
+        .with_for_update(of=SafetyOperationalRestriction)
+    ).all()
+
+
 def _integrity_conflict(db, detail):
     db.rollback()
     raise HTTPException(409, detail)
@@ -677,28 +700,18 @@ def transition_defect(
     if payload.status == "accepted_risk" and defect.safety_related:
         if not defect.operation_restricted:
             raise HTTPException(422, "A safety-related accepted risk must remain operationally restricted.")
-        restriction = db.scalar(
-            select(SafetyOperationalRestriction)
-            .join(
-                SafetyRestrictionTarget,
-                (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-                & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-            )
-            .where(
-                SafetyOperationalRestriction.company_id == company_id,
-                SafetyOperationalRestriction.status.in_(("active", "review_pending")),
-                SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
-                SafetyOperationalRestriction.expires_at.is_(None)
-                | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
-                SafetyRestrictionTarget.company_id == company_id,
-                SafetyRestrictionTarget.target_type == "machine",
-                SafetyRestrictionTarget.machinery_asset_id == defect.machinery_asset_id,
-            )
-            .with_for_update(of=SafetyOperationalRestriction)
+        restrictions_at_event = _active_machine_restrictions(
+            db, company_id, defect.machinery_asset_id, payload.recorded_at
         )
-        if restriction is None:
+        restrictions_now = _active_machine_restrictions(
+            db, company_id, defect.machinery_asset_id, datetime.now(timezone.utc)
+        )
+        restriction_ids_at_event = {item.id for item in restrictions_at_event}
+        restriction_ids_now = {item.id for item in restrictions_now}
+        if not restriction_ids_at_event.intersection(restriction_ids_now):
             raise HTTPException(
-                422, "Accepting a safety-related risk requires a current formal restriction on this machine."
+                422,
+                "Accepting a safety-related risk requires the same formal machine restriction to be active at the event time and when the event is recorded.",
             )
     if payload.status == "closed" and defect.status not in ("resolved", "accepted_risk"):
         raise HTTPException(409, "Only resolved or formally accepted-risk defects can be closed.")
@@ -707,21 +720,19 @@ def transition_defect(
             409, "A defect cannot be closed while it has an active linked repair work order."
         )
     if payload.status == "closed" and defect.status == "accepted_risk" and defect.safety_related:
-        restriction = db.scalar(
-            select(SafetyOperationalRestriction)
-            .join(SafetyRestrictionTarget, (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id) & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id))
-            .where(
-                SafetyOperationalRestriction.company_id == company_id,
-                SafetyOperationalRestriction.status.in_(("active", "review_pending")),
-                SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
-                SafetyOperationalRestriction.expires_at.is_(None) | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
-                SafetyRestrictionTarget.company_id == company_id,
-                SafetyRestrictionTarget.target_type == "machine",
-                SafetyRestrictionTarget.machinery_asset_id == defect.machinery_asset_id,
-            ).with_for_update(of=SafetyOperationalRestriction)
+        restrictions_at_event = _active_machine_restrictions(
+            db, company_id, defect.machinery_asset_id, payload.recorded_at
         )
-        if restriction is None:
-            raise HTTPException(409, "A safety-related accepted-risk defect cannot be closed without a current formal restriction on the machine.")
+        restrictions_now = _active_machine_restrictions(
+            db, company_id, defect.machinery_asset_id, datetime.now(timezone.utc)
+        )
+        restriction_ids_at_event = {item.id for item in restrictions_at_event}
+        restriction_ids_now = {item.id for item in restrictions_now}
+        if not restriction_ids_at_event.intersection(restriction_ids_now):
+            raise HTTPException(
+                409,
+                "A safety-related accepted-risk defect cannot be closed unless the same formal machine restriction is active at the event time and at closeout.",
+            )
 
     previous = defect.status
     defect.status = payload.status
@@ -1206,30 +1217,44 @@ def transition_repair(
         repair.returned_to_service_by_employee_id = employee.id
         status_value = "restricted" if repair.readiness_outcome == "ready_with_restrictions" else "available"
         if status_value == "restricted":
-            restriction = db.scalar(
-                select(SafetyOperationalRestriction)
-                .join(
-                    SafetyRestrictionTarget,
-                    (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-                    & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-                )
-                .where(
-                    SafetyOperationalRestriction.id == payload.safety_restriction_id,
-                    SafetyOperationalRestriction.company_id == company_id,
-                    SafetyOperationalRestriction.status.in_(("active", "review_pending")),
-                    SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
-                    SafetyOperationalRestriction.expires_at.is_(None)
-                    | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
-                    SafetyRestrictionTarget.company_id == company_id,
-                    SafetyRestrictionTarget.target_type == "machine",
-                    SafetyRestrictionTarget.machinery_asset_id == repair.machinery_asset_id,
-                ).with_for_update(of=SafetyOperationalRestriction)
+            restriction_at_event = next(
+                (
+                    item for item in _active_machine_restrictions(
+                        db, company_id, repair.machinery_asset_id, payload.recorded_at
+                    )
+                    if item.id == payload.safety_restriction_id
+                ),
+                None,
             )
-            if restriction is None:
-                raise HTTPException(422, "The linked safety restriction must be current and target this machine.")
+            restriction_now = next(
+                (
+                    item for item in _active_machine_restrictions(
+                        db, company_id, repair.machinery_asset_id, datetime.now(timezone.utc)
+                    )
+                    if item.id == payload.safety_restriction_id
+                ),
+                None,
+            )
+            if restriction_at_event is None or restriction_now is None:
+                raise HTTPException(
+                    422,
+                    "The linked safety restriction must target this machine and remain active at the event time and when return-to-service is recorded.",
+                )
+            restriction = restriction_at_event
         else:
             if payload.safety_restriction_id is not None:
                 raise HTTPException(422, "A safety restriction cannot be linked to an unrestricted return-to-service event.")
+            restrictions_at_event = _active_machine_restrictions(
+                db, company_id, repair.machinery_asset_id, payload.recorded_at
+            )
+            restrictions_now = _active_machine_restrictions(
+                db, company_id, repair.machinery_asset_id, datetime.now(timezone.utc)
+            )
+            if restrictions_at_event or restrictions_now:
+                raise HTTPException(
+                    409,
+                    "An active formal safety restriction prevents unrestricted return-to-service; clear the restriction or record a restricted readiness outcome.",
+                )
             restriction = None
         status_event = MachineryOperationalStatusEvent(
             company_id=company_id,
@@ -2559,32 +2584,33 @@ def record_operational_status(
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
 
-    if payload.safety_restriction_id is not None:
-        restriction = db.scalar(
-            select(SafetyOperationalRestriction)
-            .join(
-                SafetyRestrictionTarget,
-                (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-                & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-            )
-            .where(
-                SafetyOperationalRestriction.id == payload.safety_restriction_id,
-                SafetyOperationalRestriction.company_id == company_id,
-                SafetyOperationalRestriction.status.in_(("active", "review_pending")),
-                SafetyOperationalRestriction.imposed_at <= payload.effective_at,
-                (SafetyOperationalRestriction.expires_at.is_(None))
-                | (SafetyOperationalRestriction.expires_at > payload.effective_at),
-                SafetyRestrictionTarget.company_id == company_id,
-                SafetyRestrictionTarget.target_type == "machine",
-                SafetyRestrictionTarget.machinery_asset_id == asset_id,
-            )
-            .with_for_update(of=SafetyOperationalRestriction)
+    restrictions_at_event = _active_machine_restrictions(
+        db, company_id, asset_id, payload.effective_at
+    )
+    restrictions_now = _active_machine_restrictions(
+        db, company_id, asset_id, datetime.now(timezone.utc)
+    )
+    restriction = None
+    if payload.status == "restricted":
+        restriction_at_event = next(
+            (item for item in restrictions_at_event if item.id == payload.safety_restriction_id),
+            None,
         )
-        if restriction is None:
+        restriction_now = next(
+            (item for item in restrictions_now if item.id == payload.safety_restriction_id),
+            None,
+        )
+        if restriction_at_event is None or restriction_now is None:
             raise HTTPException(
                 422,
-                "The linked safety restriction must be current and explicitly target this machine.",
+                "The linked safety restriction must target this machine and remain active at the event time and when status is recorded.",
             )
+        restriction = restriction_at_event
+    elif payload.status == "available" and (restrictions_at_event or restrictions_now):
+        raise HTTPException(
+            409,
+            "An active formal safety restriction prevents the machine from being marked available.",
+        )
 
     event = MachineryOperationalStatusEvent(
         company_id=company_id,
