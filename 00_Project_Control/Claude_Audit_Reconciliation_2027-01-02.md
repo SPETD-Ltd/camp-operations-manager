@@ -17,7 +17,7 @@
 
 - GitHub comparison at code checkpoint `250b0b08`: the audit branch is **3,792 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 195 changed files from the merge base.
 - The 12 commits on `main` since the branch point affect only `00_Project_Control/Development_Workflow.md` and `00_Project_Control/Progress/Progress_Log.md`. No code-file changes were found in those 12 commits.
-- At the latest code/test checkpoint `f8790aeefef561724fcb5fa7f088309b6e6dd35c`, the audit branch is **3,803 commits ahead** and **12 behind**, with 196 changed files in the comparison to `main`. The count includes the accumulated feature stack and the audit-branch remediation, test and reconciliation commits.
+- At the latest schema-hardening checkpoint `7bfc37fa4f6b4e8f62d7f081c87491d585856594`, the audit branch is **3,815 commits ahead** and **12 behind**, with 201 changed files in the comparison to `main**. The count includes the accumulated feature stack and the audit-branch remediation, test and reconciliation commits.
 - Preserve the current `main` workflow file exactly: blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines). The audit branch carries a separate 966-line historical copy (blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`). Treat this as an add/add integration conflict and retain the `main` copy. Do not replace or rewrite it.
 - Preserve the current `main` progress log and reconcile any useful branch-only entries separately; do not replace the newer main-side entries with the accumulated branch copy.
 - The backend workflow is configured for pull requests, pushes to `main`, and manual dispatch only. No PR was created, no workflow was dispatched, and direct commits to this audit branch do not match its push trigger.
@@ -28,7 +28,7 @@
 |---|---|---|
 | CLAUDE-001 | **Remediated** | Added merge revision `f6a9c2d8e4b1` joining all seven accumulated heads and rebuilding `ck_safety_incident_event_type` with all 25 emitted event types. Centralized the model vocabulary in `SAFETY_INCIDENT_EVENT_TYPES`. Added model/database parity and all-event insert tests. |
 | CLAUDE-002 | **Remediated** | The new merge revision produces one Alembic head. `migrate_test_database.sh` now uses `alembic upgrade head`. Added a `ScriptDirectory` single-head regression test. CI remains untouched. |
-| CLAUDE-003 | **Partly remediated, classification bounded** | Added database UPDATE/DELETE/TRUNCATE guards and runtime-role revokes for 16 clearly append-only histories: employee authorisation, competency, experience and qualification histories; machinery lifecycle, location, maintenance labour, meter, repair progress and operational-status histories; operational-task assignment/status histories; project priority/status histories; and training participation/programme histories. Added conditional immutability for submitted operational-plan revisions, while preserving draft editing and management decisions. Candidate tables whose mutability is part of the workflow, including attendance work entries, maintenance event records and sync delivery/revision state, were not blanket-locked. |
+| CLAUDE-003 | **Remediated for the 20 identified append-only histories; classification bounded** | The 16 documented operational histories have statement-level UPDATE/DELETE/TRUNCATE guards. Four legacy histories (`sync_outbox_events`, `attendance_review_events`, `overtime_review_events`, `document_scan_attempts`) already had row-level UPDATE/DELETE guards; the new `f2b8d4a6c910` migration adds their missing TRUNCATE guards. `production_database_roles.sql` revokes UPDATE/DELETE/TRUNCATE on all 20. Submitted operational-plan revisions retain conditional immutability while drafts and management decisions remain editable. Other workflow-mutable records, including attendance work entries, maintenance event records and sync delivery/revision state, are not blanket-locked. |
 | CLAUDE-004 | **Deferred to integration** | The accumulated branch stack and off-chain branches still require a deliberate oldest-first integration plan. No branch was merged into `main`. The stale workflow/progress-log copies are deliberately left alone. |
 
 ### Integration sequence to preserve for the later main merge
@@ -67,6 +67,8 @@
 
 - Merge revision: `f6a9c2d8e4b1`
 - Append-only history revision: `c3a7f9d2e6b1`
+- Sync delivery-ledger integrity constraints: `f1a7c9d3e620`.
+- Legacy append-only TRUNCATE guards: `f2b8d4a6c910`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
 - Final Alembic head on this branch: `a4d9e2f7c1b6`
@@ -111,4 +113,5 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - Latest machinery restriction route regression at `e6223ff77fa62f573637ffa8a56caf2b26cfa95f`: **1 passed, 252 deselected in 24.22s**. It verifies that a restriction cannot be backdated into effect, a valid restricted status requires the same restriction to be active at event and acceptance time, and a restricted machine cannot be marked available.
 - Latest restricted repair-return regression at `322654cdfdf15e81db2ec1ec7e3fa69740e22054`: **1 passed, 252 deselected in 26.31s**. It verifies that a restriction effective at the claimed return event blocks unrestricted release even after it expires before server acceptance, while a later return after expiry succeeds.
 - Latest guarded restriction-boundary regression at `f8790aeefef561724fcb5fa7f088309b6e6dd35c`: **4 passed, 249 deselected in 52.04s**. This covers task completion, machinery accepted-risk expiry, operational-status restrictions and repair return-to-service, including a restriction effective exactly at its expiry timestamp but expired by server acceptance.
+- Latest schema-parity, unique-index, append-only and migration-integrity run at `7bfc37fa4f6b4e8f62d7f081c87491d585856594`: **26 passed in 8.66s** after applying the two new migrations to the isolated test database. This verifies registered model tables, foreign keys, check constraints, unique constraints/indexes, all 20 append-only history guards, and the single Alembic head (`f2b8d4a6c910`). A subsequent `alembic check` reported **No new upgrade operations detected**.
 - Every test/migration run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
