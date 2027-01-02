@@ -89,7 +89,7 @@
 - Shared company-administrator membership policy: `app/services/membership_admin.py`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
-- Final Alembic head on this branch: `d9f4a6c2e810`
+- Final Alembic head on this branch: `b8d2f4a6c910` (confirmed with local `alembic heads`; exactly one head).
 - The seven original heads are joined by the merge revision; subsequent remediation migrations form a single chain.
 
 ### Append-only classification
@@ -640,3 +640,11 @@ These existing distinctions must be preserved. In particular, the stock-count/ad
 - The full safety incident module produced **67 passed / 2 failed** on its first complete run. Both failures were isolated to test code: one attempted teardown deletion against an append-only assignment-event table without the test-only trigger bypass; the other used timestamps outside the newly enforced five-minute future tolerance. Both tests were corrected and then passed together (**2 passed**).
 - Therefore all 69 collected safety-incident tests have passed across the full-module and targeted reruns, although the complete module has not yet been rerun as a single clean invocation.
 - `py_compile` passed for the modified safety API and test module. Repository-wide `git diff --check` still reports whitespace-only baseline issues in unrelated files; the authoritative development workflow was deliberately left untouched.
+
+
+## CLAUDE-018 final reconciliation — 2 January 2027
+
+- The four integrity CHECK constraints identified by Claude are present in the current audit branch through `migrations/versions/f1a7c9d3e620_add_sync_delivery_ledger_check_constraints.py`, revision `f1a7c9d3e620`, parent `a4d9e2f7c1b6`. This is the branch-integrated equivalent of the off-chain `a61d9f3c7b20` migration from `fix/append-only-truncate-protection`; the revision ID and parent differ, but the four constraint definitions match.
+- The model also declares the same four constraints. The earlier ledger table-creation migration `fa82c777e08c` created only the delivery-sequence check, so the later `f1a7c9d3e620` migration is necessary and is present.
+- The absence of an append-only trigger on `sync_device_delivery_entries` is not automatically a defect. Current service code deliberately deletes issued delta entries when policy/scope changes invalidate a device's cache, and when a cache-replacing snapshot is staged (`invalidate_device_delivery_state` and snapshot reset in `app/services/sync_delivery_ledger.py`). A blanket append-only trigger would break this supported invalidation lifecycle. Treat the delivery ledger as a mutable operational cache/queue with database integrity constraints, not as a permanent business-history table.
+- Local `alembic heads` on the current audit worktree reports exactly one head: `b8d2f4a6c910`. This confirms the current branch's migration graph is single-headed, unlike Claude's older snapshot. No migration or merge revision was added during this check.
