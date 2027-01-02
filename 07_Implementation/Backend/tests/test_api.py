@@ -2361,9 +2361,17 @@ def assignment_records(api_context):
             first_name="Test",
             last_name="Employee",
         )
+        employment_period = EmploymentPeriod(
+            company_id=company_id,
+            employee_id=employee.id,
+            start_date=date(2026, 1, 1),
+        )
         db.add_all([
             site, inactive_site, department, project, position, employee
         ])
+        db.flush()
+        employment_period.employee_id = employee.id
+        db.add(employment_period)
         db.commit()
 
         return {
