@@ -1883,3 +1883,35 @@ def test_sync_snapshot_serialization_conflict_returns_retryable_503_after_second
     assert "Retry the request" in error.value.detail
     assert attempts["count"] == 2
     assert db.rollback_count == 2
+
+def test_repeatable_read_device_lock_conflict_is_postgres_serialization_failure(api_context):
+    from sqlalchemy import text, update
+
+    from app.api.sync import _is_postgres_serialization_failure
+
+    device = _register_device(api_context)
+    device_id = uuid.UUID(device["id"])
+
+    with SessionLocal() as first, SessionLocal() as second:
+        first.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+        observed_company_id = first.scalar(
+            select(SyncDevice.company_id).where(SyncDevice.id == device_id)
+        )
+        assert str(observed_company_id) == api_context["company"]["id"]
+
+        second.execute(
+            update(SyncDevice)
+            .where(SyncDevice.id == device_id)
+            .values(last_seen_at=datetime.now(timezone.utc))
+        )
+        second.commit()
+
+        with pytest.raises(DBAPIError) as conflict:
+            first.scalar(
+                select(SyncDevice)
+                .where(SyncDevice.id == device_id)
+                .with_for_update()
+            )
+        assert _is_postgres_serialization_failure(conflict.value)
+        first.rollback()
+
