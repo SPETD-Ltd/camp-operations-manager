@@ -347,6 +347,12 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 - Supervised work now checks both trainee and supervisor for overlapping `employee_task_restricted` and `activity_suspended` restrictions. The shared interval evaluator now includes cleared and expired restrictions when their effective period overlapped historical work, while excluding restrictions cleared/expired before the work began. Employee-target restriction creation locks its employee targets in the same stable order as supervised-work recording.
 - Added regression coverage for historical work before a later supervisor suspension, work blocked by an overlapping employee restriction, historical overlap after restriction clearance, and deterministic employee lock order. The focused training/restriction batch passed **7 tests in 28.29s** with `DATABASE SAFETY CHECK PASSED`. The same batch exposed and fixed a missing `timedelta` import in the safety dashboard's rolling 30-day summary.
 
+## Operational-task planned safety interval follow-up
+
+- Operational task assignment previously checked restrictions only at the time the assignment was entered, despite validating employee employment across the planned task dates. It now evaluates employee and project restrictions over the full planned interval, including cleared/expired restrictions whose effective period overlapped the task. Starting work retains a point-in-time check at actual commencement.
+- Added a regression proving that a task cannot be assigned to an employee when a cleared restriction overlapped the planned task period. The focused task/training/restriction batch passed **4 tests in 24.86s** with `DATABASE SAFETY CHECK PASSED`.
+- The new test also exposed an append-only task-progress cascade in isolated fixture teardown. The fixture now disables that trigger only around deletion of the temporary test company's parent tasks, then immediately re-enables it. Production protections are unchanged.
+
 ## Separate Claude hardening branch reconciliation
 
 - The separate `audit/claude-hardening-2027-01` branch is **53 commits ahead and 392 behind** the current `fix/stock-issue-employment-eligibility-test` branch. It is a divergent historical branch, not a safe merge candidate. No cherry-pick or merge was performed.
