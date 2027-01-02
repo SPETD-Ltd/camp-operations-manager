@@ -15,6 +15,7 @@ from app.access_control_catalogue import seed_access_control
 from app.database import SessionLocal
 from app.main import app
 from app.api import assignments as assignments_api
+from app.api import inventory as inventory_api
 from app.models import (
     AuditLog,
     AttendanceRecord,
@@ -132,6 +133,33 @@ from app.services.sync_outbox import (
 
 
 client = TestClient(app)
+
+
+def test_stock_issue_recipient_validation_locks_employee_row():
+    from sqlalchemy.dialects import postgresql
+
+    class CapturingSession:
+        statement = None
+
+        def scalar(self, statement):
+            self.statement = statement
+            return object()
+
+    db = CapturingSession()
+    company_id = uuid.uuid4()
+    employee_id = uuid.uuid4()
+
+    employee = inventory_api._active_stock_issue_recipient(
+        db, company_id, employee_id
+    )
+
+    assert employee is not None
+    assert db.statement is not None
+    assert db.statement._for_update_arg is not None
+    sql = str(db.statement.compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE" in sql
+    assert "employees.company_id" in sql
+    assert "employees.is_active" in sql
 
 
 @pytest.fixture
