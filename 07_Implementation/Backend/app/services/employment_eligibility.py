@@ -51,9 +51,10 @@ def employee_is_employed_on(
     """Check employment on a date without rejecting valid historical corrections.
 
     Older installations may contain active employee identities created before
-    employment periods existed. For those rows only, preserve current and
-    historical compatibility, but never infer future employment without a
-    dated period. A newly created identity is marked inactive until onboarding.
+    employment periods existed. For those explicitly marked rows only, preserve
+    current and historical compatibility, but never infer a future commencement
+    date. A newly created identity has no legacy marker and is not eligible
+    until a dated employment period exists.
     """
     if employment_period_covering_date(db, employee, effective_date) is not None:
         return True
@@ -82,8 +83,9 @@ def employee_is_employed_for_interval(
     if _has_any_employment_period(db, employee):
         return False
 
-    # Legacy unperioded employees retain only present-day compatibility. Do
-    # not manufacture evidence for a future assignment or a future end date.
+    # Legacy unperioded employees may retain an assignment that starts on or
+    # before today while their active flag remains true. Never infer a future
+    # commencement date for an unperioded identity.
     return (
         employee.employment_legacy_compatibility
         and employee.is_active
