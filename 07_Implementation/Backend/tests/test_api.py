@@ -418,6 +418,15 @@ def api_context():
             db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
             db.commit()
 
+        def delete_guarded_table(table_name: str) -> None:
+            db.execute(text(f"ALTER TABLE {table_name} DISABLE TRIGGER USER"))
+            db.execute(
+                text(f"DELETE FROM {table_name} WHERE company_id = :company_id"),
+                {"company_id": company_id},
+            )
+            db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
+            db.commit()
+
         delete_guarded(MachineryMaintenancePartIssue, "machinery_maintenance_part_issues")
         delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
         delete_guarded(MachineryRepairPartDisposition, "machinery_repair_part_dispositions")
@@ -515,14 +524,14 @@ def api_context():
         db.execute(text("DELETE FROM safety_hazard_assignment_events WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(text("ALTER TABLE safety_hazard_assignment_events ENABLE TRIGGER USER"))
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id))
-        db.execute(delete(MachineryMeterReadingCorrection).where(MachineryMeterReadingCorrection.company_id == company_id))
+        delete_guarded(MachineryMeterReadingCorrection, "machinery_meter_reading_corrections")
         delete_guarded(MachineryMeterReading, "machinery_meter_readings")
         delete_guarded(MachineryLifecycleEvent, "machinery_lifecycle_events")
         db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
         db.execute(delete(MachineryTypeAuthorisationRequirement).where(MachineryTypeAuthorisationRequirement.company_id == company_id))
-        db.execute(text("DELETE FROM machinery_external_service_records WHERE company_id = :company_id"), {"company_id": company_id})
+        delete_guarded_table("machinery_external_service_records")
         db.execute(delete(MachineryAsset).where(MachineryAsset.company_id == company_id))
-        db.execute(text("DELETE FROM machinery_inspection_checklist_templates WHERE company_id = :company_id"), {"company_id": company_id})
+        delete_guarded_table("machinery_inspection_checklist_templates")
         db.execute(delete(MachineryType).where(MachineryType.company_id == company_id))
         db.execute(delete(MachineryCategory).where(MachineryCategory.company_id == company_id))
         db.execute(delete(SyncConflict).where(SyncConflict.company_id == company_id))
@@ -551,10 +560,10 @@ def api_context():
         ))
         db.commit()
         db.execute(delete(DocumentStorageCopy).where(DocumentStorageCopy.company_id == company_id))
-        db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
+        delete_guarded(DocumentVersion, "document_versions")
         db.execute(delete(Document).where(Document.company_id == company_id))
         db.execute(delete(DocumentStorageLocation).where(DocumentStorageLocation.company_id == company_id))
-        db.execute(delete(ReferenceDataItemVersion).where(ReferenceDataItemVersion.company_id == company_id))
+        delete_guarded(ReferenceDataItemVersion, "reference_data_item_versions")
         db.execute(delete(ReferenceDataItem).where(ReferenceDataItem.company_id == company_id))
         db.execute(delete(ReferenceDataCategory).where(ReferenceDataCategory.company_id == company_id))
         db.execute(
@@ -607,7 +616,7 @@ def api_context():
         db.execute(delete(OperationalWorkStage).where(OperationalWorkStage.company_id == company_id))
         delete_guarded(OperationalPlanRevision, "operational_plan_revisions")
         db.execute(delete(OperationalPlan).where(OperationalPlan.company_id == company_id))
-        db.execute(delete(ProjectManagementDecision).where(ProjectManagementDecision.company_id == company_id))
+        delete_guarded(ProjectManagementDecision, "project_management_decisions")
         delete_guarded(ProjectPriorityHistory, "project_priority_history")
         from app.models import ProjectStatusHistory
         delete_guarded(ProjectStatusHistory, "project_status_history")
@@ -639,17 +648,6 @@ def api_context():
         db.execute(delete(Position).where(Position.company_id == company_id))
         db.execute(delete(Department).where(Department.company_id == company_id))
         db.execute(delete(Site).where(Site.company_id == company_id))
-        # Test teardown may bypass append-only safety history after all API work
-        # for this temporary company has finished.
-        def delete_guarded_table(table_name: str) -> None:
-            db.execute(text(f"ALTER TABLE {table_name} DISABLE TRIGGER USER"))
-            db.execute(
-                text(f"DELETE FROM {table_name} WHERE company_id = :company_id"),
-                {"company_id": company_id},
-            )
-            db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
-            db.commit()
-
         for table_name in (
             "safety_incident_action_verifications",
             "safety_incident_action_progress_updates",
