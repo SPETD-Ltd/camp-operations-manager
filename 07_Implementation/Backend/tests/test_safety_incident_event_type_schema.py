@@ -107,7 +107,7 @@ def test_database_accepts_every_safety_incident_event_type(api_context):
     assert persisted_count == len(SAFETY_INCIDENT_EVENT_TYPES)
 
 
-def test_documented_machinery_histories_have_update_delete_and_truncate_guards():
+def test_documented_append_only_histories_have_update_delete_and_truncate_guards():
     tables = (
         "machinery_lifecycle_events",
         "machinery_location_events",
@@ -131,7 +131,17 @@ def test_documented_machinery_histories_have_update_delete_and_truncate_guards()
               'machinery_operational_status_events',
               'machinery_maintenance_labour_entries',
               'machinery_meter_readings',
-              'machinery_repair_progress_events'
+              'machinery_repair_progress_events',
+              'employee_authorisation_events',
+              'employee_competency_assessments',
+              'employee_experience_events',
+              'employee_qualification_events',
+              'operational_task_assignment_history',
+              'operational_task_status_history',
+              'project_priority_history',
+              'project_status_history',
+              'training_participation_events',
+              'training_programme_events'
           )
           AND NOT trigger.tgisinternal
         GROUP BY relation.relname
