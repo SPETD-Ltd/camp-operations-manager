@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models import (
     AuthorisationDefinition, CompetencyDefinition, Employee,
     EmployeeCompetencyAssessment, EmployeeOperationalAuthorisation,
+    EmployeeAuthorisationEvent,
     OperationalTask, Project, Site, TrainingProgram, TrainingSession,
     TrainingParticipation, TrainingSessionAttendance, SupervisedWorkRecord,
     TrainingProgramEvent, TrainingParticipationEvent,
@@ -30,6 +31,7 @@ from app.services.employment_eligibility import (
     require_employee_employment_interval,
     require_employee_employment_on,
 )
+from app.services.safety_restrictions import get_overlapping_safety_restrictions
 from app.request_context import get_client_ip
 
 
@@ -60,6 +62,69 @@ def _employee(db: Session, company_id: UUID, employee_id: UUID, *, active=False,
     if active and not employee.is_active:
         raise HTTPException(status_code=409, detail="The employee is inactive.")
     return employee
+
+
+def _lock_training_employees(db: Session, company_id: UUID, employee_ids):
+    ordered_ids = sorted(set(employee_ids), key=str)
+    employees = db.scalars(
+        select(Employee)
+        .where(
+            Employee.company_id == company_id,
+            Employee.id.in_(ordered_ids),
+        )
+        .order_by(Employee.id)
+        .with_for_update()
+    ).all()
+    by_id = {employee.id: employee for employee in employees}
+    if len(by_id) != len(ordered_ids):
+        raise HTTPException(status_code=404, detail="A supervised-work employee was not found.")
+    return by_id
+
+
+def _require_authorisation_active_for_interval(
+    db: Session,
+    authorisation: EmployeeOperationalAuthorisation,
+    starts_at: datetime,
+    ends_at: datetime,
+) -> None:
+    if authorisation.effective_start_date > starts_at.date():
+        raise HTTPException(status_code=409, detail="The supervisor authorisation was not yet effective during the work period.")
+    if authorisation.expiry_date is not None and authorisation.expiry_date < ends_at.date():
+        raise HTTPException(status_code=409, detail="The supervisor authorisation expired before the work period ended.")
+
+    events = db.scalars(
+        select(EmployeeAuthorisationEvent)
+        .where(
+            EmployeeAuthorisationEvent.company_id == authorisation.company_id,
+            EmployeeAuthorisationEvent.authorisation_id == authorisation.id,
+            EmployeeAuthorisationEvent.employee_id == authorisation.employee_id,
+        )
+        .order_by(EmployeeAuthorisationEvent.event_at, EmployeeAuthorisationEvent.id)
+    ).all()
+    if not events:
+        if authorisation.status != "active":
+            raise HTTPException(status_code=409, detail="The supervisor authorisation was not active during the work period.")
+        return
+
+    status_at_start = "active"
+    for event in events:
+        if event.event_type == "granted":
+            continue
+        if event.event_at <= starts_at:
+            if event.event_type == "suspended":
+                status_at_start = "suspended"
+            elif event.event_type == "withdrawn":
+                status_at_start = "withdrawn"
+            elif event.event_type == "restored":
+                status_at_start = "active"
+        elif event.event_at <= ends_at and event.event_type in {"suspended", "withdrawn"}:
+            raise HTTPException(
+                status_code=409,
+                detail="The supervisor authorisation was suspended or withdrawn during the work period.",
+            )
+
+    if status_at_start != "active":
+        raise HTTPException(status_code=409, detail="The supervisor authorisation was not active during the work period.")
 
 
 def _programme(db: Session, company_id: UUID, programme_id: UUID, *, lock=False):
@@ -439,10 +504,15 @@ def create_supervised_work(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "training_records.manage")
-    trainee = _employee(db, company_id, payload.trainee_employee_id, active=False, lock=True)
-    supervisor = _employee(db, company_id, payload.supervisor_employee_id, active=False, lock=True)
-    if trainee.id == supervisor.id:
+    if payload.trainee_employee_id == payload.supervisor_employee_id:
         raise HTTPException(status_code=422, detail="A trainee cannot supervise their own practical work.")
+    locked_employees = _lock_training_employees(
+        db,
+        company_id,
+        (payload.trainee_employee_id, payload.supervisor_employee_id),
+    )
+    trainee = locked_employees[payload.trainee_employee_id]
+    supervisor = locked_employees[payload.supervisor_employee_id]
     starts_at = payload.starts_at.astimezone(timezone.utc)
     ends_at = payload.ends_at.astimezone(timezone.utc)
     now = datetime.now(timezone.utc)
@@ -456,25 +526,44 @@ def create_supervised_work(
     )
     if ends_at > now:
         raise HTTPException(status_code=422, detail="Supervised practical work must be recorded after it has occurred.")
-    authorisation = db.scalar(select(EmployeeOperationalAuthorisation).where(
-        EmployeeOperationalAuthorisation.id == payload.supervisor_authorisation_id,
-        EmployeeOperationalAuthorisation.company_id == company_id,
-        EmployeeOperationalAuthorisation.employee_id == supervisor.id,
-    ))
+    authorisation = db.scalar(
+        select(EmployeeOperationalAuthorisation)
+        .where(
+            EmployeeOperationalAuthorisation.id == payload.supervisor_authorisation_id,
+            EmployeeOperationalAuthorisation.company_id == company_id,
+            EmployeeOperationalAuthorisation.employee_id == supervisor.id,
+        )
+        .with_for_update()
+    )
     if authorisation is None:
         raise HTTPException(status_code=422, detail="The supervisor authorisation must belong to the nominated supervisor.")
-    work_date = payload.starts_at.date()
-    work_end_date = payload.ends_at.date()
-    if authorisation.status != "active" or authorisation.effective_start_date > work_date or (
-        authorisation.expiry_date is not None and authorisation.expiry_date < work_end_date
-    ):
-        raise HTTPException(status_code=409, detail="The supervisor authorisation was not effective for the recorded work period.")
+    work_date = starts_at.date()
+    work_end_date = ends_at.date()
     definition = db.scalar(select(AuthorisationDefinition).where(
         AuthorisationDefinition.id == authorisation.authorisation_definition_id,
         AuthorisationDefinition.company_id == company_id,
     ))
     if definition is None or not definition.is_active:
         raise HTTPException(status_code=409, detail="The supervisor authorisation definition is not active.")
+    _require_authorisation_active_for_interval(db, authorisation, starts_at, ends_at)
+    restrictions = get_overlapping_safety_restrictions(
+        db,
+        company_id,
+        starts_at,
+        ends_at,
+        target_restriction_types=[
+            ("employee", trainee.id, ("employee_task_restricted", "activity_suspended")),
+            ("employee", supervisor.id, ("employee_task_restricted", "activity_suspended")),
+        ],
+        scope_code=payload.activity_code,
+        for_update=True,
+        limit=1,
+    )
+    if restrictions:
+        raise HTTPException(
+            status_code=409,
+            detail="An effective safety restriction prevents the trainee or supervisor from participating in this supervised work.",
+        )
     if definition.scope_type == "activity" and authorisation.scope_code != payload.activity_code:
         raise HTTPException(status_code=422, detail="The supervisor authorisation does not cover this activity.")
     if definition.scope_type == "site" and (payload.site_id is None or authorisation.site_id != payload.site_id):
