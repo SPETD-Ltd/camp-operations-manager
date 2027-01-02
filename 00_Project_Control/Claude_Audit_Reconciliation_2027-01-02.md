@@ -324,11 +324,11 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 At the current audit-branch checkpoint, the following focused local regressions passed with `DATABASE SAFETY CHECK PASSED`:
 
-- 4 migration-integrity checks passed against the expanded 58-table inventory: one Alembic head, PostgreSQL-safe trigger identifiers, UPDATE/DELETE/TRUNCATE rejection across all 51 histories, and production-role revokes. The 58-table inventory, including the immutable audit log, passed the final migration-integrity rerun.
+- 4 migration-integrity checks passed against the expanded 58-table inventory: one Alembic head, PostgreSQL-safe trigger identifiers, UPDATE/DELETE/TRUNCATE rejection across all 58 histories, and production-role revokes. The 58-table inventory, including the immutable audit log, passed the final migration-integrity rerun.
 - 12 safety regressions: hazard assessment chronology, corrective-action completion/verification, investigation finding review, investigation conclusion, formal incident closure, stop-work resumption, and emergency contact/landing-zone/evacuation/procedure verification.
 - 3 sync serialization tests: one successful retry after SQLSTATE `40001`, a bounded HTTP 503 after a second conflict, and a two-session PostgreSQL reproduction of the concurrent-update serialization failure.
 
-The first combined run exposed fixture-cleanup gaps and test timelines that exceeded the new future-skew allowance. Those were corrected, and the affected six safety regressions passed on the follow-up run. **19 focused tests passed** across migration, safety and sync groups. This is focused verification, not a full backend suite. This is focused verification, not a full backend suite. No CI was triggered, no PR was created or updated, and no merge to `main` occurred. `00_Project_Control/Development_Workflow.md` remains unchanged.
+The first combined run exposed fixture-cleanup gaps and test timelines that exceeded the new future-skew allowance. Those were corrected, and the affected six safety regressions passed on the follow-up run. **19 focused tests passed** across migration, safety and sync groups. This is focused verification, not a full backend suite. No CI was triggered, no PR was created or updated, and no merge to `main` occurred. `00_Project_Control/Development_Workflow.md` remains unchanged.
 
 
 ## Integration checkpoint and protected control documents
