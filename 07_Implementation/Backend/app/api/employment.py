@@ -204,6 +204,12 @@ def close_employment_period(
             detail="A future employment end date cannot be applied immediately.",
         )
 
+    employment_end_exclusive = datetime.combine(
+        payload.effective_date + timedelta(days=1),
+        time.min,
+        tzinfo=timezone.utc,
+    )
+
     period = db.scalar(
         select(EmploymentPeriod)
         .where(
@@ -565,11 +571,6 @@ def close_employment_period(
             ),
         )
 
-    employment_end_exclusive = datetime.combine(
-        payload.effective_date + timedelta(days=1),
-        time.min,
-        tzinfo=timezone.utc,
-    )
     future_training_session = db.scalar(
         select(TrainingSession.id)
         .join(
