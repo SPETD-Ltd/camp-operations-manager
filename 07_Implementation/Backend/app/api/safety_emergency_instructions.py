@@ -49,6 +49,9 @@ def issue_emergency_instruction(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.issued_at, label="Emergency instruction issue timestamp"
+    )
     record = SafetyEmergencyInstruction(
         company_id=company_id,
         **payload.model_dump(),
