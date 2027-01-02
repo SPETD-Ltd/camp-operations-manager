@@ -32,6 +32,8 @@ from app.models import (
     Project,
     ProjectTeamAppointment,
     SafetyHazard,
+    InventoryItem,
+    InventoryToolAsset,
     SafetyIncident,
     SafetyIncidentAction,
     TrainingProgram,
@@ -157,6 +159,12 @@ def employment_case():
         ))
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
+        ))
+        db.execute(delete(InventoryToolAsset).where(
+            InventoryToolAsset.company_id == ids["company_id"]
+        ))
+        db.execute(delete(InventoryItem).where(
+            InventoryItem.company_id == ids["company_id"]
         ))
         db.execute(delete(SupervisedWorkRecord).where(
             SupervisedWorkRecord.company_id == ids["company_id"]
@@ -809,6 +817,54 @@ def test_close_employment_period_refuses_active_training_programme_responsibilit
             )
         assert exc.value.status_code == 409
         assert "active training programme" in exc.value.detail.lower()
+        db.rollback()
+
+
+def test_close_employment_period_refuses_issued_tool_in_employee_custody(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        item = InventoryItem(
+            company_id=ids["company_id"],
+            item_code=f"LIF-TOOL-{uuid.uuid4().hex[:8].upper()}",
+            name="Tracked lifecycle test tool",
+            category="Tools",
+            stock_method="individual_asset",
+            base_unit="each",
+            created_by_user_id=ids["user_id"],
+        )
+        db.add(item)
+        db.flush()
+        db.add(
+            InventoryToolAsset(
+                company_id=ids["company_id"],
+                item_id=item.id,
+                asset_tag=f"LIF-ASSET-{uuid.uuid4().hex[:8].upper()}",
+                stock_condition="available",
+                status="issued",
+                current_custodian_employee_id=ids["employee_id"],
+                registered_at=now,
+                registered_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "recorded custodian" in exc.value.detail.lower()
         db.rollback()
 
 
