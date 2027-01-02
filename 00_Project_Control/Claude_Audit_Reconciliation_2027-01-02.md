@@ -19,6 +19,7 @@
 - The 12 commits on `main` since the branch point affect only `00_Project_Control/Development_Workflow.md` and `00_Project_Control/Progress/Progress_Log.md`. No code-file changes were found in those 12 commits.
 - At restriction-centralisation checkpoint `426371beb854c7c552b8c9601991b46287448daf`, the audit branch was **3,825 commits ahead** and **12 commits behind**, with **202 changed files** in the comparison to `main`. The count includes the accumulated feature stack and the audit-branch remediation, test and reconciliation commits.
 - At membership-continuity checkpoint `065f02e4a389494e32cbfd18f885dc19828b1a5e`, the audit branch was **3,830 commits ahead** and **12 commits behind**, with **204 changed files** in the comparison to `main`.
+- At sync-policy validation checkpoint `e31b67c6`, the audit branch was **3,831 commits ahead** and **12 commits behind**, with 204 changed files in the comparison to `main`.
 - Preserve the current `main` workflow file exactly: blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines). The audit branch carries a separate 966-line historical copy (blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`). Treat this as an add/add integration conflict and retain the `main` copy. Do not replace or rewrite it.
 - Preserve the current `main` progress log and reconcile any useful branch-only entries separately; do not replace the newer main-side entries with the accumulated branch copy.
 - The backend workflow is configured for pull requests, pushes to `main`, and manual dispatch only. No PR was created, no workflow was dispatched, and direct commits to this audit branch do not match its push trigger.
@@ -103,7 +104,7 @@ The 16 tables above are protected by statement-level UPDATE/DELETE triggers and 
 This remediation does not turn Claude's partial audit into a full security certification. The following areas remain unaudited or only structurally inspected:
 
 - Most endpoint-level authorization/IDOR paths in machinery, workshop, safety, training, operational tasks/plans, documents and project modules.
-- Full `sync_delivery.py` scope resolution, tombstones, snapshot paging, cache invalidation and policy-epoch behaviour.
+- Manual source-level review of the enabled GM delivery path and production recovery remains outstanding. The dedicated sync suites now provide **159 passing tests** across policy registration, serializers, scope resolvers, staged snapshot paging/acknowledgement, delta sequencing, tombstones, policy epochs, cache invalidation and fail-closed Android endpoints. Android delivery remains disabled for all initial entity policies; do not enable it until domain invalidation and end-to-end recovery are proven.
 - GM Desktop replica engine, SQLCipher, keystore, backup/restore and crash consistency.
 - Web client and Replica_Engine source trees.
 - Full per-endpoint separation-of-duties policy mapping.
@@ -126,4 +127,5 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - Latest schema-parity, unique-index, append-only and migration-integrity run at `7bfc37fa4f6b4e8f62d7f081c87491d585856594`: **26 passed in 8.66s** after applying the two new migrations to the isolated test database. This verifies registered model tables, foreign keys, check constraints, unique constraints/indexes, all 20 append-only history guards, and the single Alembic head (`f2b8d4a6c910`). A subsequent `alembic check` reported **No new upgrade operations detected**.
 - Latest combined guarded regression after restriction centralisation at `426371beb854c7c552b8c9601991b46287448daf`: **65 passed, 368 deselected in 106.51s**. This re-ran the API, safety, role-isolation, sync and inventory regressions together with schema-parity, unique-index, append-only and migration-integrity checks after the shared service refactor. The test database was first advanced with the guarded migration script.
 - Latest membership-continuity regression at `065f02e4a389494e32cbfd18f885dc19828b1a5e`: **8 passed, 269 deselected in 20.37s**.
+- Latest sync/delivery-policy suite at `e31b67c6`: **159 passed in 160.88s** across `test_sync.py` and `test_sync_policy.py`.
 - Every test/migration run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
