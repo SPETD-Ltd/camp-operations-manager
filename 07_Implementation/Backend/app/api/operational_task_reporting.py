@@ -26,6 +26,7 @@ from app.schemas.operational_task_reporting import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_restrictions import get_effective_safety_restrictions
 from app.services.task_read_access import (
     serialize_task_read_record,
     serialize_task_read_records,
@@ -73,65 +74,36 @@ def _get_task(db, company_id, project_id, task_id, *, lock=False):
 
 
 def _require_no_completion_safety_restriction(db, company_id, project_id, employee_id, completed_at):
-    targets = [
-        (
-            (SafetyRestrictionTarget.target_type == "project")
-            & (SafetyRestrictionTarget.project_id == project_id)
-            & (SafetyOperationalRestriction.restriction_type == "activity_suspended")
-        )
-    ]
+    targets = [("project", project_id)]
     if employee_id is not None:
-        targets.append(
-            (SafetyRestrictionTarget.target_type == "employee")
-            & (SafetyRestrictionTarget.employee_id == employee_id)
-            & (SafetyOperationalRestriction.restriction_type == "employee_task_restricted")
-        )
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.imposed_at <= completed_at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= completed_at),
-            or_(*targets),
-        )
-        .limit(1)
+        targets.append(("employee", employee_id))
+    restriction = get_effective_safety_restrictions(
+        db,
+        company_id,
+        completed_at,
+        targets=targets,
+        restriction_types={"activity_suspended", "employee_task_restricted"},
+        limit=1,
     )
-    if restriction is not None:
+    if restriction:
         raise HTTPException(
             status_code=409,
             detail="An effective safety restriction prevents certifying task completion at the recorded completion time.",
         )
 
+
 def _require_no_progress_reporter_safety_restriction(db, company_id, employee_id, reported_at):
     if employee_id is None:
         return
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.imposed_at <= reported_at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= reported_at),
-            SafetyRestrictionTarget.target_type == "employee",
-            SafetyRestrictionTarget.employee_id == employee_id,
-            SafetyOperationalRestriction.restriction_type == "employee_task_restricted",
-        )
-        .limit(1)
+    restriction = get_effective_safety_restrictions(
+        db,
+        company_id,
+        reported_at,
+        targets=[("employee", employee_id)],
+        restriction_types={"employee_task_restricted"},
+        limit=1,
     )
-    if restriction is not None:
+    if restriction:
         raise HTTPException(
             status_code=409,
             detail="An effective safety restriction prevents recording a progress update under this employee's name.",
@@ -141,26 +113,15 @@ def _require_no_progress_reporter_safety_restriction(db, company_id, employee_id
 def _require_no_progress_accountable_employee_safety_restriction(db, company_id, employee_id, reported_at):
     if employee_id is None:
         return
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.imposed_at <= reported_at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= reported_at),
-            SafetyRestrictionTarget.target_type == "employee",
-            SafetyRestrictionTarget.employee_id == employee_id,
-            SafetyOperationalRestriction.restriction_type == "employee_task_restricted",
-        )
-        .limit(1)
+    restriction = get_effective_safety_restrictions(
+        db,
+        company_id,
+        reported_at,
+        targets=[("employee", employee_id)],
+        restriction_types={"employee_task_restricted"},
+        limit=1,
     )
-    if restriction is not None:
+    if restriction:
         raise HTTPException(
             status_code=409,
             detail="An effective safety restriction prevents recording progress for this task's accountable employee.",
@@ -168,26 +129,15 @@ def _require_no_progress_accountable_employee_safety_restriction(db, company_id,
 
 
 def _require_no_suspended_project_progress_update(db, company_id, project_id, reported_at):
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.restriction_type == "activity_suspended",
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.imposed_at <= reported_at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= reported_at),
-            SafetyRestrictionTarget.target_type == "project",
-            SafetyRestrictionTarget.project_id == project_id,
-        )
-        .limit(1)
+    restriction = get_effective_safety_restrictions(
+        db,
+        company_id,
+        reported_at,
+        targets=[("project", project_id)],
+        restriction_types={"activity_suspended"},
+        limit=1,
     )
-    if restriction is not None:
+    if restriction:
         raise HTTPException(
             status_code=409,
             detail="An effective safety restriction prevents recording task progress for this suspended project.",
