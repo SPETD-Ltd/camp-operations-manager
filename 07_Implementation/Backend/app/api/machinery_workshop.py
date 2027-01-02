@@ -62,10 +62,12 @@ def _asset(db, company_id, asset_id, active=True):
 
 
 def _employee(db, company_id, employee_id, *, effective_date=None):
-    employee = db.scalar(select(Employee).where(
+    statement = select(Employee).where(
         Employee.id == employee_id, Employee.company_id == company_id,
-        Employee.is_active.is_(True),
-    ).with_for_update())
+    )
+    if effective_date is None:
+        statement = statement.where(Employee.is_active.is_(True))
+    employee = db.scalar(statement.with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
     if effective_date is not None:
@@ -1593,7 +1595,6 @@ def record_repair_labour(
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
@@ -1690,7 +1691,7 @@ def record_repair_labour_approval(
         raise HTTPException(404, "Repair labour entry not found.")
     reviewer = db.scalar(select(Employee).where(
         Employee.id == payload.approved_by_employee_id,
-        Employee.company_id == company_id, Employee.is_active.is_(True),
+        Employee.company_id == company_id,
     ).with_for_update())
     if reviewer is None:
         raise HTTPException(404, "Active company reviewer not found.")
@@ -1806,7 +1807,6 @@ def assign_repair_mechanic(
         raise HTTPException(409, "A completed or closed repair cannot receive new mechanic assignments.")
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.employee_id, Employee.company_id == company_id,
-        Employee.is_active.is_(True),
     ).with_for_update())
     if employee is None:
         raise HTTPException(404, "Active company employee not found.")
