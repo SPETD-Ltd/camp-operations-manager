@@ -17425,6 +17425,11 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
         )
         session.quarantined_at = datetime.now(timezone.utc)
         version.upload_status = "quarantined"
+        version.mime_type = "application/pdf"
+        version.file_size_bytes = session.expected_size_bytes
+        version.sha256_checksum = session.expected_sha256
+        version.uploaded_at = datetime.now(timezone.utc)
+        version.uploaded_by_user_id = user_id
         db.commit()
 
         with pytest.raises(IntegrityError):
