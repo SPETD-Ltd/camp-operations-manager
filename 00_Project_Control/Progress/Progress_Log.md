@@ -3784,3 +3784,16 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Regression coverage verifies archive cancellation, rejection of subsequent chunks/finalisation, no scan job for cancelled uploads, and successful retry of an already-quarantined upload after archive.
 - **Validation:** 4 passed in 22.63s; guarded database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; Alembic reported no new upgrade operations; Python compilation and `git diff --check` passed. No migration required.
 - Test-only teardown bypasses the append-only DocumentVersion trigger for isolated fixture cleanup; production protections are unchanged. No PR/CI operation or merge was performed.
+
+
+## 2 January 2027 — Consolidated Claude audit reconciliation and safety verification
+
+- Reviewed the combined Claude Phases 1–5 report against the newer remediation branch. Claude's report remains an older-snapshot audit input; established product decisions and the current branch are authoritative.
+- Corrected the safety hazard transition endpoint to support the already-approved resolved-to-under-assessment reopening path, clearing current resolution fields while preserving the prior resolution timestamp and notes in immutable audit history.
+- Strengthened the regression to verify both the cleared current resolution and retained prior evidence.
+- Found and fixed a missing `timedelta` import in the safety incident dashboard during local hazard-suite verification.
+- Verified the focused hazard lifecycle test (1 passed), the hazard-filtered safety tests (8 passed, 61 deselected), and both additional regressions exposed by the complete safety-module run (2 passed). The complete safety module previously reported 67 passed and 2 failed; those two failures were test teardown/expectation issues and have now passed individually after correction. The test file was syntax-checked with `py_compile`.
+- All local test executions reported `DATABASE SAFETY CHECK PASSED` for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- `git diff --check origin/main...HEAD` still reports pre-existing whitespace-only issues in unrelated files, including the read-only `Development_Workflow.md`; the workflow was not modified. The audit reconciliation, open-questions additions and touched safety test file were cleaned.
+- Current branch comparison: 4,179 commits ahead, 12 behind, 220 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This accumulated branch remains unmerged and is not yet declared merge-ready.
+- Desktop Commander allowance: 82% remaining. No PR, CI run, rebase or merge was initiated.
