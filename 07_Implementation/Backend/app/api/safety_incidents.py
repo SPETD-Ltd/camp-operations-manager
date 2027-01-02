@@ -2408,7 +2408,7 @@ def transition_safety_hazard(
         "under_assessment": {"action_assigned", "monitoring", "resolved"},
         "action_assigned": {"under_assessment", "monitoring"},
         "monitoring": {"under_assessment", "resolved"},
-        "resolved": {"closed"},
+        "resolved": {"under_assessment", "closed"},
         "closed": set(),
     }
     if payload.new_status not in allowed.get(hazard.status, set()):
@@ -2436,10 +2436,17 @@ def transition_safety_hazard(
     if payload.new_status == "closed" and hazard.status != "resolved":
         raise HTTPException(status_code=409, detail="Only a resolved hazard can be closed.")
     previous_status = hazard.status
+    previous_resolution = {
+        "resolved_at": hazard.resolved_at.isoformat() if hazard.resolved_at else None,
+        "resolution_notes": hazard.resolution_notes,
+    }
     hazard.status = payload.new_status
     if payload.new_status == "resolved":
         hazard.resolved_at = payload.event_at
         hazard.resolution_notes = payload.resolution_notes
+    elif previous_status == "resolved" and payload.new_status == "under_assessment":
+        hazard.resolved_at = None
+        hazard.resolution_notes = None
     record_audit_event(
         db,
         actor_user_id=auth.user.id,
@@ -2454,6 +2461,7 @@ def transition_safety_hazard(
             "event_at": payload.event_at.isoformat(),
             "notes": payload.notes,
             "resolution_notes": payload.resolution_notes,
+            "previous_resolution": previous_resolution if previous_status == "resolved" else None,
         },
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
