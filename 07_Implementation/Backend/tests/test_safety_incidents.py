@@ -745,8 +745,7 @@ def test_safety_incident_investigation_findings_preserve_evidence_classification
 def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc) - timedelta(minutes=30)
-    now = now.replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id,
@@ -763,7 +762,7 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
     created = client.post(base, json={
         "incident_code": f"INC-REV-{uuid.uuid4().hex[:8]}",
         "occurred_at": now.isoformat(),
-        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_at": (now + timedelta(seconds=5)).isoformat(),
         "reported_by_employee_id": str(employee_id),
         "category": "machinery",
         "severity": "high",
@@ -783,7 +782,7 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
     finding_response = client.post(f"{base}/{incident_id}/findings", json={
         "finding_type": "preliminary_observation",
         "statement": "A loose mounting bracket was observed after the machine stopped.",
-        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "event_at": (now + timedelta(seconds=20)).isoformat(),
         "details": "Preliminary observation entered for review.",
     }, headers=api_context["headers"])
     assert finding_response.status_code == 201, finding_response.text
@@ -793,7 +792,7 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
     review_response = client.post(reviews_url, json={
         "review_outcome": "corroborated",
         "review_notes": "The bracket condition was independently confirmed during inspection.",
-        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "event_at": (now + timedelta(seconds=25)).isoformat(),
         "details": "Finding reviewed against inspection evidence.",
     }, headers=api_context["headers"])
     assert review_response.status_code == 201, review_response.text
@@ -808,7 +807,7 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
     backdated = client.post(reviews_url, json={
         "review_outcome": "disputed",
         "review_notes": "This review predates the finding review event.",
-        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "event_at": (now + timedelta(seconds=20)).isoformat(),
         "details": "Must be rejected.",
     }, headers=api_context["headers"])
     assert backdated.status_code == 422, backdated.text
@@ -923,26 +922,25 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
 def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc) - timedelta(minutes=30)
-    now = now.replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=True, employment_legacy_compatibility=True, ))
         db.commit()
     base = f"/api/v1/companies/{company_id}/safety/incidents"
-    created = client.post(base, json={"incident_code": f"INC-CON-{uuid.uuid4().hex[:8]}", "occurred_at": now.isoformat(), "reported_at": (now+timedelta(minutes=1)).isoformat(), "reported_by_employee_id": str(employee_id), "category": "machinery", "severity": "moderate", "description": "Investigation conclusion regression."}, headers=api_context["headers"])
+    created = client.post(base, json={"incident_code": f"INC-CON-{uuid.uuid4().hex[:8]}", "occurred_at": now.isoformat(), "reported_at": (now+timedelta(seconds=5)).isoformat(), "reported_by_employee_id": str(employee_id), "category": "machinery", "severity": "moderate", "description": "Investigation conclusion regression."}, headers=api_context["headers"])
     assert created.status_code == 201, created.text
     incident_id = uuid.UUID(created.json()["id"])
     for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
         response=client.post(f"{base}/{incident_id}/transitions",json={"new_status":status_value,"event_at":(now+timedelta(minutes=minute)).isoformat(),"details":f"Incident {status_value}."},headers=api_context["headers"])
         assert response.status_code==200,response.text
     url=f"{base}/{incident_id}/investigation-conclusion"
-    payload={"conclusion_type":"partially_substantiated","summary":"The reported equipment failure was partially substantiated.","basis":"Inspection records and witness statements support part of the reported sequence.","limitations":"The equipment was moved before all physical evidence could be recorded.","event_at":(now+timedelta(minutes=4)).isoformat()}
+    payload={"conclusion_type":"partially_substantiated","summary":"The reported equipment failure was partially substantiated.","basis":"Inspection records and witness statements support part of the reported sequence.","limitations":"The equipment was moved before all physical evidence could be recorded.","event_at":(now+timedelta(seconds=20)).isoformat()}
     response=client.post(url,json=payload,headers=api_context["headers"])
     assert response.status_code==201,response.text
     assert response.json()["conclusion_type"]=="partially_substantiated"
     fetched=client.get(url,headers=api_context["headers"])
     assert fetched.status_code==200 and fetched.json()["id"]==response.json()["id"]
-    duplicate=client.post(url,json=payload|{"event_at":(now+timedelta(minutes=5)).isoformat()},headers=api_context["headers"])
+    duplicate=client.post(url,json=payload|{"event_at":(now+timedelta(seconds=25)).isoformat()},headers=api_context["headers"])
     assert duplicate.status_code==409,duplicate.text
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
@@ -963,8 +961,7 @@ def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_
 def test_safety_incident_corrective_action_effectiveness_requires_independent_post_completion_verification(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     assignee_id, verifier_id = uuid.uuid4(), uuid.uuid4()
-    now = datetime.now(timezone.utc) - timedelta(minutes=30)
-    now = now.replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         for employee_id, number, first in [
             (assignee_id, "ACTV-A", "Action"),
@@ -980,7 +977,7 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
     base = f"/api/v1/companies/{company_id}/safety/incidents"
     incident_response = client.post(base, json={
         "incident_code": f"INC-ACTV-{uuid.uuid4().hex[:8]}",
-        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(seconds=5)).isoformat(),
         "reported_by_employee_id": str(assignee_id), "category": "workplace",
         "severity": "moderate", "description": "Corrective action effectiveness verification test.",
     }, headers=api_context["headers"])
@@ -991,19 +988,19 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
         "title": "Repair damaged guard", "description": "Replace the damaged guard and secure its mounting.",
         "assigned_to_employee_id": str(assignee_id),
         "due_at": (now + timedelta(days=2)).isoformat(),
-        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Corrective work assigned.",
+        "event_at": (now + timedelta(seconds=10)).isoformat(), "details": "Corrective work assigned.",
     }, headers=api_context["headers"])
     assert action_response.status_code == 201, action_response.text
     action_id = uuid.UUID(action_response.json()["id"])
     verify_url = f"{actions_url}/{action_id}/verifications"
     premature = client.post(verify_url, json={
         "outcome": "effective", "notes": "Not yet completed.",
-        "verified_at": (now + timedelta(minutes=3)).isoformat(),
+        "verified_at": (now + timedelta(seconds=15)).isoformat(),
         "verified_by_employee_id": str(verifier_id), "details": "Premature verification.",
     }, headers=api_context["headers"])
     assert premature.status_code == 409, premature.text
     completed = client.post(f"{actions_url}/{action_id}/transitions", json={
-        "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "new_status": "completed", "event_at": (now + timedelta(seconds=15)).isoformat(),
         "details": "Repair completed.", "completion_notes": "Replacement guard fitted and fasteners secured.",
         "completed_by_employee_id": str(assignee_id),
     }, headers=api_context["headers"])
@@ -1017,14 +1014,14 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
 
     self_verification = client.post(verify_url, json={
         "outcome": "effective", "notes": "Assignee cannot verify own work.",
-        "verified_at": (now + timedelta(minutes=4)).isoformat(),
+        "verified_at": (now + timedelta(seconds=20)).isoformat(),
         "verified_by_employee_id": str(assignee_id), "details": "Self-verification rejected.",
     }, headers=api_context["headers"])
     assert self_verification.status_code == 409, self_verification.text
     verification = client.post(verify_url, json={
         "outcome": "requires_follow_up",
         "notes": "Guard is secure, but the vibration test requires a further observation period.",
-        "verified_at": (now + timedelta(minutes=4)).isoformat(),
+        "verified_at": (now + timedelta(seconds=20)).isoformat(),
         "verified_by_employee_id": str(verifier_id),
         "details": "Independent effectiveness review recorded.",
     }, headers=api_context["headers"])
@@ -1445,8 +1442,7 @@ def test_safety_incident_corrective_action_progress_updates_are_scoped_and_appen
 def test_safety_incident_resolution_requires_completed_and_effective_corrective_actions(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     worker_id, verifier_id = uuid.uuid4(), uuid.uuid4()
-    now = datetime.now(timezone.utc) - timedelta(minutes=30)
-    now = now.replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         db.add_all([
             Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=True, employment_legacy_compatibility=True, ),
@@ -1456,7 +1452,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     base = f"/api/v1/companies/{company_id}/safety/incidents"
     incident = client.post(base, json={
         "incident_code": f"INC-RES-{uuid.uuid4().hex[:8]}",
-        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(seconds=5)).isoformat(),
         "reported_by_employee_id": str(worker_id), "category": "workplace",
         "severity": "high", "description": "Resolution gate regression incident.",
     }, headers=api_context["headers"])
@@ -1466,7 +1462,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     action = client.post(actions_url, json={
         "title": "Install permanent machine guard", "description": "Install and inspect a permanent guard.",
         "assigned_to_employee_id": str(worker_id), "due_at": (now + timedelta(days=2)).isoformat(),
-        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Assign permanent guard installation.",
+        "event_at": (now + timedelta(seconds=10)).isoformat(), "details": "Assign permanent guard installation.",
     }, headers=api_context["headers"])
     assert action.status_code == 201, action.text
     action_id = uuid.UUID(action.json()["id"])
@@ -1477,7 +1473,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
         }, headers=api_context["headers"])
         assert changed.status_code == 200, changed.text
     completed = client.post(f"{actions_url}/{action_id}/transitions", json={
-        "new_status": "completed", "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "new_status": "completed", "event_at": (now + timedelta(seconds=30)).isoformat(),
         "details": "Complete guard installation.", "completion_notes": "Guard fitted and checked.",
         "completed_by_employee_id": str(worker_id),
     }, headers=api_context["headers"])
@@ -1488,12 +1484,12 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
         "summary": "The unsafe access condition was confirmed.",
         "basis": "The inspection and corrective action records support the finding.",
         "limitations": "No material evidence gaps remain for this conclusion.",
-        "event_at": (now + timedelta(minutes=7)).isoformat(),
+        "event_at": (now + timedelta(seconds=35)).isoformat(),
     }, headers=api_context["headers"])
     assert conclusion.status_code == 201, conclusion.text
     resolution_url = f"{base}/{incident_id}/transitions"
     resolution_payload = {
-        "new_status": "resolved", "event_at": (now + timedelta(minutes=9)).isoformat(),
+        "new_status": "resolved", "event_at": (now + timedelta(seconds=45)).isoformat(),
         "details": "Resolve after corrective action verification.",
         "resolution_notes": "Corrective action completed and independently verified effective.",
     }
@@ -1502,7 +1498,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     verification_url = f"{actions_url}/{action_id}/verifications"
     ineffective = client.post(verification_url, json={
         "outcome": "ineffective", "notes": "Guard installation did not fully eliminate access.",
-        "verified_at": (now + timedelta(minutes=8)).isoformat(), "verified_by_employee_id": str(verifier_id),
+        "verified_at": (now + timedelta(seconds=40)).isoformat(), "verified_by_employee_id": str(verifier_id),
         "details": "Independent check identified remaining exposure.",
     }, headers=api_context["headers"])
     assert ineffective.status_code == 201, ineffective.text
@@ -1510,11 +1506,11 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     assert blocked.status_code == 409, blocked.text
     effective = client.post(verification_url, json={
         "outcome": "effective", "notes": "Guard now prevents access to the moving components.",
-        "verified_at": (now + timedelta(minutes=10)).isoformat(), "verified_by_employee_id": str(verifier_id),
+        "verified_at": (now + timedelta(seconds=50)).isoformat(), "verified_by_employee_id": str(verifier_id),
         "details": "Independent follow-up confirmed effective control.",
     }, headers=api_context["headers"])
     assert effective.status_code == 201, effective.text
-    resolution_payload["event_at"] = (now + timedelta(minutes=10)).isoformat()
+    resolution_payload["event_at"] = (now + timedelta(seconds=50)).isoformat()
     resolved = client.post(resolution_url, json=resolution_payload, headers=api_context["headers"])
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["status"] == "resolved"
@@ -1537,8 +1533,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
 def test_safety_incident_resolution_requires_formal_investigation_conclusion(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc) - timedelta(minutes=30)
-    now = now.replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id, company_id=company_id,
@@ -1552,7 +1547,7 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
     created = client.post(base, json={
         "incident_code": f"INC-CON-GATE-{uuid.uuid4().hex[:8]}",
         "occurred_at": now.isoformat(),
-        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_at": (now + timedelta(seconds=5)).isoformat(),
         "reported_by_employee_id": str(employee_id),
         "category": "workplace", "severity": "high",
         "description": "Formal conclusion resolution-gate regression.",
@@ -1570,7 +1565,7 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
 
     resolution_payload = {
         "new_status": "resolved",
-        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "event_at": (now + timedelta(seconds=25)).isoformat(),
         "details": "Resolve after formal investigation conclusion.",
         "resolution_notes": "The investigation conclusion is recorded.",
     }
@@ -1582,13 +1577,13 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
         "summary": "The reported unsafe condition was partially substantiated.",
         "basis": "Inspection findings and contemporaneous records support the core concern.",
         "limitations": "Some witness recollections could not be independently confirmed.",
-        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "event_at": (now + timedelta(seconds=25)).isoformat(),
     }, headers=api_context["headers"])
     assert conclusion.status_code == 201, conclusion.text
 
     resolved = client.post(f"{base}/{incident_id}/transitions", json={
         **resolution_payload,
-        "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "event_at": (now + timedelta(seconds=30)).isoformat(),
     }, headers=api_context["headers"])
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["status"] == "resolved"
@@ -1623,8 +1618,7 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
 def test_safety_incident_closure_requires_formal_review_and_management_decision(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc) - timedelta(minutes=30)
-    now = now.replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id, company_id=company_id,
@@ -1638,7 +1632,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     created = client.post(base, json={
         "incident_code": f"INC-CLOSE-REV-{uuid.uuid4().hex[:8]}",
         "occurred_at": now.isoformat(),
-        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_at": (now + timedelta(seconds=5)).isoformat(),
         "reported_by_employee_id": str(employee_id),
         "category": "workplace", "severity": "moderate",
         "description": "Formal closure review regression.",
@@ -1659,18 +1653,18 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
         "summary": "The concern was partially substantiated.",
         "basis": "The inspection and records support the conclusion.",
         "limitations": "Some witness evidence remains incomplete.",
-        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "event_at": (now + timedelta(seconds=25)).isoformat(),
     }, headers=api_context["headers"])
     assert conclusion.status_code == 201, conclusion.text
 
     resolved = client.post(f"{base}/{incident_id}/transitions", json={
-        "new_status": "resolved", "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "new_status": "resolved", "event_at": (now + timedelta(seconds=30)).isoformat(),
         "details": "Resolve following investigation.", "resolution_notes": "Immediate issue addressed.",
     }, headers=api_context["headers"])
     assert resolved.status_code == 200, resolved.text
 
     close_payload = {
-        "new_status": "closed", "event_at": (now + timedelta(minutes=9)).isoformat(),
+        "new_status": "closed", "event_at": (now + timedelta(seconds=45)).isoformat(),
         "details": "Close after formal review.", "resolution_notes": None,
     }
     blocked = client.post(f"{base}/{incident_id}/transitions", json=close_payload, headers=api_context["headers"])
@@ -1678,7 +1672,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     missing_decision = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
-        "event_at": (now + timedelta(minutes=7)).isoformat(),
+        "event_at": (now + timedelta(seconds=35)).isoformat(),
         "findings_summary": "Investigation findings reviewed.",
         "completed_actions_summary": "No corrective actions were required.",
         "outstanding_actions_summary": "A longer-term site improvement remains outstanding.",
@@ -1687,7 +1681,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     review = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
-        "event_at": (now + timedelta(minutes=8)).isoformat(),
+        "event_at": (now + timedelta(seconds=40)).isoformat(),
         "findings_summary": "Investigation findings reviewed.",
         "completed_actions_summary": "No corrective actions were required.",
         "outstanding_actions_summary": "A longer-term site improvement remains outstanding.",
@@ -1701,7 +1695,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     assert listed_review.json()["id"] == review.json()["id"]
     duplicate = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
-        "event_at": (now + timedelta(minutes=8)).isoformat(),
+        "event_at": (now + timedelta(seconds=40)).isoformat(),
         "findings_summary": "Duplicate review.",
         "completed_actions_summary": "No corrective actions were required.",
         "outstanding_actions_summary": "No outstanding actions",
@@ -1729,7 +1723,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     stale_reopening = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "under_investigation",
-        "event_at": (now + timedelta(minutes=8)).isoformat(),
+        "event_at": (now + timedelta(seconds=40)).isoformat(),
         "details": "Attempt to reopen out of chronology.",
         "reopening_reason": "New evidence was received.",
     }, headers=api_context["headers"])
