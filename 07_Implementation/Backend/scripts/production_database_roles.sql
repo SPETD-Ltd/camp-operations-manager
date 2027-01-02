@@ -74,7 +74,9 @@ BEGIN
         'machinery_lifecycle_events',
         'machinery_location_events',
         'machinery_operational_status_events',
-        'machinery_meter_readings'
+        'machinery_maintenance_labour_entries',
+        'machinery_meter_readings',
+        'machinery_repair_progress_events'
     ] LOOP
         IF to_regclass('public.' || table_name) IS NOT NULL THEN
             EXECUTE format(
