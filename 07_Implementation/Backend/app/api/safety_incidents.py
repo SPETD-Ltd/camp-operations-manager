@@ -3015,6 +3015,15 @@ def create_safety_operational_restriction(
             status_code=404,
             detail="Restriction machine target not found in this company.",
         )
+    if payload.hazard_id is not None:
+        hazard = db.scalar(select(SafetyHazard).where(
+            SafetyHazard.id == payload.hazard_id,
+            SafetyHazard.company_id == company_id,
+        ).with_for_update())
+        if hazard is None:
+            raise HTTPException(status_code=404, detail="Safety hazard not found in this company.")
+        if hazard.status in {"resolved", "closed"}:
+            raise HTTPException(status_code=409, detail="An operational restriction cannot be linked to a resolved or closed hazard.")
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.imposed_by_employee_id,
         Employee.company_id == company_id,
@@ -3025,15 +3034,6 @@ def create_safety_operational_restriction(
         db, employee, payload.imposed_at.date(),
         detail="The restriction-imposing employee must be employed on the recorded restriction date.",
     )
-    if payload.hazard_id is not None:
-        hazard = db.scalar(select(SafetyHazard).where(
-            SafetyHazard.id == payload.hazard_id,
-            SafetyHazard.company_id == company_id,
-        ).with_for_update())
-        if hazard is None:
-            raise HTTPException(status_code=404, detail="Safety hazard not found in this company.")
-        if hazard.status in {"resolved", "closed"}:
-            raise HTTPException(status_code=409, detail="An operational restriction cannot be linked to a resolved or closed hazard.")
     if payload.stop_work_action_id is not None:
         action = db.scalar(select(SafetyStopWorkAction).where(
             SafetyStopWorkAction.id == payload.stop_work_action_id,
