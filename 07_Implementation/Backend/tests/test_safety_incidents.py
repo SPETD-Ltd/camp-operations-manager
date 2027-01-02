@@ -7108,4 +7108,3 @@ def test_safety_incident_database_accepts_every_supported_event_type(api_context
             Employee.company_id == company_id,
         ))
         db.commit()
-
