@@ -742,6 +742,23 @@ Questions:
 
 Do not silently apply either interpretation.
 
+### Q-SAF-004 — Correction and supersession of erroneous historical safety events
+
+**Priority:** High  
+**Status:** Open
+
+Append-only safety records preserve evidence, but an operator can still make a genuine data-entry mistake. The API now rejects future-dated safety events, including hazard risk assessments, but there is no controlled way to correct an already-recorded erroneous assessment without altering or deleting its original evidence.
+
+Questions:
+
+- Which safety event types may be corrected or superseded after recording (for example hazard risk assessments, incident conclusions, verification records and emergency checks)?
+- Should a correction create a new linked event that supersedes the earlier record, while keeping the original visible and immutable?
+- Who may initiate and approve a correction, and must the correction reason and both actors be recorded?
+- How should supersession affect current registers, overdue-review calculations and downstream reports?
+- Can a correction change the operational status of a resolved/closed hazard, or must reopening follow the existing lifecycle separately?
+
+Do not add direct UPDATE/DELETE paths or invent a blanket correction mechanism until the permitted event types, approval boundary and register semantics are confirmed.
+
 ## 12. Questions deliberately not reopened
 
 The following matters are established working decisions and should not be treated as unanswered merely because implementation details remain to be completed.
