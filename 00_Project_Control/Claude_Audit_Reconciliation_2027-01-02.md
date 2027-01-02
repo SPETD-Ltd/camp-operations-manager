@@ -355,3 +355,39 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - Reviewed the corresponding serializer branches. Employee projections omit private personal fields; employment-period/status projections omit actor and free-text reason; task employee references are independently redacted when employees.read does not authorise the referenced employee; task plan/location/catalogue references are separately visibility-filtered. The final serializer checks exact equality with each policy's delivery_fields, rejecting unregistered extra or missing fields.
 - **No confirmed scope or serializer defect found in the reviewed sections.** Remaining manual work: finish the inventory scope branches and aggregate serializers, then complete the snapshot/delta path review, including tombstone filtering and cache invalidation. Existing focused sync tests remain supporting evidence, not a substitute for that source review.
 
+
+
+## Sync policy and integration reconciliation — 2 January 2027
+
+### Defensive policy correction
+
+- Changed the SyncEntityPolicy default for inbound delivery from permissive to fail-closed.
+- Preserved the existing intended inbound exceptions explicitly: employee and project. All other registered entities remain inbound-disabled; all 40 initial Android delivery policies remain disabled.
+- Added a regression test proving that a future policy created without an explicit inbound flag is disabled by default, and that employee/project remain the only inbound-enabled policies.
+- This changes no current entity's effective inbound permission. It removes the unsafe default for future registry additions.
+
+### Sync test and fixture corrections
+
+- The first broad run of tests/test_sync_policy.py and tests/test_sync.py produced 162 passed, 2 failed and 85 teardown errors. Investigation separated stale test assumptions from test-fixture cleanup defects; no production append-only guard was weakened.
+- Updated the Android delivery entitlement test to enable the project policy only within that test, because production intentionally disables Android entity delivery for every initial policy.
+- Updated the employee/assignment scope-refresh test to use the current onboarding, employment-close and rehire lifecycle. It now exercises a real active employment period and checks that private middle-name data never enters employee sync payloads.
+- Updated isolated API-test cleanup for append-only machinery meter corrections, external service records, inspection checklist templates, reference-data item versions and project management decisions. The project-management decision trigger is also held disabled during parent-project cleanup because its statement-level trigger fires on the cascading DELETE even after child rows have been removed.
+- Production append-only triggers remain enabled. Trigger disabling is confined to the test fixture's isolated cleanup and is reversed before the fixture completes.
+- Post-fix focused validation passed: **5 passed in 26.24s**, covering the Android entitlement epoch, employee/assignment scope refresh, task-parent delivery, sync-device registration and machinery external-service history. Database safety check passed for camp_operations_test / campops_test / 127.0.0.1:5433.
+- The full sync-policy and sync test files were started again after these fixes. Record their final result before marking this area complete.
+
+### Main-branch divergence and protected project-control files
+
+- The common merge base is 20bf32e90d3cb2b786c04d52433dd1d5780f635d. At comparison time, main contained 12 commits not present on this audit branch; the only main-side changed paths were Development_Workflow.md and Progress_Log.md.
+- The current main Development_Workflow.md is the 97-line document with blob SHA d562239d4a2394c4da30dc2039f55201a4122232. The audit branch contains an older 966-line document with blob SHA 7d2c1730e41e9fdd2b47c0fe625daead9724a9c6. **Preserve the current main copy byte-for-byte during integration. Do not restore the older audit-branch copy over it.** Neither version was edited during this audit.
+- The 12 main-side commits add 57 lines to Progress_Log.md in four entries: 19 December machinery fuel issue project summary reporting; 29 December evacuation supersession endpoint currency-status pair distributions; 29 December evacuation arrangement endpoint verification-status pair distributions; and 31 December safety hazard overdue risk review register.
+- Those 57 lines were copied verbatim into the audit branch Progress_Log.md so that none of the main-side history is lost. Integration commit: a1cc7310c0edf40888a307072a763f5319047526.
+- No pull request was created, no GitHub Actions or CI workflow was triggered, and no merge to main was performed.
+
+### Remaining sync audit work
+
+- Finish line-level review of the remaining inventory scope branches and aggregate serializers.
+- Complete the snapshot/delta review, including tombstone handling, stale delivery-ledger invalidation, page acknowledgement and parent/child ordering.
+- Reconcile the remaining Phase 2 and Phase 3 Claude findings against current source and tests.
+- Recheck main divergence and preserve the current main workflow document during eventual integration. Do not merge until the audit findings and required local verification are complete.
+
