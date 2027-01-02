@@ -63,14 +63,14 @@ def upgrade() -> None:
     # TRUNCATE guards in f2b8d4a6c910.
     for table in APPEND_ONLY_TABLES:
         op.execute(
-            f"CREATE TRIGGER trg_auditguard_{table}_write "
+            f"CREATE TRIGGER trg_ao_{table[:48]}_w "
             f"BEFORE UPDATE OR DELETE ON {table} "
             "FOR EACH STATEMENT "
             "EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
         )
         if table not in TRUNCATE_ALREADY_GUARDED:
             op.execute(
-                f"CREATE TRIGGER trg_auditguard_{table}_truncate "
+                f"CREATE TRIGGER trg_ao_{table[:48]}_t "
                 f"BEFORE TRUNCATE ON {table} "
                 "FOR EACH STATEMENT "
                 "EXECUTE FUNCTION campops_reject_append_only_history_mutation()"
@@ -81,8 +81,8 @@ def downgrade() -> None:
     for table in APPEND_ONLY_TABLES:
         if table not in TRUNCATE_ALREADY_GUARDED:
             op.execute(
-                f"DROP TRIGGER IF EXISTS trg_auditguard_{table}_truncate ON {table}"
+                f"DROP TRIGGER IF EXISTS trg_ao_{table[:48]}_t ON {table}"
             )
         op.execute(
-            f"DROP TRIGGER IF EXISTS trg_auditguard_{table}_write ON {table}"
+            f"DROP TRIGGER IF EXISTS trg_ao_{table[:48]}_w ON {table}"
         )
