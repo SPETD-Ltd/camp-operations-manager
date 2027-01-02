@@ -21,6 +21,7 @@ from app.models import (
     OperationalTask,
     OperationalTaskContributor,
     ProjectTeamAppointment,
+    SafetyHazard,
     Site,
     Department,
     Project,
@@ -373,6 +374,25 @@ def close_employment_period(
                     "proposed employment end date. End the contributor record first."
                 ),
             )
+
+    assigned_hazard = db.scalar(
+        select(SafetyHazard.id)
+        .where(
+            SafetyHazard.company_id == employee.company_id,
+            SafetyHazard.assigned_to_employee_id == employee.id,
+            SafetyHazard.status.not_in(("resolved", "closed")),
+        )
+        .order_by(SafetyHazard.id)
+        .limit(1)
+    )
+    if assigned_hazard is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee remains assigned to an unresolved safety hazard. "
+                "Reassign or resolve the hazard before closing employment."
+            ),
+        )
 
     now = datetime.now(timezone.utc)
     event_type = payload.status
