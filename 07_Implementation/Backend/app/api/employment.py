@@ -341,7 +341,6 @@ def close_employment_period(
         )
         .order_by(OperationalTask.id)
         .limit(1)
-        .with_for_update()
     )
     if active_task is not None:
         raise HTTPException(
