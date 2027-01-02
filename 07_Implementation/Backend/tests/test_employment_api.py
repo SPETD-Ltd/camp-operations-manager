@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +17,10 @@ from app.models import (
     EmploymentAssignment,
     EmploymentPeriod,
     EmploymentStatusEvent,
+    MachineryCategory,
+    MachineryType,
+    MachineryAsset,
+    MachineryOperatorAssignment,
     SyncOutboxEvent,
     Position,
     Site,
@@ -54,6 +58,33 @@ def employment_case():
         )
         db.add_all([membership, employee, site, position])
         db.flush()
+        machinery_category = MachineryCategory(
+            company_id=company.id,
+            code=f"LIF-MC-{suffix}",
+            name="Lifecycle Test Machinery",
+            created_by_user_id=user.id,
+        )
+        db.add(machinery_category)
+        db.flush()
+        machinery_type = MachineryType(
+            company_id=company.id,
+            category_id=machinery_category.id,
+            code=f"LIF-MT-{suffix}",
+            name="Lifecycle Test Machinery Type",
+            meter_type="none",
+            created_by_user_id=user.id,
+        )
+        db.add(machinery_type)
+        db.flush()
+        machinery_asset = MachineryAsset(
+            company_id=company.id,
+            asset_code=f"LIF-MA-{suffix}",
+            name="Lifecycle Test Asset",
+            machinery_type_id=machinery_type.id,
+            created_by_user_id=user.id,
+        )
+        db.add(machinery_asset)
+        db.flush()
         period = EmploymentPeriod(
             company_id=company.id,
             employee_id=employee.id,
@@ -74,6 +105,9 @@ def employment_case():
             "employee_id": employee.id,
             "period_id": period.id,
             "assignment_id": assignment.id,
+            "machinery_asset_id": machinery_asset.id,
+            "machinery_type_id": machinery_type.id,
+            "machinery_category_id": machinery_category.id,
         }
 
     yield ids
@@ -97,8 +131,20 @@ def employment_case():
         db.execute(text(
             "ALTER TABLE employment_periods ENABLE TRIGGER USER"
         ))
+        db.execute(delete(MachineryOperatorAssignment).where(
+            MachineryOperatorAssignment.company_id == ids["company_id"]
+        ))
         db.execute(delete(EmploymentAssignment).where(
             EmploymentAssignment.company_id == ids["company_id"]
+        ))
+        db.execute(delete(MachineryAsset).where(
+            MachineryAsset.company_id == ids["company_id"]
+        ))
+        db.execute(delete(MachineryType).where(
+            MachineryType.company_id == ids["company_id"]
+        ))
+        db.execute(delete(MachineryCategory).where(
+            MachineryCategory.company_id == ids["company_id"]
         ))
         # Lifecycle changes append durable outbox rows. Remove this test company's
         # rows before deleting the membership referenced by their actor identity.
@@ -228,6 +274,47 @@ def test_close_employment_period_refuses_future_assignment(
                 _auth(ids["user_id"]),
             )
         assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+def test_close_employment_period_refuses_open_machinery_operator_assignment(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        db.add(
+            MachineryOperatorAssignment(
+                company_id=ids["company_id"],
+                machinery_asset_id=ids["machinery_asset_id"],
+                employee_id=ids["employee_id"],
+                assignment_type="independent",
+                start_at=datetime.now(timezone.utc) - timedelta(hours=2),
+                end_at=None,
+                assigned_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "machinery operator assignment" in exc.value.detail.lower()
         db.rollback()
 
     with SessionLocal() as db:
