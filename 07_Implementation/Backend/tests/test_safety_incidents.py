@@ -1716,7 +1716,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     missing_reopening_reason = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "under_investigation",
-        "event_at": (now + timedelta(minutes=10)).isoformat(),
+        "event_at": (now + timedelta(seconds=60)).isoformat(),
         "details": "Reopen after new evidence.",
     }, headers=api_context["headers"])
     assert missing_reopening_reason.status_code == 422, missing_reopening_reason.text
@@ -1731,7 +1731,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     reopened = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "under_investigation",
-        "event_at": (now + timedelta(minutes=10)).isoformat(),
+        "event_at": (now + timedelta(seconds=60)).isoformat(),
         "details": "Reopen after new evidence.",
         "reopening_reason": "New witness evidence materially changes the original incident assessment.",
     }, headers=api_context["headers"])
@@ -1741,14 +1741,14 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     monitoring_again = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "monitoring",
-        "event_at": (now + timedelta(minutes=11)).isoformat(),
+        "event_at": (now + timedelta(seconds=65)).isoformat(),
         "details": "Resume monitoring after the reopened investigation.",
     }, headers=api_context["headers"])
     assert monitoring_again.status_code == 200, monitoring_again.text
 
     missing_new_conclusion = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "resolved",
-        "event_at": (now + timedelta(minutes=12)).isoformat(),
+        "event_at": (now + timedelta(seconds=70)).isoformat(),
         "details": "Attempt resolution without a fresh conclusion.",
         "resolution_notes": "The reopened matter was assessed.",
     }, headers=api_context["headers"])
@@ -1759,7 +1759,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
         "summary": "The new witness evidence substantiated the additional concern.",
         "basis": "The reopened inspection and corroborating records support the conclusion.",
         "limitations": "The original limitations remain noted where still applicable.",
-        "event_at": (now + timedelta(minutes=12)).isoformat(),
+        "event_at": (now + timedelta(seconds=70)).isoformat(),
     }, headers=api_context["headers"])
     assert new_conclusion.status_code == 201, new_conclusion.text
     latest_conclusion = client.get(f"{base}/{incident_id}/investigation-conclusion", headers=api_context["headers"])
@@ -1768,7 +1768,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     resolved_again = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "resolved",
-        "event_at": (now + timedelta(minutes=13)).isoformat(),
+        "event_at": (now + timedelta(seconds=75)).isoformat(),
         "details": "Resolve the reopened investigation.",
         "resolution_notes": "New evidence was assessed and the matter addressed.",
     }, headers=api_context["headers"])
