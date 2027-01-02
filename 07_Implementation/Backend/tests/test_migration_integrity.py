@@ -60,6 +60,7 @@ def test_safety_incident_event_type_model_and_database_constraints_match():
     assert database_event_types == set(SAFETY_INCIDENT_EVENT_TYPES)
 
 APPEND_ONLY_HISTORY_TABLES = (
+    "audit_logs",
     "sync_outbox_events",
     "attendance_review_events",
     "overtime_review_events",
