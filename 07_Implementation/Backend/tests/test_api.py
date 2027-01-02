@@ -17209,6 +17209,12 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
         with pytest.raises(DBAPIError):
             db.commit()
 
+    with SessionLocal() as db:
+        version = db.get(DocumentVersion, version_id)
+        version.upload_status = "uploading"
+        with pytest.raises(DBAPIError):
+            db.commit()
+
     payload = {
         "document_version_id": str(version_id),
         "target_record_type": "project",
