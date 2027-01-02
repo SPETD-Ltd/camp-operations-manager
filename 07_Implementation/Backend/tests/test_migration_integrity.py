@@ -131,3 +131,20 @@ def test_submitted_operational_plan_revisions_reject_truncate():
             assert "cannot be truncated" in str(error.value).lower()
         finally:
             savepoint.rollback()
+
+def test_runtime_role_script_protects_append_only_history_tables():
+    role_script = (BACKEND_DIR / "scripts" / "production_database_roles.sql").read_text()
+    for table in APPEND_ONLY_HISTORY_TABLES:
+        assert f"'{table}'" in role_script
+    assert "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app" in role_script
+    assert (
+        "REVOKE TRUNCATE ON TABLE public.operational_plan_revisions FROM PUBLIC, campops_app"
+        in role_script
+    )
+
+
+def test_test_database_migration_script_uses_single_alembic_head():
+    migration_script = (BACKEND_DIR / "scripts" / "migrate_test_database.sh").read_text()
+    assert "alembic upgrade head" in migration_script
+    assert "alembic upgrade heads" not in migration_script
+
