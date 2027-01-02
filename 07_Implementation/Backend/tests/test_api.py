@@ -163,31 +163,43 @@ def _establish_test_employment(company_id, employee_id, start_date=None):
         db.commit()
 
 
-def test_stock_issue_recipient_validation_locks_employee_row():
+def test_stock_issue_recipient_validation_locks_employee_and_checks_employment_date():
     from sqlalchemy.dialects import postgresql
 
     class CapturingSession:
-        statement = None
+        statements = []
 
         def scalar(self, statement):
-            self.statement = statement
+            self.statements.append(statement)
             return object()
 
     db = CapturingSession()
     company_id = uuid.uuid4()
     employee_id = uuid.uuid4()
 
-    employee = inventory_api._active_stock_issue_recipient(
-        db, company_id, employee_id
+    employee = inventory_api._require_inventory_employee_on_date(
+        db,
+        company_id,
+        employee_id,
+        date(2026, 1, 1),
+        detail="The receiving employee must be employed on the stock issue date.",
     )
 
     assert employee is not None
-    assert db.statement is not None
-    assert db.statement._for_update_arg is not None
-    sql = str(db.statement.compile(dialect=postgresql.dialect()))
-    assert "FOR UPDATE" in sql
-    assert "employees.company_id" in sql
-    assert "employees.is_active" in sql
+    assert len(db.statements) == 2
+
+    employee_sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
+    assert db.statements[0]._for_update_arg is not None
+    assert "FOR UPDATE" in employee_sql
+    assert "employees.company_id" in employee_sql
+    assert "employees.id" in employee_sql
+
+    employment_period_sql = str(
+        db.statements[1].compile(dialect=postgresql.dialect())
+    )
+    assert "employment_periods.employee_id" in employment_period_sql
+    assert "employment_periods.start_date" in employment_period_sql
+    assert "employment_periods.end_date" in employment_period_sql
 
 
 @pytest.fixture
