@@ -24,6 +24,7 @@ from app.schemas.operational_task_reporting import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 from app.services.safety_restrictions import get_effective_safety_restrictions
 from app.services.task_read_access import (
     serialize_task_read_record,
@@ -142,7 +143,7 @@ def _require_no_suspended_project_progress_update(db, company_id, project_id, re
         )
 
 
-def _validate_reporter_employee(db, company_id, employee_id):
+def _validate_reporter_employee(db, company_id, employee_id, effective_date):
     if employee_id is None:
         return
     employee = db.scalar(
@@ -153,8 +154,12 @@ def _validate_reporter_employee(db, company_id, employee_id):
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Reporting employee not found.")
-    if not employee.is_active:
-        raise HTTPException(status_code=409, detail="An inactive employee cannot be recorded as the reporting employee.")
+    require_employee_employment_on(
+        db,
+        employee,
+        effective_date,
+        detail="The reporting employee must be employed on the recorded task-work date.",
+    )
 
 
 def _record_status(db, task, auth, new_status, reason, now):
@@ -226,8 +231,10 @@ def create_task_progress_update(
             status_code=409,
             detail="Progress updates can only be recorded for work that has started and is not closed.",
         )
-    _validate_reporter_employee(db, company_id, payload.reported_by_employee_id)
     now = datetime.now(timezone.utc)
+    _validate_reporter_employee(
+        db, company_id, payload.reported_by_employee_id, now.date()
+    )
     _require_no_progress_reporter_safety_restriction(
         db, company_id, payload.reported_by_employee_id, now
     )
@@ -335,8 +342,6 @@ def submit_task_completion_report(
             status_code=409,
             detail="Only an in-progress task can receive a completion report.",
         )
-    _validate_reporter_employee(db, company_id, payload.reported_by_employee_id)
-
     completion_dependencies = db.scalars(
         select(OperationalTaskDependency).where(
             OperationalTaskDependency.company_id == company_id,
@@ -397,6 +402,24 @@ def submit_task_completion_report(
         raise HTTPException(status_code=422, detail="Actual completion time cannot be in the future.")
     if task.actual_start_at is not None and actual_completion_at < task.actual_start_at:
         raise HTTPException(status_code=422, detail="Actual completion cannot precede the task's actual start.")
+    _validate_reporter_employee(
+        db, company_id, payload.reported_by_employee_id, actual_completion_at.date()
+    )
+    if task.responsible_employee_id is not None:
+        accountable_employee = db.scalar(
+            select(Employee).where(
+                Employee.id == task.responsible_employee_id,
+                Employee.company_id == company_id,
+            ).with_for_update()
+        )
+        if accountable_employee is None:
+            raise HTTPException(status_code=409, detail="The accountable employee is no longer available.")
+        require_employee_employment_on(
+            db,
+            accountable_employee,
+            actual_completion_at.date(),
+            detail="The accountable employee must be employed on the recorded task-completion date.",
+        )
 
     # Check both the claimed work-completion instant and server acceptance time.
     # A backdated client timestamp must not bypass a restriction that is active
