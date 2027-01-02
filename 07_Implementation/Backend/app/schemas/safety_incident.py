@@ -1106,12 +1106,13 @@ class SafetyOperationalRestrictionCreate(BaseModel):
 class SafetyRestrictionManagementApprovalCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    approved_at: datetime
+    # Retained for request compatibility only. The API records server time.
+    approved_at: datetime | None = None
 
     @field_validator("approved_at")
     @classmethod
-    def require_restriction_approval_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
+    def require_restriction_approval_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
             raise ValueError("Management approval timestamp must include a timezone")
         return value
 
@@ -1119,13 +1120,14 @@ class SafetyRestrictionManagementApprovalCreate(BaseModel):
 class SafetyRestrictionClearCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cleared_at: datetime
+    # Retained for request compatibility only. The API records server time.
+    cleared_at: datetime | None = None
     clearance_notes: str = Field(min_length=1, max_length=6000)
 
     @field_validator("cleared_at")
     @classmethod
-    def require_restriction_clearance_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
+    def require_restriction_clearance_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
             raise ValueError("Clearance timestamp must include a timezone")
         return value
 
