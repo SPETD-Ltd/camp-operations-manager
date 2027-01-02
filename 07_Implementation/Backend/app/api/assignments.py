@@ -39,8 +39,13 @@ router = APIRouter(
 )
 
 
-def _get_employee(db: Session, employee_id: UUID) -> Employee:
-    employee = db.get(Employee, employee_id)
+def _get_employee(
+    db: Session, employee_id: UUID, *, lock: bool = False
+) -> Employee:
+    statement = select(Employee).where(Employee.id == employee_id)
+    if lock:
+        statement = statement.with_for_update()
+    employee = db.scalar(statement)
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found.")
     return employee
@@ -163,7 +168,7 @@ def create_assignment(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    employee = _get_employee(db, employee_id)
+    employee = _get_employee(db, employee_id, lock=True)
     values = payload.model_dump()
     _require_proposed_assignment_permission(
         db, auth, employee, values, "assignments.manage"
@@ -301,7 +306,7 @@ def update_assignment(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    employee = _get_employee(db, employee_id)
+    employee = _get_employee(db, employee_id, lock=True)
     assignment = _get_assignment(db, employee_id, assignment_id, lock=True)
     _require_assignment_permission(db, auth, assignment, "assignments.manage")
 
