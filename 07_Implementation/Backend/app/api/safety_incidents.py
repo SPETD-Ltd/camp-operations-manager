@@ -2757,14 +2757,12 @@ def get_safety_stop_work_action(
 def approve_safety_stop_work_resumption(
     company_id: UUID,
     action_id: UUID,
-    approved_at: datetime = Query(...),
     request: Request = None,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    if approved_at.tzinfo is None or approved_at.utcoffset() is None:
-        raise HTTPException(status_code=422, detail="Management approval timestamp must include a timezone.")
+    approved_at = datetime.now(timezone.utc)
     action = db.scalar(select(SafetyStopWorkAction).where(
         SafetyStopWorkAction.id == action_id,
         SafetyStopWorkAction.company_id == company_id,
@@ -3008,15 +3006,16 @@ def approve_safety_restriction_clearance(
         raise HTTPException(status_code=404, detail="Operational restriction not found.")
     if restriction.status not in {"active", "review_pending"} or not restriction.management_approval_required:
         raise HTTPException(status_code=409, detail="This restriction is not awaiting management clearance approval.")
-    if payload.approved_at < restriction.imposed_at:
+    approved_at = datetime.now(timezone.utc)
+    if approved_at < restriction.imposed_at:
         raise HTTPException(status_code=422, detail="Management approval cannot predate restriction imposition.")
     restriction.management_approved_by_user_id = auth.user.id
-    restriction.management_approved_at = payload.approved_at
+    restriction.management_approved_at = approved_at
     record_audit_event(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety_operational_restriction.clearance_approved",
         entity_type="safety_operational_restriction", entity_id=restriction.id,
-        details={"approved_at": payload.approved_at.isoformat()},
+        details={"approved_at": approved_at.isoformat()},
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
@@ -3043,19 +3042,20 @@ def clear_safety_operational_restriction(
         raise HTTPException(status_code=404, detail="Operational restriction not found.")
     if restriction.status not in {"active", "review_pending"}:
         raise HTTPException(status_code=409, detail="Only an active or review-pending restriction can be cleared.")
-    if payload.cleared_at < restriction.imposed_at:
+    cleared_at = datetime.now(timezone.utc)
+    if cleared_at < restriction.imposed_at:
         raise HTTPException(status_code=422, detail="Clearance cannot predate restriction imposition.")
     if restriction.management_approval_required and restriction.management_approved_by_user_id is None:
         raise HTTPException(status_code=409, detail="Management approval is required before this restriction can be cleared.")
     restriction.status = "cleared"
-    restriction.cleared_at = payload.cleared_at
+    restriction.cleared_at = cleared_at
     restriction.cleared_by_user_id = auth.user.id
     restriction.clearance_notes = payload.clearance_notes
     record_audit_event(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety_operational_restriction.cleared",
         entity_type="safety_operational_restriction", entity_id=restriction.id,
-        details={"cleared_at": payload.cleared_at.isoformat(), "clearance_notes": payload.clearance_notes},
+        details={"cleared_at": cleared_at.isoformat(), "clearance_notes": payload.clearance_notes},
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
