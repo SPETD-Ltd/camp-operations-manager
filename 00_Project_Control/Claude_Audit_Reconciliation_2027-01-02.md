@@ -472,7 +472,7 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 ## 2 January 2027 latest audit checkpoint
 
-- Latest GitHub comparison: `audit/claude-findings-remediation` is **4,148 commits ahead and 12 behind** `main`, with **219 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge candidate.
+- Latest GitHub comparison: `audit/claude-findings-remediation` is **4,153 commits ahead and 12 behind** `main`, with **219 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge candidate.
 - `main`'s authoritative `00_Project_Control/Development_Workflow.md` remains 97 lines, blob `d562239d4a2394c4da30dc2039f55201a4122232`. The audit branch's historical copy remains 966 lines, blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`. Preserve the main copy byte-for-byte during integration.
 - The test database is aligned with the audit branch's single Alembic head `b8d2f4a6c910`; `alembic check` reports no model/schema drift. No pull request, CI workflow, rebase or merge was initiated.
 
@@ -481,7 +481,7 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 - Final focused consolidation after the machine restriction, repair labour, inventory return, migration-lineage, hazard assignment and event-time corrections: **22 passed in 65.03s**. The run covered 16 safety/hazard cases (including the route-level future-time guard inventory), four machinery lifecycle cases and two inventory/fuel cases.
 - The same guarded run confirmed the test database at `b8d2f4a6c910` (single Alembic head), `alembic check` returned **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No PR, CI, rebase or merge was initiated.
-- Latest comparison: **4,148 ahead / 12 behind**, 219 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. `main`'s workflow remains blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines); preserve it unchanged during integration.
+- Latest comparison: **4,153 ahead / 12 behind**, 219 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. `main`'s workflow remains blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines); preserve it unchanged during integration.
 
 
 ### Training attendance final-state and concurrency correction — 2 January 2027
@@ -492,3 +492,13 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - Guarded local validation passed: **1 passed in 14.17s**. The run printed **DATABASE SAFETY CHECK PASSED** for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; `alembic upgrade head` completed, `alembic check` reported **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No migration was required.
 - Source/test commits: `0594f616badc7831c429a49b0cca5f2f46340f28` and `2195972202a23618826653df3c0b44c683fd3370`.
 - This is a focused lifecycle correction, not completion of the wider training authorization review.
+
+
+### Historical supervisor-authorisation interval validation — 2 January 2027
+
+- The supervised-work endpoint checked only the authorisation's current `status`. That incorrectly rejected legitimate work performed before a later suspension/withdrawal, and a current active status after restoration could not by itself prove that the authorisation had remained active throughout an earlier work interval.
+- Supervised-work validation now reconstructs the grant state from the append-only authorisation event history across the complete recorded interval. It respects the grant's effective start and expiry dates, applies suspension/restoration/withdrawal transitions using their effective dates and recorded event timestamps, and locks the authorisation row while evaluating it. Later events no longer rewrite the validity of earlier work; any suspension or withdrawal intersecting the work interval blocks the record.
+- Expanded the training API regression with a synthetic suspension boundary. Work completed before suspension remains recordable; work during the suspended period is rejected. The test also retains the completed-participation attendance regression.
+- Guarded local validation passed: **1 passed in 10.85s**. The run printed **DATABASE SAFETY CHECK PASSED** for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; `alembic upgrade head` completed, `alembic check` reported **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No migration was required.
+- Source/test commits: `11f2f763ed49d35d1f99cda73ce585cab770468d`, `0fbe3c114f9cfbb73632ea64b8b5d80fdfd4fd14` and `19309f1cb12c5d53832ffcc6376f41ca3d52d774`.
+- This corrects the supervised-work historical check only. Other consumers of operational authorisations still require a separate review of whether they need current-state or historical-state evaluation.
