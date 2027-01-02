@@ -139,12 +139,15 @@ def _declared_route_permissions(node):
             continue
         if child.func.id not in AUTHORIZATION_HELPERS or not child.args:
             continue
-        argument = child.args[-1]
-        if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
-            if argument.value.startswith("inventory."):
-                permissions.add(argument.value)
-        elif isinstance(argument, ast.Name):
-            permissions.update(_permission_values(node, argument.id))
+        # Authorization wrappers may accept a trailing not-found detail after
+        # the permission argument. Inspect every argument and retain only
+        # explicit inventory permission values.
+        for argument in child.args:
+            if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+                if argument.value.startswith("inventory."):
+                    permissions.add(argument.value)
+            elif isinstance(argument, ast.Name):
+                permissions.update(_permission_values(node, argument.id))
     return permissions
 
 
