@@ -27303,3 +27303,137 @@ def test_new_meter_reading_validates_against_corrected_effective_values(api_cont
               "source": "manual"},
     )
     assert invalid.status_code == 422
+
+
+def test_machinery_repair_creation_preserves_active_defect_state_and_records_lifecycle_event(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    user_id = api_context["user_id"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": f"REPAIR-STATE-{uuid.uuid4().hex[:8].upper()}",
+            "name": "Repair State Test Excavator",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"REPAIR-STATE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Workshop",
+            last_name="Mechanic",
+            employment_legacy_compatibility=True,
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    reported_at = datetime.now(timezone.utc)
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={
+            "reported_by_employee_id": employee_id,
+            "reported_at": reported_at.isoformat(),
+            "category": "hydraulic",
+            "severity": "high",
+            "description": "Hydraulic hose requires replacement.",
+        },
+    )
+    assert defect.status_code == 201, defect.text
+    defect_id = defect.json()["id"]
+
+    first_repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={
+            "repair_code": f"REPAIR-STATE-A-{uuid.uuid4().hex[:6].upper()}",
+            "priority": "high",
+            "defect_ids": [defect_id],
+        },
+    )
+    assert first_repair.status_code == 201, first_repair.text
+    first_repair_id = first_repair.json()["id"]
+
+    history_url = (
+        f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/lifecycle-events"
+    )
+    planned_history = client.get(history_url, headers=headers)
+    assert planned_history.status_code == 200, planned_history.text
+    assert len(planned_history.json()) == 1
+    planned_event = planned_history.json()[0]
+    assert (planned_event["previous_status"], planned_event["new_status"]) == (
+        "open",
+        "repair_planned",
+    )
+    assert planned_event["recorded_by_employee_id"] is None
+    assert planned_event["created_by_user_id"] == user_id
+
+    transition_at = datetime.now(timezone.utc) + timedelta(seconds=2)
+    assessed = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{first_repair_id}/transition",
+        headers=headers,
+        json={
+            "status": "assessed",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": transition_at.isoformat(),
+            "notes": "Hydraulic hose and fittings inspected.",
+        },
+    )
+    assert assessed.status_code == 200, assessed.text
+
+    in_progress_at = transition_at + timedelta(seconds=1)
+    in_progress = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{first_repair_id}/transition",
+        headers=headers,
+        json={
+            "status": "in_progress",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": in_progress_at.isoformat(),
+            "notes": "Replacement work commenced.",
+            "work_performed": "Isolated the hydraulic circuit and removed the damaged hose.",
+        },
+    )
+    assert in_progress.status_code == 200, in_progress.text
+
+    second_repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={
+            "repair_code": f"REPAIR-STATE-B-{uuid.uuid4().hex[:6].upper()}",
+            "priority": "normal",
+            "defect_ids": [defect_id],
+        },
+    )
+    assert second_repair.status_code == 201, second_repair.text
+
+    defects = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert defects.status_code == 200, defects.text
+    current_defect = next(item for item in defects.json() if item["id"] == defect_id)
+    assert current_defect["status"] == "in_repair"
+
+    final_history = client.get(history_url, headers=headers)
+    assert final_history.status_code == 200, final_history.text
+    assert [
+        (event["previous_status"], event["new_status"])
+        for event in final_history.json()
+    ] == [
+        ("open", "repair_planned"),
+        ("repair_planned", "in_repair"),
+    ]
+    assert final_history.json()[1]["recorded_by_employee_id"] == employee_id
