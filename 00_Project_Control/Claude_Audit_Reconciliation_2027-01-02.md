@@ -291,7 +291,7 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 
 | Finding | Result | Reconciliation |
 |---|---|---|
-| EMP-001 | **Partly remediated; route coverage and validation remain in progress** | Employee identity and employment-period dates were not consistently distinguished. A future-dated onboarding or rehire can leave `Employee.is_active` true before commencement, while several employee-bound assignment and work routes checked only that flag. Added `app/services/employment_eligibility.py` with inclusive, date-aware point and interval checks. Historical work remains eligible when its date falls inside a closed employment period. A migration-added `employment_legacy_compatibility` marker explicitly identifies pre-lifecycle employee rows without periods. Only marked, active legacy rows receive current/past fallback; new identities and generic reactivations without an employment period do not. The migration invents no commencement dates. |
+| EMP-001 | **Partly remediated; route coverage and validation remain in progress** | Employee identity and employment-period dates were not consistently distinguished. A future-dated onboarding or rehire can leave `Employee.is_active` true before commencement, while several employee-bound assignment and work routes checked only that flag. Added `app/services/employment_eligibility.py` with inclusive, date-aware point and interval checks. Historical work remains eligible when its date falls inside a closed employment period. A migration-added `employment_legacy_compatibility` marker explicitly identifies pre-lifecycle employee rows without periods. Only marked, active legacy rows receive fallback for point-in-time activity on/before today and assignments that start no later than today; new identities and generic reactivations without an employment period do not. The migration invents no commencement dates. |
 
 ### Implemented source coverage
 
@@ -306,7 +306,7 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 ### Remaining work
 
 - Continue the route inventory for every employee-bound create, assignment, approval and actual-work path. In particular, inspect training-programme updates, remaining operational-plan/workforce assignment paths, and every inventory custody/investigation path.
-- Review the legacy compatibility backfill against a production-like dataset. It marks pre-existing employees with no period without inventing a commencement date; the fallback remains limited to active employees and current/past effective dates.
+- Review the legacy compatibility backfill against a production-like dataset. It marks pre-existing employees with no period without inventing a commencement date; the fallback remains limited to active employees and assignments that commence no later than the current date; future commencement still requires a dated period.
 - Review the generic employee reactivation route alongside the identity-only creation path; it must not become an alternate way to establish employment without a period.
 - Add endpoint-level regression coverage for future-start hires and rehires across the affected modules, then run a consolidated guarded local test batch.
 - Local validation is **pending**. The available local checkout was detached and contained pre-existing untracked user files. The guarded test command stopped before fetching, switching branches or changing any file. No untracked file was touched or removed. Desktop Commander allowance remains reserved for the eventual safe test batch.
