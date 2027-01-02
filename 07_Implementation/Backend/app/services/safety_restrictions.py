@@ -57,9 +57,17 @@ def get_effective_safety_restrictions(
     if not target_predicates:
         return []
 
-    matching_target_ids = select(SafetyRestrictionTarget.restriction_id).where(
-        SafetyRestrictionTarget.company_id == company_id,
-        or_(*target_predicates),
+    matching_target_ids = (
+        select(SafetyRestrictionTarget.restriction_id)
+        .join(
+            SafetyOperationalRestriction,
+            (SafetyOperationalRestriction.id == SafetyRestrictionTarget.restriction_id)
+            & (SafetyOperationalRestriction.company_id == SafetyRestrictionTarget.company_id),
+        )
+        .where(
+            SafetyRestrictionTarget.company_id == company_id,
+            or_(*target_predicates),
+        )
     )
     statement = select(SafetyOperationalRestriction).where(
         SafetyOperationalRestriction.company_id == company_id,
