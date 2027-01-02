@@ -129,3 +129,12 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - Latest membership-continuity regression at `065f02e4a389494e32cbfd18f885dc19828b1a5e`: **8 passed, 269 deselected in 20.37s**.
 - Latest sync/delivery-policy suite at `e31b67c6`: **159 passed in 160.88s** across `test_sync.py` and `test_sync_policy.py`.
 - Every test/migration run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
+
+## Follow-up after sync-policy hardening
+
+- At branch checkpoint `b96f8c6cc48656c216c7703f59819578deabc12f`, GitHub comparison reports **3,835 commits ahead of current `main` and 12 behind it**, with 204 changed files from the merge base. This is a moving integration count, not a merge-ready verdict.
+- Rechecked `00_Project_Control/Development_Workflow.md`: current `main` remains the 97-line authoritative copy (blob `d562239d4a2394c4da30dc2039f55201a4122232`). The 966-line audit-branch historical copy remains intentionally unreconciled and must not replace it.
+- Added a fail-closed check inside `record_device_delivery`, not merely at the API route: an Android-disabled entity cannot be issued into the per-device delivery ledger even if a caller reaches the lower-level sequencing function directly.
+- Added a focused unit regression proving the ledger entry point rejects an Android-disabled entity. The first focused run exposed an existing sequencing test that relied on an implicitly enabled Project policy; its test now explicitly enables that policy locally with `monkeypatch`, keeping production defaults disabled.
+- Latest guarded local rerun at `b96f8c6cc48656c216c7703f59819578deabc12f`: **4 passed, 95 deselected in 12.81s**. The test runner confirmed `DATABASE SAFETY CHECK PASSED` for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- This is a targeted follow-up, not a full sync-suite rerun and not a full-suite pass. The 159-test sync/delivery result above remains the last broad suite result at checkpoint `e31b67c6`; rerun broader coverage only when a meaningful batch of sync changes warrants it.
