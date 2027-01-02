@@ -252,6 +252,7 @@ def api_context():
         "employees.deactivate",
         "employees.activate",
         "employment.history.read",
+        "employment.manage",
         "sync.delivery.employment_period",
         "sync.delivery.employment_status_event",
         "assignments.read", "assignments.manage",
@@ -507,7 +508,11 @@ def api_context():
         db.execute(text("ALTER TABLE machinery_external_service_records ENABLE TRIGGER USER"))
         db.commit()
         db.execute(delete(MachineryAsset).where(MachineryAsset.company_id == company_id))
+        # Checklist templates are append-only in production; test teardown removes isolated fixtures only.
+        db.execute(text("ALTER TABLE machinery_inspection_checklist_templates DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM machinery_inspection_checklist_templates WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("ALTER TABLE machinery_inspection_checklist_templates ENABLE TRIGGER USER"))
+        db.commit()
         db.execute(delete(MachineryType).where(MachineryType.company_id == company_id))
         db.execute(delete(MachineryCategory).where(MachineryCategory.company_id == company_id))
         db.execute(delete(SyncConflict).where(SyncConflict.company_id == company_id))
