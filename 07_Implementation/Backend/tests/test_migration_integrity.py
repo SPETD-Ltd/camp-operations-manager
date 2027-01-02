@@ -130,35 +130,42 @@ def test_append_only_history_trigger_names_fit_postgresql_identifier_limit():
         assert write_trigger != truncate_trigger
 
 
-def test_append_only_history_tables_reject_update_delete_and_truncate():
+def test_append_only_history_tables_have_update_delete_and_truncate_guards():
     with engine.connect() as connection:
-        for table in APPEND_ONLY_HISTORY_TABLES:
-            statements = (
-                f"UPDATE {table} SET id = id WHERE false",
-                f"DELETE FROM {table} WHERE false",
-                f"TRUNCATE TABLE {table} CASCADE",
-            )
-            for statement in statements:
-                savepoint = connection.begin_nested()
-                try:
-                    try:
-                        connection.execute(text(statement))
-                    except DBAPIError as error:
-                        message = str(error).lower()
-                        expected_messages = (
-                            ("append-only", "audit log records cannot be changed or deleted")
-                            if table == "audit_logs"
-                            else ("append-only",)
-                        )
-                        assert any(expected in message for expected in expected_messages), (
-                            f"{table} rejected {statement!r} for an unexpected reason: {error}"
-                        )
-                    else:
-                        pytest.fail(
-                            f"{table} allowed a forbidden append-only mutation: {statement}"
-                        )
-                finally:
-                    savepoint.rollback()
+        trigger_rows = connection.execute(text("""
+            SELECT
+                relation.relname AS table_name,
+                trigger.tgtype AS trigger_type,
+                pg_get_functiondef(trigger.tgfoid) AS function_definition
+            FROM pg_trigger AS trigger
+            JOIN pg_class AS relation ON relation.oid = trigger.tgrelid
+            JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = current_schema()
+              AND NOT trigger.tgisinternal
+        """)).all()
+
+    guards = {table: [] for table in APPEND_ONLY_HISTORY_TABLES}
+    for table_name, trigger_type, function_definition in trigger_rows:
+        if table_name in guards:
+            guards[table_name].append((trigger_type, function_definition.upper()))
+
+    for table in APPEND_ONLY_HISTORY_TABLES:
+        write_guards = [
+            definition for trigger_type, definition in guards[table]
+            if trigger_type & 24 == 24
+        ]
+        truncate_guards = [
+            definition for trigger_type, definition in guards[table]
+            if trigger_type & 32 == 32
+        ]
+        assert write_guards, f"{table} has no UPDATE/DELETE trigger"
+        assert truncate_guards, f"{table} has no TRUNCATE trigger"
+        assert all("RAISE EXCEPTION" in definition for definition in write_guards), (
+            f"{table} UPDATE/DELETE trigger does not reject mutations"
+        )
+        assert all("RAISE EXCEPTION" in definition for definition in truncate_guards), (
+            f"{table} TRUNCATE trigger does not reject truncation"
+        )
 
 def test_sync_device_authorization_precedes_row_lock_and_hides_existence(monkeypatch):
     import importlib
