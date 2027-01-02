@@ -21,6 +21,8 @@ from app.models import (
     MachineryType,
     MachineryAsset,
     MachineryOperatorAssignment,
+    MachineryRepair,
+    MachineryRepairAssignment,
     SyncOutboxEvent,
     Position,
     Site,
@@ -133,6 +135,12 @@ def employment_case():
         ))
         db.execute(delete(MachineryOperatorAssignment).where(
             MachineryOperatorAssignment.company_id == ids["company_id"]
+        ))
+        db.execute(delete(MachineryRepairAssignment).where(
+            MachineryRepairAssignment.company_id == ids["company_id"]
+        ))
+        db.execute(delete(MachineryRepair).where(
+            MachineryRepair.company_id == ids["company_id"]
         ))
         db.execute(delete(EmploymentAssignment).where(
             EmploymentAssignment.company_id == ids["company_id"]
@@ -315,6 +323,53 @@ def test_close_employment_period_refuses_open_machinery_operator_assignment(
             )
         assert exc.value.status_code == 409
         assert "machinery operator assignment" in exc.value.detail.lower()
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+def test_close_employment_period_refuses_open_machinery_repair_assignment(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        repair = MachineryRepair(
+            company_id=ids["company_id"],
+            machinery_asset_id=ids["machinery_asset_id"],
+            repair_code=f"LIF-REPAIR-{uuid.uuid4().hex[:10].upper()}",
+            created_by_user_id=ids["user_id"],
+        )
+        db.add(repair)
+        db.flush()
+        db.add(
+            MachineryRepairAssignment(
+                company_id=ids["company_id"],
+                repair_id=repair.id,
+                employee_id=ids["employee_id"],
+                assigned_by_user_id=ids["user_id"],
+                assigned_at=datetime.now(timezone.utc) - timedelta(hours=2),
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "machinery repair assignment" in exc.value.detail.lower()
         db.rollback()
 
     with SessionLocal() as db:
