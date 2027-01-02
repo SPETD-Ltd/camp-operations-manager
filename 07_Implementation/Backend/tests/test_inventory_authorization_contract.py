@@ -82,6 +82,7 @@ AUTHORIZATION_HELPERS = {
     "require_company_permission",
     "require_project_permission",
     "_require_inventory_location_permission",
+    "_require_inventory_location_permission_or_404",
     "_require_inventory_request_permission",
 }
 
