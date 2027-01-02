@@ -318,7 +318,7 @@ def _require_no_task_assignment_safety_restriction(db, company_id, project_id, e
     if restriction is not None:
         raise HTTPException(
             status_code=409,
-            detail="An active safety restriction prevents assigning this employee to the task or suspends activity on the project.",
+            detail="An effective safety restriction prevents assigning this employee to or starting work on the task, or suspends activity on the project.",
         )
 
 def _validate_employee(db, company_id, employee_id):
