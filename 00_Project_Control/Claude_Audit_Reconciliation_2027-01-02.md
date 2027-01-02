@@ -663,3 +663,21 @@ The separate `feat/backup-publication-hardening` branch improves the backup-side
 - The Alembic head assertion had pinned the former head `d9f4a6c2e810`; the actual current single head is `b8d2f4a6c910`. The test now asserts the invariant `len(get_heads()) == 1`, avoiding another stale revision pin.
 - The previous append-only test used `UPDATE ... WHERE false` and `DELETE ... WHERE false`. Because the database protections are row-level UPDATE/DELETE triggers, those statements affect no rows and correctly do not invoke the triggers. Replaced the invalid probe with checks against PostgreSQL's trigger catalog for UPDATE/DELETE and TRUNCATE guards and their exception-raising function definitions.
 - Full `tests/test_migration_integrity.py`: **11 passed**.
+
+
+## Main-versus-audit-branch control-file integration plan
+
+The current `main` branch contains 12 commits not in this audit branch, all affecting only the two project-control files below. Their merge treatment is now verified:
+
+1. **`00_Project_Control/Development_Workflow.md`**
+   - Current `main` blob: `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines, 11,774 characters).
+   - Audit-branch blob: `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6` (966 lines, 110,005 characters).
+   - These are independently added versions from the common merge base. The current `main` copy is the standing authoritative workflow and is explicitly read-only. **Integration must retain the exact `main` version; do not merge or restore the audit branch's older long copy.**
+
+2. **`00_Project_Control/Progress/Progress_Log.md`**
+   - Common-base file: 3,104 lines. Current `main`: 3,161 lines. Audit branch: 3,820 lines.
+   - The 31 unique nonblank lines added to `main` since the common base are all present in the audit-branch log; the previous note that main-only progress updates were carried forward is confirmed.
+   - However, the audit-branch log omits substantial historical content from the common-base/main log, while it contains 1,125 unique nonblank lines not present in `main`, including late-December and 2 January work. It also repeats some dated headings/entries.
+   - **Integration must use the full current `main` progress log as the historical base, then reconcile and append the branch-only progress entries chronologically, deduplicating repeated entries. Do not choose either whole file as the replacement for the other.**
+
+These control-file reconciliations are explicit integration tasks, not reasons to alter either file during the current audit. No merge, rebase or control-file overwrite has been performed.
