@@ -19963,9 +19963,14 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
             company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
             first_name="Independent", last_name="Inspector",
         )
-        db.add(inspector)
+        operator = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-OPERATOR-01",
+            first_name="Receiving", last_name="Operator",
+        )
+        db.add_all([inspector, operator])
         db.commit()
         inspector_id = str(inspector.id)
+        operator_id = str(operator.id)
 
     now = datetime.now(timezone.utc).isoformat()
     inspection = client.post(
@@ -20027,6 +20032,16 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     )
     assert returned.status_code == 200, returned.text
     assert returned.json()["status"] == "returned_to_service"
+    handover = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+        headers=headers,
+        json={
+            "acknowledged_by_employee_id": operator_id,
+            "acknowledged_at": (release_at + timedelta(seconds=1)).isoformat(),
+            "notes": "Receiving operator accepted the machine after independent release.",
+        },
+    )
+    assert handover.status_code == 201, handover.text
 
     status_history = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/operational-status/history",
@@ -20115,10 +20130,14 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
         verifier = Employee(company_id=api_context["company"]["id"],
                             employee_number="BREAKDOWN-HISTORY-VERIFIER-01",
                             first_name="Independent", last_name="Verifier")
-        db.add_all([employee, verifier])
+        operator = Employee(company_id=api_context["company"]["id"],
+                            employee_number="BREAKDOWN-HISTORY-OPERATOR-01",
+                            first_name="Receiving", last_name="Operator")
+        db.add_all([employee, verifier, operator])
         db.commit()
         employee_id = str(employee.id)
         verifier_id = str(verifier.id)
+        operator_id = str(operator.id)
 
     reported_at = datetime.now(timezone.utc)
     breakdown = client.post(
@@ -20168,6 +20187,16 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
               "recorded_at": release_at.isoformat(), "notes": "Repair moved to returned_to_service"},
     )
     assert returned.status_code == 200, returned.text
+    handover = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+        headers=headers,
+        json={
+            "acknowledged_by_employee_id": operator_id,
+            "acknowledged_at": (release_at + timedelta(seconds=1)).isoformat(),
+            "notes": "Receiving operator accepted the repaired machine.",
+        },
+    )
+    assert handover.status_code == 201, handover.text
 
     history = client.get(
         f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
@@ -20180,8 +20209,11 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
     assert events[0]["recorded_by_employee_id"] == employee_id
     assert events[1]["recorded_by_employee_id"] is None
     assert events[1]["created_by_user_id"] == api_context["user_id"]
-    assert events[2]["recorded_by_employee_id"] == employee_id
-    assert events[2]["notes"] == "Repair moved to returned_to_service"
+    assert events[2]["recorded_by_employee_id"] == operator_id
+    assert events[2]["notes"] == (
+        "Resolved after all linked repair handovers were acknowledged: "
+        "Receiving operator accepted the repaired machine."
+    )
 
     with SessionLocal() as db:
         event_id = events[0]["id"]
@@ -25865,10 +25897,13 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
                             first_name="Workshop", last_name="Mechanic")
         verifier = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-VERIFIER-01",
                             first_name="Independent", last_name="Verifier")
-        db.add_all([employee, verifier])
+        operator = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-OPERATOR-01",
+                            first_name="Receiving", last_name="Operator")
+        db.add_all([employee, verifier, operator])
         db.commit()
         employee_id = str(employee.id)
         verifier_id = str(verifier.id)
+        operator_id = str(operator.id)
 
     now = datetime.now(timezone.utc)
     breakdown_ids = []
@@ -25935,6 +25970,16 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
               "recorded_at": release_at.isoformat(), "notes": "Repair returned to service"},
     )
     assert returned.status_code == 200, returned.text
+    handover = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+        headers=headers,
+        json={
+            "acknowledged_by_employee_id": operator_id,
+            "acknowledged_at": (release_at + timedelta(seconds=1)).isoformat(),
+            "notes": "Receiving operator accepted the machine after both faults were repaired.",
+        },
+    )
+    assert handover.status_code == 201, handover.text
 
     for breakdown_id in breakdown_ids:
         record = client.get(
