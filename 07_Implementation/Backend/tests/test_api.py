@@ -9887,6 +9887,20 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     )
     assert duplicate_attendance.status_code == 409
 
+    # A final participation outcome must prevent attendance being added to
+    # another session in the same programme.
+    second_session_response = client.post(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/sessions",
+        headers=headers,
+        json={"starts_at": (now - timedelta(hours=4)).isoformat(),
+              "ends_at": (now - timedelta(hours=3)).isoformat(),
+              "duration_minutes": 60, "trainer_employee_id": supervisor_id,
+              "subject": "Grader practical review",
+              "practical_activities": "Final practical review."},
+    )
+    assert second_session_response.status_code == 201, second_session_response.text
+    second_session_id = second_session_response.json()["id"]
+
     supervised_response = client.post(
         f"/api/v1/companies/{company_id}/supervised-work",
         headers=headers,
@@ -9941,7 +9955,7 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
         headers=headers,
     )
     assert listed_programmes.status_code == 200 and len(listed_programmes.json()) == 1
-    assert listed_sessions.status_code == 200 and len(listed_sessions.json()) == 1
+    assert listed_sessions.status_code == 200 and len(listed_sessions.json()) == 2
     assert listed_participations.status_code == 200 and len(listed_participations.json()) == 1
     assert listed_supervised.status_code == 200 and len(listed_supervised.json()) == 1
 
@@ -9966,6 +9980,13 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     )
     assert completed_participation.status_code == 200, completed_participation.text
     assert completed_participation.json()["participation_status"] == "completed"
+
+    late_attendance = client.post(
+        f"/api/v1/companies/{company_id}/training-sessions/{second_session_id}/attendance",
+        headers=headers,
+        json={"participation_id": participation_id, "attendance_status": "attended"},
+    )
+    assert late_attendance.status_code == 409, late_attendance.text
 
     completed_programme = client.post(
         programme_status_url, headers=headers,
@@ -10021,7 +10042,7 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
                                       "training_participation", "training_session_attendance",
                                       "supervised_work_record")),
         )).all()
-    assert len(actions) == 8
+    assert len(actions) == 9
 
 
 # DM-017: company-scoped reference values use stable identities and
