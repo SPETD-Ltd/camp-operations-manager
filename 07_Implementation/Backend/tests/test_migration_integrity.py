@@ -1,4 +1,5 @@
 import re
+import uuid
 
 import pytest
 from pathlib import Path
@@ -72,4 +73,52 @@ def test_append_only_history_tables_reject_update_delete_and_truncate():
                     assert "append-only" in str(error.value).lower()
                 finally:
                     savepoint.rollback()
+
+def test_sync_device_authorization_precedes_row_lock_and_hides_existence(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from fastapi import HTTPException
+
+    import app.services.sync_auth as sync_auth
+
+    company_id = uuid.uuid4()
+    device_id = uuid.uuid4()
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    db = Mock()
+    db.scalar.return_value = company_id
+
+    def deny_company_access(*args, **kwargs):
+        raise HTTPException(status_code=403, detail="Not authorised")
+
+    monkeypatch.setattr(sync_auth, "require_company_permission", deny_company_access)
+
+    with pytest.raises(HTTPException) as error:
+        sync_auth.authenticate_sync_device(
+            db, auth, device_id, "test-device-credential", SimpleNamespace(headers={})
+        )
+    assert error.value.status_code == 404
+    assert error.value.detail == "Device not found."
+    # Only the non-locking company-scope lookup occurs before authorization.
+    assert db.scalar.call_count == 1
+
+
+def test_inventory_location_scope_denial_is_normalized_to_not_found(monkeypatch):
+    from fastapi import HTTPException
+
+    import app.api.inventory as inventory_api
+
+    def deny_location_access(*args, **kwargs):
+        raise HTTPException(status_code=403, detail="Not authorised")
+
+    monkeypatch.setattr(
+        inventory_api, "_require_inventory_location_permission", deny_location_access
+    )
+    with pytest.raises(HTTPException) as error:
+        inventory_api._require_inventory_location_permission_or_404(
+            None, None, uuid.uuid4(), None, "inventory.counts.create",
+            "Stock count not found.",
+        )
+    assert error.value.status_code == 404
+    assert error.value.detail == "Stock count not found."
 
