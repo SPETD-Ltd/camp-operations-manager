@@ -59,9 +59,8 @@ BEGIN
 END
 $$;
 
--- Operational review histories and the synchronisation outbox are append-only.
--- Revoke mutation privileges as defence in depth; database triggers enforce the
--- same rule even if a broader grant is accidentally reintroduced later.
+-- Documented append-only histories are read/insert-only for the runtime role.
+-- Database triggers enforce the same rule even if broader grants are reintroduced.
 DO $$
 DECLARE
     table_name text;
@@ -103,5 +102,12 @@ END
 $$;
 
 
--- Submitted operational plan revision content is protected by database triggers.
-REVOKE TRUNCATE ON TABLE public.operational_plan_revisions FROM PUBLIC, campops_app;
+-- Submitted plan revision content is immutable, while draft and one-time decision
+-- transitions remain available to the runtime role.
+DO $
+BEGIN
+    IF to_regclass('public.operational_plan_revisions') IS NOT NULL THEN
+        EXECUTE 'REVOKE TRUNCATE ON TABLE public.operational_plan_revisions FROM PUBLIC, campops_app';
+    END IF;
+END
+$;
