@@ -269,7 +269,25 @@ def end_project_team_appointment(
     )
     project = _get_project(db, company_id, project_id, lock=True)
     appointment = _get_appointment(
+        db, company_id, project_id, appointment_id
+    )
+    employee = db.scalar(
+        select(Employee).where(
+            Employee.id == appointment.employee_id,
+            Employee.company_id == company_id,
+        ).with_for_update()
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Appointment employee not found.")
+    appointment = _get_appointment(
         db, company_id, project_id, appointment_id, lock=True
+    )
+    require_employee_employment_interval(
+        db,
+        employee,
+        appointment.start_date,
+        payload.end_date,
+        detail="The appointment end date must fall within the employee's recorded employment period.",
     )
     if appointment.end_date is not None:
         raise HTTPException(status_code=409, detail="This appointment has already ended.")
