@@ -631,3 +631,12 @@ These existing distinctions must be preserved. In particular, the stock-count/ad
 - Added the missing `timedelta` import. The hazard-filtered subset then passed: **8 passed, 61 deselected**.
 - Commits: lifecycle test strengthening `e899516efcf57aeaddb852a6b90348b0212e121c`; expected-current-resolution correction `30a81b7cee42b76095e93e52cabcb62e830a60d3`; timezone-offset-safe timestamp assertion `b55108773d6af1374619c597e3cff66d6a61095f`; dashboard import fix `e85aa9c0810f4e8144fea9c12092ba92023ba85d`.
 - All executed tests reported `DATABASE SAFETY CHECK PASSED` against `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. The full safety incident test module has not yet been run.
+
+
+## Verification checkpoint — safety incident module
+
+- The focused hazard lifecycle regression passed after correcting its expected current resolution and making its audit timestamp assertion timezone-offset agnostic.
+- The hazard-filtered subset passed **8 tests** after fixing the missing `timedelta` import used by the safety dashboard.
+- The full safety incident module produced **67 passed / 2 failed** on its first complete run. Both failures were isolated to test code: one attempted teardown deletion against an append-only assignment-event table without the test-only trigger bypass; the other used timestamps outside the newly enforced five-minute future tolerance. Both tests were corrected and then passed together (**2 passed**).
+- Therefore all 69 collected safety-incident tests have passed across the full-module and targeted reruns, although the complete module has not yet been rerun as a single clean invocation.
+- `py_compile` passed for the modified safety API and test module. Repository-wide `git diff --check` still reports whitespace-only baseline issues in unrelated files; the authoritative development workflow was deliberately left untouched.
