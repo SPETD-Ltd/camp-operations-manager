@@ -16,6 +16,7 @@ from app.schemas.project_handover import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 from app.request_context import get_client_ip
 
 
@@ -151,6 +152,12 @@ def create_project_team_handover(
         )
 
     incoming_start = payload.handover_date + timedelta(days=1)
+    require_employee_employment_on(
+        db,
+        incoming_employee,
+        incoming_start,
+        detail="The incoming employee must be employed when the replacement project appointment begins.",
+    )
     other_appointments = db.scalars(
         select(ProjectTeamAppointment)
         .where(
