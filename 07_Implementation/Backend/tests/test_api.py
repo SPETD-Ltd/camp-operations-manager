@@ -7153,7 +7153,7 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
                 )
         with pytest.raises(IntegrityError):
             with db.begin_nested():
-                db.execute(text("TRUNCATE TABLE operational_plan_revisions"))
+                db.execute(text("TRUNCATE TABLE operational_plan_revisions CASCADE"))
 
     locked_structure = client.post(
         f"{structure_url}/stages",
