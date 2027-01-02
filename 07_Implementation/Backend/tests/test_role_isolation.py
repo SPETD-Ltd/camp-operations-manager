@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 import pytest
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.database import SessionLocal
@@ -403,6 +403,20 @@ def company_boundary_context():
         db.execute(delete(Position).where(
             Position.id.in_([ids["position_a"], ids["position_b"]])
         ))
+        # Project creation records append-only status history. Remove only
+        # this fixture's history while bypassing its guard for test cleanup.
+        db.execute(text("ALTER TABLE project_status_history DISABLE TRIGGER USER"))
+        db.execute(
+            text(
+                "DELETE FROM project_status_history "
+                "WHERE project_id IN (:project_a, :project_b)"
+            ),
+            {
+                "project_a": ids["project_a"],
+                "project_b": ids["project_b"],
+            },
+        )
+        db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
         db.execute(delete(Project).where(
             Project.id.in_([ids["project_a"], ids["project_b"]])
         ))
