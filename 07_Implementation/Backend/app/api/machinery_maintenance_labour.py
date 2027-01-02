@@ -16,6 +16,7 @@ from app.schemas.machinery_maintenance_execution import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 
 
 router = APIRouter(
@@ -80,10 +81,16 @@ def record_maintenance_labour(
         select(Employee).where(
             Employee.id == payload.employee_id,
             Employee.company_id == company_id,
-        )
+        ).with_for_update()
     )
     if employee is None:
         raise HTTPException(404, "Maintenance mechanic not found in this company.")
+    require_employee_employment_on(
+        db,
+        employee,
+        payload.worked_at.date(),
+        detail="The maintenance mechanic must be employed on the recorded labour date.",
+    )
 
     entry = MachineryMaintenanceLabourEntry(
         company_id=company_id,
