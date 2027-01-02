@@ -1,4 +1,4 @@
-"""Enforce append-only semantics for documented machinery histories.
+"""Enforce append-only semantics for documented operational histories.
 
 Revision ID: f4a8c2d6e9b1
 Revises: e3b7a9c2d5f1
@@ -37,7 +37,7 @@ TABLES = (
 
 def upgrade() -> None:
     op.execute("""
-        CREATE OR REPLACE FUNCTION campops_reject_machinery_history_mutation()
+        CREATE OR REPLACE FUNCTION campops_reject_append_only_history_mutation()
         RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             RAISE EXCEPTION '% is append-only; % is not permitted',
