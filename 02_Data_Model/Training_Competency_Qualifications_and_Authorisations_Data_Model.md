@@ -1174,3 +1174,12 @@ The model will be considered sufficiently defined for technical design when:
 
 
 The recorded `next_review_date` is an optional assessment follow-up field. Machinery assignment roster filters may expose its inclusive date range for the exact assessment linked to an operator or nominated-supervisor authorisation grant. A missing review date is not inferred or calculated, and the filter does not itself create a review schedule or notification.
+
+
+## Supervised-work temporal eligibility and safety controls — 2 January 2027
+
+Supervised practical work is validated against the actual UTC work interval, not merely the supervisor's current authorisation status. The supervisor's append-only `EmployeeAuthorisationEvent` stream is evaluated at the work interval: a later suspension or withdrawal does not invalidate work completed before that event, while a suspension or withdrawal during the interval prevents the record. The authorisation row is locked while its event history is evaluated so concurrent suspension/restoration cannot race the work record.
+
+The trainee and supervisor employee rows are locked together in ascending employee-ID order. This prevents reciprocal supervised-work submissions from acquiring the same employee rows in opposite orders. Employee-target safety restriction creation uses the same deterministic employee-row order.
+
+Both trainee and supervisor are checked for `employee_task_restricted` and `activity_suspended` restrictions whose effective intervals overlap the supervised-work period. Cleared and expired restrictions remain relevant to historical work if their effective period overlapped the recorded work; restrictions cleared or expired before the work began do not block it. Restriction lookup locks matching restriction rows during the work-record decision.
