@@ -553,43 +553,35 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 ## CLAUDE-017 deeper source inventory — 2 January 2027
 
-A read-only inspection of the current audit branch confirms 29 calls to `date.today()` across 12 backend application/schema files. These are not all defects by definition: several are intentional defaults for date-only business rules. They are, however, dependent on the host process's local timezone and should be classified and migrated consistently once the authoritative operating-timezone rule is decided.
+A read-only inventory of the current audit worktree confirms **45 calls to `date.today()` across 19 backend application/schema/service files**, plus **8 SQL `CURRENT_DATE` calls across 5 backend files**. These are not all defects by definition: several are intentional defaults for date-only business rules. They are, however, dependent on the host process's local timezone or database session timezone and should be classified and migrated consistently once the authoritative operating-timezone rule is decided.
 
 Verified current-branch locations:
 
 | File | Occurrences | Relevant behaviour |
 |---|---:|---|
-| `app/api/project_teams.py` | 4 | Current team membership, effective appointment and future-start checks |
+| `app/api/employee_authorisations.py` | 2 | Effective authorisation status and current-date calculations |
+| `app/api/employee_qualifications.py` | 1 | Qualification validity status |
+| `app/api/employment.py` | 1 | Employment lifecycle date default/validation |
+| `app/api/inventory.py` | 3 | Current appointment and Team Clerk eligibility |
+| `app/api/machinery_maintenance.py` | 2 | Maintenance effective-date validation and due-status calculation |
+| `app/api/machinery.py` | 4 | Competency review and operating-authorisation expiry status |
+| `app/api/operational_plans.py` | 1 | Default planned start date |
+| `app/api/operational_plan_structure.py` | 7 | Default plan/revision start dates during create/update/merge paths |
+| `app/api/operational_tasks.py` | 2 | Default task dates and assignment validation |
 | `app/api/organisation.py` | 2 | Current site and department assignment scope |
 | `app/api/project_handovers.py` | 2 | Handover date validation and finalisation eligibility |
-| `app/schemas/employee_experience.py` | 1 | Reject future experience dates |
 | `app/api/project_locations.py` | 2 | Current location assignment scope and history default |
-| `app/api/inventory.py` | 3 | Current appointment and Team Clerk eligibility |
 | `app/api/project_relationships.py` | 2 | Current relationship scope and history defaults |
-| `app/api/operational_plans.py` | 1 | Default planned start date |
-| `app/api/employee_authorisations.py` | 2 | Effective authorisation status and current-date calculations |
-| `app/api/operational_tasks.py` | 2 | Default task dates and assignment validation |
-| `app/api/employee_qualifications.py` | 1 | Qualification validity status |
-| `app/api/operational_plan_structure.py` | 7 | Default plan/revision start dates during create/update/merge paths |
+| `app/api/project_teams.py` | 4 | Current team membership, effective appointment and future-start checks |
+| `app/api/safety_emergency_evacuation_arrangements.py` | 5 | Arrangement evaluation, review and currency calculations |
+| `app/api/safety_emergency_landing_zones.py` | 1 | Landing-zone current verification status |
+| `app/api/safety_emergency_response_procedures.py` | 1 | Current response-procedure date evaluation |
+| `app/schemas/employee_experience.py` | 1 | Reject future experience dates |
+| `app/services/employment_eligibility.py` | 2 | Effective employment/assignment eligibility |
 
 The highest operational priority is not a mechanical replacement of every call. First define whether the company has one authoritative operating timezone or whether each camp/site has its own. Then introduce one shared business-date provider, inject it into request/service logic where practical, and test date boundaries immediately before/after midnight in the selected timezone. Keep UTC-aware timestamps for event instants; do not confuse those with local business dates. Database-side `CURRENT_DATE` use must be reviewed against the same rule before any blanket change.
 
 No code changes have been made for CLAUDE-017. The operating timezone is still an explicit policy decision under Q-ARC-010.
-
-## Follow-up regression strengthening — CLAUDE-016
-
-- Strengthened the hazard reopening regression to assert that the current `resolved_at` and `resolution_notes` are cleared immediately when the hazard returns to `under_assessment`.
-- The test now also asserts that the original resolution timestamp, as well as its notes, is retained in the reopening audit event.
-- Test-only commit: `e899516efcf57aeaddb852a6b90348b0212e121c`.
-- PostgreSQL execution is still pending; this is source-level test review, not a passing test result.
-
-## Rehire pay-rate continuity — implementation boundary
-
-- Confirmed the current `EmployeePayRate` schema is effective-dated by company, employee and position, but does not reference an `employment_period_id`.
-- `resolve_pay_rate` selects the employee override by work date and position, then falls back to the position rate. It does not itself constrain the employee override to an employment period.
-- The compensation endpoints reject new employee rates for inactive employees, but an existing effective-dated rate can span an employment gap unless it is explicitly ended. The attendance/payroll path has separate employment validation; that does not resolve the business rule for a rate's validity after rehire.
-- DEC-027 confirms effective-dated rates and historical payroll reproducibility, but does not decide whether an employee-specific rate automatically carries across a later rehire period. Q-PAY-006 therefore remains open. Do not add an employment-period FK or auto-copy/end rates until that policy is confirmed.
-
 
 ### Database-side current-date dependencies found in the same review
 
@@ -603,7 +595,7 @@ The source inventory also found 8 calls to SQL `CURRENT_DATE` via SQLAlchemy `fu
 | `app/services/sync_snapshot.py` | 1 | Records the date of snapshot scope validation |
 | `app/services/sync_delivery_ledger.py` | 2 | Determines whether daily scope validation is due and records its date |
 
-This means the confirmed review surface is **37 current-date dependencies across 17 backend files** (29 Python `date.today()` calls plus 8 database `CURRENT_DATE` calls). This count is the reviewed set, not a claim that every occurrence must be replaced. In particular, PostgreSQL `CURRENT_DATE` follows the database session timezone, while Python `date.today()` follows the host process timezone. A server/database timezone mismatch can therefore produce inconsistent workforce scope and daily sync-scope refresh decisions near midnight.
+This means the confirmed review surface is **53 current-date dependencies across 24 backend files** (45 Python `date.today()` calls plus 8 database `CURRENT_DATE` calls). This count is the reviewed set, not a claim that every occurrence must be replaced. In particular, PostgreSQL `CURRENT_DATE` follows the database session timezone, while Python `date.today()` follows the host process timezone. A server/database timezone mismatch can therefore produce inconsistent workforce scope and daily sync-scope refresh decisions near midnight.
 
 The eventual implementation should provide one explicit business-date value/rule to both application and database paths, or deliberately set and verify a consistent database session timezone. Include midnight-boundary tests for authorisation scope, assignment visibility and sync snapshot/ledger revalidation. Do not solve this by blindly changing the PostgreSQL server timezone or by substituting UTC dates for operational dates.
 
