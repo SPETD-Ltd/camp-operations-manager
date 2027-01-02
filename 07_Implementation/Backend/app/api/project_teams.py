@@ -154,11 +154,6 @@ def create_project_team_appointment(
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found.")
-    if not employee.is_active:
-        raise HTTPException(
-            status_code=409, detail="An inactive employee cannot receive a new project appointment."
-        )
-
     require_employee_employment_interval(
         db,
         employee,
