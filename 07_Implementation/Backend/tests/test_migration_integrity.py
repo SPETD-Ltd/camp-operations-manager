@@ -65,8 +65,11 @@ def test_append_only_history_tables_reject_update_delete_and_truncate():
                 f"TRUNCATE TABLE {table}",
             )
             for statement in statements:
-                with connection.begin_nested():
+                savepoint = connection.begin_nested()
+                try:
                     with pytest.raises(DBAPIError) as error:
                         connection.execute(text(statement))
                     assert "append-only" in str(error.value).lower()
+                finally:
+                    savepoint.rollback()
 
