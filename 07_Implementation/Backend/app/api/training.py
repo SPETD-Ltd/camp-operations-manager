@@ -537,8 +537,6 @@ def create_supervised_work(
     )
     if authorisation is None:
         raise HTTPException(status_code=422, detail="The supervisor authorisation must belong to the nominated supervisor.")
-    work_date = starts_at.date()
-    work_end_date = ends_at.date()
     definition = db.scalar(select(AuthorisationDefinition).where(
         AuthorisationDefinition.id == authorisation.authorisation_definition_id,
         AuthorisationDefinition.company_id == company_id,
