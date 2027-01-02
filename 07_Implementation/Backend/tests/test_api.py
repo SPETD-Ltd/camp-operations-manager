@@ -541,7 +541,7 @@ def api_context():
         ))
         db.commit()
         db.execute(delete(DocumentStorageCopy).where(DocumentStorageCopy.company_id == company_id))
-        db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
+        delete_guarded(DocumentVersion, "document_versions")
         db.execute(delete(Document).where(Document.company_id == company_id))
         db.execute(delete(DocumentStorageLocation).where(DocumentStorageLocation.company_id == company_id))
         delete_guarded(ReferenceDataItemVersion, "reference_data_item_versions")
@@ -17316,6 +17316,8 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
             expires_at=now + timedelta(hours=1),
         )
         db.add(session)
+        db.flush()
+        version.upload_status = "uploading"
         db.commit()
         db.refresh(session)
 
