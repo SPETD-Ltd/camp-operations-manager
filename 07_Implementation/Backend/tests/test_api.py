@@ -21089,6 +21089,7 @@ def test_machinery_project_assignment_and_location_history(api_context):
     headers = api_context["headers"]
     suffix = uuid.uuid4().hex[:10].upper()
     now = datetime.now(timezone.utc)
+    today = now.date()
 
     project_response = client.post(
         f"/api/v1/companies/{company_id}/projects",
@@ -24375,6 +24376,25 @@ def test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted(
     history = client.get(templates_url, headers=headers, params={"include_inactive": True})
     assert history.status_code == 200, history.text
     assert [item["version"] for item in history.json()] == [2, 1]
+    assert [item["is_active"] for item in history.json()] == [True, False]
+
+    old_version_rejected = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "pre_start",
+            "inspected_at": datetime.now(timezone.utc).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "checklist_template_id": first.json()["id"],
+            "checklist_results": [
+                {"item_code": "engine.oil", "label": "Engine oil level", "result": "pass"},
+                {"item_code": "hydraulics", "label": "Hydraulic hoses and connections", "result": "pass"},
+            ],
+        },
+    )
+    assert old_version_rejected.status_code == 404, old_version_rejected.text
 
     inspection = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",
@@ -25769,12 +25789,12 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
     with SessionLocal() as db:
-        with pytest.raises(DBAPIError, match="Machinery repair part dispositions are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_repair_part_dispositions is append-only"):
             db.execute(text(
                 "UPDATE machinery_repair_part_dispositions SET notes = 'Tampered' WHERE id = :id"
             ), {"id": disposition.json()["id"]})
         db.rollback()
-        with pytest.raises(DBAPIError, match="Machinery repair part dispositions are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_repair_part_dispositions is append-only"):
             db.execute(text(
                 "DELETE FROM machinery_repair_part_dispositions WHERE id = :id"
             ), {"id": disposition.json()["id"]})
@@ -26379,12 +26399,12 @@ def test_machinery_maintenance_completion_findings_are_append_only_and_scoped(ap
     from sqlalchemy.exc import DBAPIError
     finding_id = record["id"]
     with SessionLocal() as db:
-        with pytest.raises(DBAPIError, match="machinery maintenance findings are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_maintenance_findings is append-only"):
             db.execute(text(
                 "UPDATE machinery_maintenance_findings SET title = 'Changed' WHERE id = :id"
             ), {"id": finding_id})
         db.rollback()
-        with pytest.raises(DBAPIError, match="machinery maintenance findings are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_maintenance_findings is append-only"):
             db.execute(text(
                 "DELETE FROM machinery_maintenance_findings WHERE id = :id"
             ), {"id": finding_id})
@@ -26475,12 +26495,12 @@ def test_machinery_maintenance_completion_verifications_are_append_only_and_scop
     assert unfinished_response.status_code == 409
 
     with SessionLocal() as db:
-        with pytest.raises(DBAPIError, match="machinery maintenance verifications are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_maintenance_verifications is append-only"):
             db.execute(text(
                 "UPDATE machinery_maintenance_verifications SET note = 'Changed' WHERE id = :id"
             ), {"id": record["id"]})
         db.rollback()
-        with pytest.raises(DBAPIError, match="machinery maintenance verifications are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_maintenance_verifications is append-only"):
             db.execute(text(
                 "DELETE FROM machinery_maintenance_verifications WHERE id = :id"
             ), {"id": record["id"]})
@@ -27096,12 +27116,12 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
     from sqlalchemy import text
     from sqlalchemy.exc import DBAPIError
     with SessionLocal() as db:
-        with pytest.raises(DBAPIError, match="Machinery repair assignment events are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_repair_assignment_events is append-only"):
             db.execute(text(
                 "UPDATE machinery_repair_assignment_events SET notes = 'Tampered' WHERE id = :id"
             ), {"id": history.json()[0]["id"]})
         db.rollback()
-        with pytest.raises(DBAPIError, match="Machinery repair assignment events are append-only"):
+        with pytest.raises(DBAPIError, match="machinery_repair_assignment_events is append-only"):
             db.execute(text(
                 "DELETE FROM machinery_repair_assignment_events WHERE id = :id"
             ), {"id": history.json()[0]["id"]})
