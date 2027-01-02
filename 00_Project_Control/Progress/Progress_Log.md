@@ -3759,3 +3759,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Compared the audit branch with main. Preserved the current main Development_Workflow.md unchanged and carried the 57 main-only progress-log lines into this branch.
 - No pull request created or updated, no GitHub Actions/CI triggered, and no merge to main performed. Audit and integration review continue.
 
+
+
+## 2 January 2027 — Training attendance final-state guard
+
+- Training attendance now locks the participation row before checking lifecycle state and accepts attendance only for participants still enrolled. This prevents a late attendance entry after a completed/unsuccessful outcome and serialises the check against concurrent participation transitions.
+- Expanded the training API regression to verify that a completed participant cannot receive attendance for a later session.
+- **Validation:** 1 passed in 14.17s; guarded database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; Alembic reported no new upgrade operations; Python compilation and `git diff --check` passed. No migration required.
+- No PR/CI operation or merge was performed.
