@@ -3892,7 +3892,9 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         assert events[0].payload["first_name"] == "Alex"
         assert events[0].payload["last_name"] == "Worker"
         assert events[0].payload["preferred_name"] == "Al"
-        assert events[0].payload["is_active"] is True
+        # Identity creation is not employment; the following period event activates the employee.
+        assert events[0].payload["is_active"] is False
+        assert events[1].payload["is_active"] is True
         assert "middle_name" not in events[0].payload
         assert "PrivateMiddleName" not in str(events[0].payload)
         assert events[1].payload == {"first_name": "Alexander"}
