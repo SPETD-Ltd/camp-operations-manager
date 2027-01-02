@@ -569,7 +569,7 @@ def api_context():
         db.execute(delete(EmployeeOperationalAuthorisation).where(EmployeeOperationalAuthorisation.company_id == company_id))
         delete_guarded(EmployeeCompetencyAssessment, "employee_competency_assessments")
         db.execute(delete(OperationalTaskCompletionReport).where(OperationalTaskCompletionReport.company_id == company_id))
-        db.execute(delete(OperationalTaskProgressUpdate).where(OperationalTaskProgressUpdate.company_id == company_id))
+        delete_guarded(OperationalTaskProgressUpdate, "operational_task_progress_updates")
         db.execute(delete(OperationalTaskDependency).where(OperationalTaskDependency.company_id == company_id))
         db.execute(delete(OperationalTaskContributor).where(OperationalTaskContributor.company_id == company_id))
         delete_guarded(OperationalTaskAssignmentHistory, "operational_task_assignment_history")
