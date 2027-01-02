@@ -12107,7 +12107,7 @@ def test_inventory_receipts_stock_requests_and_location_reorder_thresholds(api_c
             from_location_id=location.id, quantity=Decimal("3"),
             unit="pcs", stock_condition="available",
             stock_request_line_id=request_line.id,
-            reservation_id=uuid.UUID(reservation_id),
+            reservation_id=reservation.id,
         ))
         db.flush()
         issue_tx.status = "posted"
