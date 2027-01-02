@@ -3820,7 +3820,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     # End the onboarding assignment before creating the next scoped assignment.
     initial_assignment_ended = client.post(
         f"/api/v1/employees/{employee_id}/assignments/{initial_assignment_id}/end",
-        json={"end_date": date.today().isoformat()},
+        json={"end_date": (date.today() - timedelta(days=1)).isoformat()},
         headers=headers,
     )
     assert initial_assignment_ended.status_code == 200, initial_assignment_ended.text
@@ -3830,7 +3830,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         json={
             "site_id": str(second_site_id),
             "position_id": str(position_id),
-            "start_date": (date.today() + timedelta(days=1)).isoformat(),
+            "start_date": date.today().isoformat(),
         },
         headers=headers,
     )
@@ -3846,7 +3846,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
 
     ended = client.post(
         f"/api/v1/employees/{employee_id}/assignments/{assignment_id}/end",
-        json={"end_date": (date.today() + timedelta(days=2)).isoformat()},
+        json={"end_date": date.today().isoformat()},
         headers=headers,
     )
     assert ended.status_code == 200, ended.text
@@ -3855,7 +3855,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         f"/api/v1/employees/{employee_id}/employment-periods/close",
         json={
             "status": "resigned",
-            "effective_date": (date.today() + timedelta(days=2)).isoformat(),
+            "effective_date": date.today().isoformat(),
             "reason": "Test employment period closure",
         },
         headers=headers,
@@ -3866,7 +3866,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         json={
             "site_id": str(first_site_id),
             "position_id": str(position_id),
-            "start_date": (date.today() + timedelta(days=3)).isoformat(),
+            "start_date": (date.today() + timedelta(days=1)).isoformat(),
         },
         headers=headers,
     )
