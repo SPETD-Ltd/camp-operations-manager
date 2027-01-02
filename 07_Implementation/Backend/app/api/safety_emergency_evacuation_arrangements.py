@@ -191,9 +191,6 @@ def mark_emergency_evacuation_arrangement_review_required(
 ):
     """Record an evidence-backed loss of verification currency without erasing prior checks."""
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Evacuation-arrangement review timestamp"
-    )
     record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
         SafetyEmergencyEvacuationArrangement.id == arrangement_id,
         SafetyEmergencyEvacuationArrangement.company_id == company_id,
@@ -237,9 +234,6 @@ def retire_emergency_evacuation_arrangement(
 ):
     """Retire an arrangement while retaining its provider and verification history."""
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.retired_at, label="Evacuation-arrangement retirement timestamp"
-    )
     record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
         SafetyEmergencyEvacuationArrangement.id == arrangement_id,
         SafetyEmergencyEvacuationArrangement.company_id == company_id,
@@ -289,9 +283,6 @@ def supersede_emergency_evacuation_arrangement(
 ):
     """Retire an arrangement through an evidenced link to a separately verified replacement."""
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.superseded_at, label="Evacuation-arrangement supersession timestamp"
-    )
     old_record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
         SafetyEmergencyEvacuationArrangement.id == arrangement_id,
         SafetyEmergencyEvacuationArrangement.company_id == company_id,
