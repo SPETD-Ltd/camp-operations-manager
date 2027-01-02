@@ -170,7 +170,7 @@ def _validate_employee(db: Session, company_id: UUID, employee_id: UUID | None):
         select(Employee).where(
             Employee.id == employee_id,
             Employee.company_id == company_id,
-        )
+        ).with_for_update()
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Responsible employee not found.")
