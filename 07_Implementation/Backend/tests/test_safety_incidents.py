@@ -6811,13 +6811,24 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
     blocked = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
 
-    approved = client.post(
+    future_approval = client.post(
         f"{base}/{action_id}/management-approval",
-        params={"approved_at": (now + timedelta(minutes=5)).isoformat()},
+        params={"approved_at": (now + timedelta(minutes=10)).isoformat()},
         headers=api_context["headers"],
     )
+    assert future_approval.status_code == 422, future_approval.text
+
+    approval_started_at = datetime.now(timezone.utc)
+    approved = client.post(
+        f"{base}/{action_id}/management-approval",
+        params={"approved_at": (now + timedelta(minutes=1)).isoformat()},
+        headers=api_context["headers"],
+    )
+    approval_finished_at = datetime.now(timezone.utc)
     assert approved.status_code == 200, approved.text
     assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+    recorded_approval_at = datetime.fromisoformat(approved.json()["management_approved_at"])
+    assert approval_started_at <= recorded_approval_at <= approval_finished_at
 
     resumed = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
     assert resumed.status_code == 200, resumed.text
@@ -6877,21 +6888,47 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert created.json()["targets"][0]["employee_id"] == str(employee_id)
 
     clear_payload = {
-        "cleared_at": (now + timedelta(hours=2)).isoformat(),
+        "cleared_at": (now + timedelta(minutes=2)).isoformat(),
         "clearance_notes": "The work restriction has been reviewed and the required controls verified.",
     }
     blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
 
-    approved = client.post(
+    future_approval = client.post(
         f"{base}/{restriction_id}/management-approval",
-        json={"approved_at": (now + timedelta(hours=1)).isoformat()},
+        json={"approved_at": (now + timedelta(minutes=10)).isoformat()},
         headers=api_context["headers"],
     )
+    assert future_approval.status_code == 422, future_approval.text
+
+    approval_started_at = datetime.now(timezone.utc)
+    approved = client.post(
+        f"{base}/{restriction_id}/management-approval",
+        json={"approved_at": (now + timedelta(minutes=1)).isoformat()},
+        headers=api_context["headers"],
+    )
+    approval_finished_at = datetime.now(timezone.utc)
     assert approved.status_code == 200, approved.text
     assert approved.json()["management_approved_by_user_id"] == api_context["user_id"]
+    recorded_approval_at = datetime.fromisoformat(approved.json()["management_approved_at"])
+    assert approval_started_at <= recorded_approval_at <= approval_finished_at
 
+    future_clearance = client.post(
+        f"{base}/{restriction_id}/clear",
+        json={
+            **clear_payload,
+            "cleared_at": (now + timedelta(minutes=10)).isoformat(),
+        },
+        headers=api_context["headers"],
+    )
+    assert future_clearance.status_code == 422, future_clearance.text
+
+    clearance_started_at = datetime.now(timezone.utc)
     cleared = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
+    clearance_finished_at = datetime.now(timezone.utc)
+    assert cleared.status_code == 200, cleared.text
+    recorded_clearance_at = datetime.fromisoformat(cleared.json()["cleared_at"])
+    assert clearance_started_at <= recorded_clearance_at <= clearance_finished_at
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()["status"] == "cleared"
     assert cleared.json()["cleared_by_user_id"] == api_context["user_id"]
