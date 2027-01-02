@@ -238,6 +238,7 @@ class MachineryDefectLifecycleEventRead(BaseModel):
     company_id: UUID
     defect_id: UUID
     recorded_by_employee_id: UUID | None
+    created_by_user_id: UUID
     previous_status: str
     new_status: str
     recorded_at: datetime
