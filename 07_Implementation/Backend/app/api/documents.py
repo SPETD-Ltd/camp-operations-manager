@@ -626,9 +626,9 @@ def attach_document(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    document = _get_document(db, company_id, document_id, lock=True)
     require_company_permission(db, auth, company_id, "documents.read")
     require_company_permission(db, auth, company_id, "documents.attach")
+    document = _get_document(db, company_id, document_id, lock=True)
     _require_visible_document(db, auth, document)
     if document.status != "active":
         raise HTTPException(
