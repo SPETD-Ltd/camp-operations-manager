@@ -9,7 +9,7 @@ APPEND_ONLY_TABLES = (
     ("sync_outbox_events", "append-only"),
     ("attendance_review_events", "append-only"),
     ("overtime_review_events", "append-only"),
-    ("document_scan_attempts", "immutable"),
+    ("document_scan_attempts", "append-only"),
 )
 
 
