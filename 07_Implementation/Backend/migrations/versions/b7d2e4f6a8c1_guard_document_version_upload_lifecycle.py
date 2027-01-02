@@ -123,6 +123,10 @@ def downgrade() -> None:
         "DROP TRIGGER IF EXISTS trg_document_versions_lifecycle_guard "
         "ON document_versions"
     )
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_ao_document_versions_w "
+        "ON document_versions"
+    )
     op.execute("DROP FUNCTION IF EXISTS campops_guard_document_version_lifecycle()")
     op.execute(
         """
