@@ -807,7 +807,7 @@ def test_close_employment_period_refuses_current_approved_plan_responsibility(
                 _auth(ids["user_id"]),
             )
         assert exc.value.status_code == 409
-        assert "current approved operational plan" in exc.value.detail.lower()
+        assert "current operational plan revision" in exc.value.detail.lower()
         db.rollback()
 
 
