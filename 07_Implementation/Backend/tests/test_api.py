@@ -20997,6 +20997,13 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     assert overlapping_entry.status_code == 409
 
     ended_at = now - timedelta(minutes=30)
+    premature_end = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments/{assignment.json()['id']}/end",
+        headers=headers,
+        json={"unassigned_at": (now - timedelta(minutes=45)).isoformat()},
+    )
+    assert premature_end.status_code == 409, premature_end.text
+
     ended = client.post(
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments/{assignment.json()['id']}/end",
         headers=headers, json={"unassigned_at": ended_at.isoformat()},
