@@ -3767,3 +3767,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Expanded the training API regression to verify that a completed participant cannot receive attendance for a later session.
 - **Validation:** 1 passed in 14.17s; guarded database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; Alembic reported no new upgrade operations; Python compilation and `git diff --check` passed. No migration required.
 - No PR/CI operation or merge was performed.
+
+
+## 2 January 2027 — Historical supervisor-authorisation interval validation
+
+- Supervised-work records now evaluate the supervisor's authorisation event history across the recorded work interval rather than relying only on its current status. A later suspension or withdrawal does not invalidate work completed earlier, while an interval that overlaps a suspension/withdrawal is rejected.
+- The authorisation row is locked during the check. The training API regression covers work before a later suspension, work during the suspended period, and rejection of attendance after a final participation outcome.
+- **Validation:** 1 passed in 10.85s; guarded database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; Alembic reported no new upgrade operations; Python compilation and `git diff --check` passed. No migration required.
+- No PR/CI operation or merge was performed.
