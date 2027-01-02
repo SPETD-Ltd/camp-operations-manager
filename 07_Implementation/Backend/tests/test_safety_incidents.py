@@ -6772,7 +6772,7 @@ def test_safety_hazard_overdue_risk_register_uses_latest_assessment_per_open_haz
 
 
 def _create_independent_safety_approver(api_context):
-    from app.models import AuthSession, AuditLog, CompanyMembership, MembershipRole, User
+    from app.models import AuthSession, CompanyMembership, MembershipRole, User
     from app.security import hash_password
 
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -6822,10 +6822,6 @@ def _delete_independent_safety_approver(approver):
     user_id = uuid.UUID(approver["user_id"])
     membership_id = uuid.UUID(approver["membership_id"])
     with SessionLocal() as db:
-        db.execute(delete(AuditLog).where(
-            AuditLog.actor_user_id == user_id,
-            AuditLog.company_id == uuid.UUID(approver["company_id"]),
-        ))
         db.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
         db.execute(delete(MembershipRole).where(MembershipRole.membership_id == membership_id))
         db.execute(delete(CompanyMembership).where(CompanyMembership.id == membership_id))
