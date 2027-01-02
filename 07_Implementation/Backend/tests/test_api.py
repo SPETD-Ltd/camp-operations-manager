@@ -20013,6 +20013,17 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     )
     assert returned_to_service.status_code == 200, returned_to_service.text
 
+    handover = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+        headers=headers,
+        json={
+            "acknowledged_by_employee_id": inspector_id,
+            "acknowledged_at": datetime.now(timezone.utc).isoformat(),
+            "notes": "Receiving employee independently acknowledged machine custody.",
+        },
+    )
+    assert handover.status_code == 201, handover.text
+
     status_history = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/operational-status/history",
         headers=headers,
@@ -20177,6 +20188,17 @@ def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_a
         },
     )
     assert returned_to_service.status_code == 200, returned_to_service.text
+
+    handover = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+        headers=headers,
+        json={
+            "acknowledged_by_employee_id": inspector_id,
+            "acknowledged_at": datetime.now(timezone.utc).isoformat(),
+            "notes": "Receiving employee independently acknowledged machine custody.",
+        },
+    )
+    assert handover.status_code == 201, handover.text
 
     history = client.get(
         f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
@@ -25967,6 +25989,17 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
         },
     )
     assert returned.status_code == 200, returned.text
+
+    handover = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+        headers=headers,
+        json={
+            "acknowledged_by_employee_id": inspector_id,
+            "acknowledged_at": datetime.now(timezone.utc).isoformat(),
+            "notes": "Receiving employee independently acknowledged machine custody.",
+        },
+    )
+    assert handover.status_code == 201, handover.text
 
     for breakdown_id in breakdown_ids:
         record = client.get(
