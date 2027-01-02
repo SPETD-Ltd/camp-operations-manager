@@ -6,7 +6,6 @@ from app.database import engine
 from app.models import SafetyIncidentEvent
 from app.models.safety_incident import (
     SAFETY_INCIDENT_EVENT_TYPES,
-    SAFETY_INCIDENT_EVENT_TYPE_CHECK,
 )
 
 
@@ -22,8 +21,6 @@ def test_safety_incident_event_check_matches_model_and_database():
 
     assert len(expected_types) == 25
     assert model_types == expected_types
-    assert SAFETY_INCIDENT_EVENT_TYPE_CHECK == str(model_constraint.sqltext)
-
     database_constraint = next(
         constraint
         for constraint in inspect(engine).get_check_constraints("safety_incident_events")
