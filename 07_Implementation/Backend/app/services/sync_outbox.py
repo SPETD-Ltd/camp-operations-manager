@@ -323,7 +323,7 @@ def record_sync_outbox_event(
             or source_change.entity_id != entity_id
             or source_change.operation_type != operation_type
             or source_change.payload != submitted_payload
-            or source_change.origin_user_id != actor_user_id
+            or source_change.actor_user_id != actor_user_id
             or source_change.occurred_at != occurred_at
         ):
             raise ValueError("The outbox event does not match its original device submission.")
