@@ -353,6 +353,12 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 - Added a regression proving that a task cannot be assigned to an employee when a cleared restriction overlapped the planned task period. The focused task/training/restriction batch passed **4 tests in 24.86s** with `DATABASE SAFETY CHECK PASSED`.
 - The new test also exposed an append-only task-progress cascade in isolated fixture teardown. The fixture now disables that trigger only around deletion of the temporary test company's parent tasks, then immediately re-enables it. Production protections are unchanged.
 
+## Document-version upload lifecycle guard
+
+- The strict append-only trigger on `document_versions` conflicted with the real upload workflow, which must move a version through `pending_upload`, `uploading`, `quarantined` and `verified`, with failure/retry transitions. The generic statement-level guard was replaced by a dedicated row-level lifecycle guard. It preserves immutable version identity and original metadata, allows only valid state transitions, permits upload provenance fields to be set during the `uploading` to `quarantined` transition, and continues to reject DELETE and TRUNCATE.
+- `production_database_roles.sql` now revokes table-level UPDATE/DELETE/TRUNCATE on `document_versions` and grants `campops_app` column-level UPDATE only for `mime_type`, `file_size_bytes`, `sha256_checksum`, `upload_status`, `uploaded_at` and `uploaded_by_user_id`. The 57 other protected history tables remain strictly append-only.
+- Updated the document attachment and upload-state tests to follow the actual lifecycle and to assert immutable metadata and terminal verified status. The migration-integrity suite passed **10/10**. The document API selection passed **29/29** after the final state-ledger fixture correction passed independently (**1/1**). No production database was touched.
+
 ## Separate Claude hardening branch reconciliation
 
 - The separate `audit/claude-hardening-2027-01` branch is **53 commits ahead and 392 behind** the current `fix/stock-issue-employment-eligibility-test` branch. It is a divergent historical branch, not a safe merge candidate. No cherry-pick or merge was performed.
