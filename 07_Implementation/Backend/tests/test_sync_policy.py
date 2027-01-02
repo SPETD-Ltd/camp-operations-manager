@@ -20,6 +20,7 @@ from app.models import (
 )
 from app.database import SessionLocal
 from tests.test_api import api_context
+from app.services.sync_delivery_ledger import record_device_delivery
 from app.services.sync_delivery import (
     SyncSerializationContext,
     build_android_delivery_statement,
@@ -1289,6 +1290,29 @@ def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
             None, None, uuid.uuid4(), entity_type
         )
 
+
+
+
+def test_delivery_ledger_entry_point_rejects_android_disabled_policy():
+    company_id = uuid.uuid4()
+    record_id = uuid.uuid4()
+    state = SimpleNamespace(snapshot_required=False, company_id=company_id)
+    event = SimpleNamespace(
+        company_id=company_id,
+        is_tombstone=False,
+        operation_type="update",
+        entity_id=record_id,
+        entity_type="employee",
+    )
+    record = SimpleNamespace(id=record_id, company_id=company_id)
+
+    with pytest.raises(ValueError, match="Android delivery is not enabled"):
+        record_device_delivery(
+            None,
+            state=state,
+            event=event,
+            record=record,
+        )
 
 
 def test_task_policy_is_read_only_and_android_delivery_remains_disabled():
