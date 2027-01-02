@@ -6501,6 +6501,9 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
         assert response.status_code == 200, response.text
         current = response.json()
         assert current["status"] == status_value
+        if minute == 6:
+            assert current["resolved_at"] is None
+            assert current["resolution_notes"] is None
     assert current["resolved_at"] is not None
     assert current["resolution_notes"] == "Hose replaced and area cleaned; safe condition verified."
 
@@ -6520,6 +6523,9 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
             if details.get("new_status") == "under_assessment"
             and details.get("previous_status") == "resolved"
         )
+        assert reopened_details["previous_resolution"]["resolved_at"] == (
+            now + timedelta(minutes=5)
+        ).isoformat()
         assert reopened_details["previous_resolution"]["resolution_notes"] == (
             "Hose replaced and area cleaned; safe condition verified."
         )
