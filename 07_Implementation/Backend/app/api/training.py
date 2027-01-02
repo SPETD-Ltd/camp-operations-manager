@@ -117,7 +117,7 @@ def create_training_programme(
             raise HTTPException(status_code=422, detail="The competency definition is unavailable.")
     if payload.responsible_employee_id is not None:
         responsible_employee = _employee(
-            db, company_id, payload.responsible_employee_id, active=True, lock=True
+            db, company_id, payload.responsible_employee_id, active=False, lock=True
         )
         require_employee_employment_interval(
             db,
