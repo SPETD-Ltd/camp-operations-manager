@@ -30,8 +30,6 @@ from app.models import (
     Project,
     ProjectLocation,
     Site,
-    SafetyOperationalRestriction,
-    SafetyRestrictionTarget,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery import (
@@ -60,6 +58,10 @@ from app.schemas.machinery import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_restrictions import (
+    get_effective_safety_restrictions,
+    get_overlapping_safety_restrictions,
+)
 
 
 router = APIRouter(
@@ -724,38 +726,24 @@ def _valid_operator_authorisations(db, company_id, employee_id, machinery_type, 
 def _require_no_operator_safety_restrictions(
     db, company_id, employee_id, asset_id, machinery_type, at_start, at_end
 ):
-    period_end = at_end or at_start
-    restrictions = db.execute(
-        select(SafetyOperationalRestriction, SafetyRestrictionTarget)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.imposed_at <= period_end,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= at_start),
-            (SafetyOperationalRestriction.scope_code.is_(None))
-            | (SafetyOperationalRestriction.scope_code == machinery_type.code),
+    restrictions = get_overlapping_safety_restrictions(
+        db,
+        company_id,
+        at_start,
+        at_end,
+        target_restriction_types=[
             (
-                (SafetyRestrictionTarget.target_type == "employee")
-                & (SafetyRestrictionTarget.employee_id == employee_id)
-                & SafetyOperationalRestriction.restriction_type.in_(
-                    {"employee_task_restricted", "activity_suspended"}
-                )
-            )
-            | (
-                (SafetyRestrictionTarget.target_type == "machine")
-                & (SafetyRestrictionTarget.machinery_asset_id == asset_id)
-                & (SafetyOperationalRestriction.restriction_type == "machinery_prohibited")
+                "employee",
+                employee_id,
+                {"employee_task_restricted", "activity_suspended"},
             ),
-        )
-        .limit(1)
-    ).first()
-    if restrictions is not None:
+            ("machine", asset_id, {"machinery_prohibited"}),
+        ],
+        scope_code=machinery_type.code,
+        for_update=True,
+        limit=1,
+    )
+    if restrictions:
         raise HTTPException(
             status_code=409,
             detail="An active safety restriction prevents this machinery assignment for the selected employee or machinery.",
@@ -763,27 +751,15 @@ def _require_no_operator_safety_restrictions(
 
 
 def _require_no_project_safety_restrictions(db, company_id, project_id, at):
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.restriction_type == "activity_suspended",
-            SafetyOperationalRestriction.imposed_at <= at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= at),
-            SafetyRestrictionTarget.company_id == company_id,
-            SafetyRestrictionTarget.target_type == "project",
-            SafetyRestrictionTarget.project_id == project_id,
-        )
-        .limit(1)
+    restrictions = get_effective_safety_restrictions(
+        db,
+        company_id,
+        at,
+        targets=[("project", project_id)],
+        restriction_types={"activity_suspended"},
+        limit=1,
     )
-    if restriction is not None:
+    if restrictions:
         raise HTTPException(
             status_code=409,
             detail="An active safety restriction suspends activity on this project; machinery cannot be assigned.",
@@ -791,27 +767,15 @@ def _require_no_project_safety_restrictions(db, company_id, project_id, at):
 
 
 def _require_no_location_safety_restriction(db, company_id, location_id, at):
-    restriction = db.scalar(
-        select(SafetyOperationalRestriction)
-        .join(
-            SafetyRestrictionTarget,
-            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
-            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
-        )
-        .where(
-            SafetyOperationalRestriction.company_id == company_id,
-            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
-            SafetyOperationalRestriction.restriction_type == "location_access_restricted",
-            SafetyOperationalRestriction.imposed_at <= at,
-            (SafetyOperationalRestriction.expires_at.is_(None))
-            | (SafetyOperationalRestriction.expires_at >= at),
-            SafetyRestrictionTarget.company_id == company_id,
-            SafetyRestrictionTarget.target_type == "location",
-            SafetyRestrictionTarget.project_location_id == location_id,
-        )
-        .limit(1)
+    restrictions = get_effective_safety_restrictions(
+        db,
+        company_id,
+        at,
+        targets=[("location", location_id)],
+        restriction_types={"location_access_restricted"},
+        limit=1,
     )
-    if restriction is not None:
+    if restrictions:
         raise HTTPException(
             status_code=409,
             detail="An active safety restriction prohibits machinery access to this location.",
