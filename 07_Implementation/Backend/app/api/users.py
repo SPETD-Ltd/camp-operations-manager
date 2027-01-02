@@ -1,14 +1,13 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import distinct, func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import CompanyMembership, User
-from app.models.auth import MembershipRole, Permission, Role, RolePermission
 from app.models.core import Company
 from app.schemas.users import (
     CompanyUserRead,
@@ -19,7 +18,11 @@ from app.schemas.users import (
 )
 from app.security import CurrentAuth, get_current_auth, hash_password
 from app.services.audit import record_audit_event
-from app.services.membership_admin import active_company_permission_holder_count
+from app.services.membership_admin import (
+    active_company_administrator_count,
+    active_company_permission_holder_count,
+    is_active_company_administrator,
+)
 from app.request_context import get_client_ip
 
 
@@ -287,41 +290,12 @@ def update_company_membership(
             db, company_id, "audit.read"
         )
 
-        administrator_memberships = (
-            select(MembershipRole.membership_id)
-            .join(Role, Role.id == MembershipRole.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .join(
-                CompanyMembership,
-                CompanyMembership.id == MembershipRole.membership_id,
-            )
-            .where(
-                MembershipRole.company_id == company_id,
-                MembershipRole.scope_type == "company",
-                MembershipRole.is_active.is_(True),
-                CompanyMembership.is_active.is_(True),
-                Role.company_id == company_id,
-                Role.is_system_role.is_(False),
-                Permission.code.in_(("users.manage", "roles.manage")),
-            )
-            .group_by(MembershipRole.membership_id)
-            .having(
-                func.count(distinct(Permission.code)) == 2
-            )
-            .subquery()
+        administrator_count = active_company_administrator_count(
+            db, company_id
         )
-
-        administrator_count = db.scalar(
-            select(func.count())
-            .select_from(administrator_memberships)
-        ) or 0
-
-        is_administrator = db.scalar(
-            select(administrator_memberships.c.membership_id).where(
-                administrator_memberships.c.membership_id == membership.id
-            )
-        ) is not None
+        is_administrator = is_active_company_administrator(
+            db, company_id, membership.id
+        )
 
         if is_administrator and administrator_count <= 1:
             raise HTTPException(
