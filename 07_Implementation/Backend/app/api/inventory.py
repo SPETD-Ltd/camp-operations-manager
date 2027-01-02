@@ -2646,6 +2646,11 @@ def create_inventory_stock_return(
         db, auth, company_id, location, "inventory.returns.receive"
     )
 
+    if payload.returned_by_employee_id == payload.received_by_employee_id:
+        raise HTTPException(
+            status_code=422,
+            detail="The returning and receiving employees must be different people.",
+        )
     _require_inventory_employees_on_date(
         db,
         company_id,
