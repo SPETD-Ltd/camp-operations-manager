@@ -549,3 +549,43 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - The separate `feat/replica-encrypted-backup-restore-staging` branch still publishes the staged restore with `os.link(..., follow_symlinks=False)` and wraps generic failures with `from None`. CLAUDE-015 therefore remains open for restore publication. A filesystem without hard-link support can still fail with an unhelpful generic error.
 - No replica branch was merged or modified. Complete the dedicated replica/backup audit before integrating this track; inspect the later directory-anchoring and rollback branches together rather than applying a one-file fix in isolation.
 - The backup-hardening branch explicitly requires a POSIX installation lock and imports `fcntl`. That is consistent with Claude's Windows release-gate concern, not with DEC-083's confirmed Windows desktop target. Windows remains a release gate for the replica engine until its locking, filesystem-permission and key-store adapters and Windows tests are complete.
+
+
+## CLAUDE-017 deeper source inventory — 2 January 2027
+
+A read-only inspection of the current audit branch confirms 29 calls to `date.today()` across 12 backend application/schema files. These are not all defects by definition: several are intentional defaults for date-only business rules. They are, however, dependent on the host process's local timezone and should be classified and migrated consistently once the authoritative operating-timezone rule is decided.
+
+Verified current-branch locations:
+
+| File | Occurrences | Relevant behaviour |
+|---|---:|---|
+| `app/api/project_teams.py` | 4 | Current team membership, effective appointment and future-start checks |
+| `app/api/organisation.py` | 2 | Current site and department assignment scope |
+| `app/api/project_handovers.py` | 2 | Handover date validation and finalisation eligibility |
+| `app/schemas/employee_experience.py` | 1 | Reject future experience dates |
+| `app/api/project_locations.py` | 2 | Current location assignment scope and history default |
+| `app/api/inventory.py` | 3 | Current appointment and Team Clerk eligibility |
+| `app/api/project_relationships.py` | 2 | Current relationship scope and history defaults |
+| `app/api/operational_plans.py` | 1 | Default planned start date |
+| `app/api/employee_authorisations.py` | 2 | Effective authorisation status and current-date calculations |
+| `app/api/operational_tasks.py` | 2 | Default task dates and assignment validation |
+| `app/api/employee_qualifications.py` | 1 | Qualification validity status |
+| `app/api/operational_plan_structure.py` | 7 | Default plan/revision start dates during create/update/merge paths |
+
+The highest operational priority is not a mechanical replacement of every call. First define whether the company has one authoritative operating timezone or whether each camp/site has its own. Then introduce one shared business-date provider, inject it into request/service logic where practical, and test date boundaries immediately before/after midnight in the selected timezone. Keep UTC-aware timestamps for event instants; do not confuse those with local business dates. Database-side `CURRENT_DATE` use must be reviewed against the same rule before any blanket change.
+
+No code changes have been made for CLAUDE-017. The operating timezone is still an explicit policy decision under Q-ARC-010.
+
+## Follow-up regression strengthening — CLAUDE-016
+
+- Strengthened the hazard reopening regression to assert that the current `resolved_at` and `resolution_notes` are cleared immediately when the hazard returns to `under_assessment`.
+- The test now also asserts that the original resolution timestamp, as well as its notes, is retained in the reopening audit event.
+- Test-only commit: `e899516efcf57aeaddb852a6b90348b0212e121c`.
+- PostgreSQL execution is still pending; this is source-level test review, not a passing test result.
+
+## Rehire pay-rate continuity — implementation boundary
+
+- Confirmed the current `EmployeePayRate` schema is effective-dated by company, employee and position, but does not reference an `employment_period_id`.
+- `resolve_pay_rate` selects the employee override by work date and position, then falls back to the position rate. It does not itself constrain the employee override to an employment period.
+- The compensation endpoints reject new employee rates for inactive employees, but an existing effective-dated rate can span an employment gap unless it is explicitly ended. The attendance/payroll path has separate employment validation; that does not resolve the business rule for a rate's validity after rehire.
+- DEC-027 confirms effective-dated rates and historical payroll reproducibility, but does not decide whether an employee-specific rate automatically carries across a later rehire period. Q-PAY-006 therefore remains open. Do not add an employment-period FK or auto-copy/end rates until that policy is confirmed.
