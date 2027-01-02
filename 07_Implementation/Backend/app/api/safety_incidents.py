@@ -239,12 +239,6 @@ def create_safety_incident(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.reported_at, label="Incident report timestamp"
-    )
-    require_safety_event_time_not_future(
-        payload.occurred_at, label="Incident occurrence timestamp"
-    )
     employee_ids = {payload.reported_by_employee_id}
     if payload.assigned_to_employee_id is not None:
         employee_ids.add(payload.assigned_to_employee_id)
@@ -652,9 +646,6 @@ def assign_safety_incident(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Incident assignment timestamp"
-    )
     incident = db.scalar(
         select(SafetyIncident)
         .where(
@@ -740,9 +731,6 @@ def record_safety_incident_evacuation_activation(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Evacuation activation timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(
         SafetyIncident.id == incident_id,
         SafetyIncident.company_id == company_id,
@@ -815,9 +803,6 @@ def record_safety_incident_emergency_action(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.action_at, label="Emergency action timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(
         SafetyIncident.id == incident_id,
         SafetyIncident.company_id == company_id,
@@ -894,9 +879,6 @@ def record_safety_incident_emergency_contact_notification(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.notified_at, label="Emergency contact notification timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(
         SafetyIncident.id == incident_id,
         SafetyIncident.company_id == company_id,
@@ -999,9 +981,6 @@ def transition_safety_incident(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Incident transition timestamp"
-    )
     incident = db.scalar(
         select(SafetyIncident)
         .where(
@@ -1152,9 +1131,6 @@ def create_safety_incident_action(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Corrective-action creation timestamp"
-    )
     incident = db.scalar(
         select(SafetyIncident).where(
             SafetyIncident.id == incident_id,
@@ -1253,9 +1229,6 @@ def create_safety_incident_action_progress(
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.progress_at, label="Corrective-action progress timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(
         SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
     ).with_for_update())
@@ -1357,9 +1330,10 @@ def transition_safety_incident_action(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Corrective-action transition timestamp"
-    )
+    if payload.new_status == "completed":
+        require_safety_event_time_not_future(
+            payload.event_at, label="Corrective-action completion timestamp"
+        )
     incident = db.scalar(
         select(SafetyIncident).where(
             SafetyIncident.id == incident_id,
@@ -1443,9 +1417,6 @@ def reassign_safety_incident_action(
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Corrective-action assignment timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(
         SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
     ).with_for_update())
@@ -1543,9 +1514,6 @@ def revise_safety_incident_action_due_date(
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.revised_at, label="Corrective-action due-date revision timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(
         SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
     ).with_for_update())
@@ -1728,13 +1696,6 @@ def create_safety_incident_finding(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Investigation finding timestamp"
-    )
-    if payload.observed_at is not None:
-        require_safety_event_time_not_future(
-            payload.observed_at, label="Investigation observation timestamp"
-        )
     incident = db.scalar(
         select(SafetyIncident).where(
             SafetyIncident.id == incident_id,
@@ -1930,9 +1891,6 @@ def supersede_safety_incident_finding(
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Investigation finding supersession timestamp"
-    )
     incident = db.scalar(select(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id).with_for_update())
     if incident is None:
         raise HTTPException(status_code=404, detail="Safety incident not found.")
@@ -2306,9 +2264,6 @@ def create_safety_hazard(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.reported_at, label="Hazard report timestamp"
-    )
     employee_ids = {payload.reported_by_employee_id}
     if payload.assigned_to_employee_id is not None:
         employee_ids.add(payload.assigned_to_employee_id)
@@ -2407,9 +2362,6 @@ def transition_safety_hazard(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Hazard transition timestamp"
-    )
     hazard = _hazard_or_404(db, company_id, hazard_id, lock=True)
     allowed = {
         "reported": {"acknowledged", "immediate_action", "under_assessment"},
@@ -2484,9 +2436,6 @@ def change_safety_hazard_status(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    require_safety_event_time_not_future(
-        payload.event_at, label="Hazard status-change timestamp"
-    )
     hazard = _hazard_or_404(db, company_id, hazard_id)
     allowed = {
         "reported": {"acknowledged", "immediate_action", "under_assessment"},
