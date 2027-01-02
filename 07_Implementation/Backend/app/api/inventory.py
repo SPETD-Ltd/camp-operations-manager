@@ -140,25 +140,54 @@ from app.services.employment_eligibility import require_employee_employment_on
 router = APIRouter(tags=["Inventory"])
 
 
-def _active_stock_issue_recipient(db: Session, company_id: UUID, employee_id: UUID):
-    """Lock the receiving employee so tool custody cannot race employment closure."""
+def _require_inventory_employee_on_date(
+    db: Session,
+    company_id: UUID,
+    employee_id: UUID,
+    effective_date: date,
+    *,
+    detail: str,
+) -> Employee:
     employee = db.scalar(
         select(Employee).where(
             Employee.id == employee_id,
             Employee.company_id == company_id,
-            Employee.is_active.is_(True),
         ).with_for_update()
     )
     if employee is None:
-        raise HTTPException(
-            status_code=422,
-            detail="The receiving employee is not active in this company.",
-        )
+        raise HTTPException(status_code=422, detail=detail)
     require_employee_employment_on(
-        db, employee, date.today(),
-        detail="The receiving employee must be employed today to take custody of company stock or tools.",
+        db, employee, effective_date, detail=detail
     )
     return employee
+
+
+def _require_inventory_employees_on_date(
+    db: Session,
+    company_id: UUID,
+    employee_ids: list[UUID],
+    effective_date: date,
+    *,
+    detail: str,
+) -> dict[UUID, Employee]:
+    unique_ids = set(employee_ids)
+    employees = db.scalars(
+        select(Employee)
+        .where(
+            Employee.company_id == company_id,
+            Employee.id.in_(unique_ids),
+        )
+        .order_by(Employee.id)
+        .with_for_update()
+    ).all()
+    employees_by_id = {employee.id: employee for employee in employees}
+    if len(employees_by_id) != len(unique_ids):
+        raise HTTPException(status_code=422, detail=detail)
+    for employee in employees_by_id.values():
+        require_employee_employment_on(
+            db, employee, effective_date, detail=detail
+        )
+    return employees_by_id
 
 
 def _audit(db, auth, request, company_id, action, entity_type, entity_id, details):
@@ -1229,15 +1258,13 @@ def resolve_inventory_tool_missing_investigation(
         raise HTTPException(status_code=409, detail="The tool's last-known project custody changed; this investigation cannot resolve against a different custody record.")
 
     if payload.outcome == "recovered":
-        found_by = db.scalar(select(Employee).where(
-            Employee.id == payload.found_by_employee_id,
-            Employee.company_id == company_id,
-            Employee.is_active.is_(True),
-        ))
-        if found_by is None:
-            raise HTTPException(status_code=422, detail="The employee who found the tool must be active and belong to this company.")
-
-    now = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
+        found_by = _require_inventory_employee_on_date(
+            db, company_id, payload.found_by_employee_id, now.date(),
+            detail="The employee who found the tool must be employed on the investigation resolution date.",
+        )
+    else:
+        now = datetime.now(timezone.utc)
     investigation.status = payload.outcome
     investigation.resolved_at = now
     investigation.resolved_by_user_id = auth.user.id
@@ -1557,6 +1584,10 @@ def create_inventory_goods_receipt(
     if location is None:
         raise HTTPException(status_code=404, detail="Active stock location not found.")
     _require_inventory_location_permission(db, auth, company_id, location, "inventory.receipts.receive")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.received_by_employee_id, payload.received_at.date(),
+        detail="The receiving employee must be employed on the goods receipt date.",
+    )
     receipt = InventoryGoodsReceipt(
         company_id=company_id,
         receipt_code=payload.receipt_code,
@@ -1762,6 +1793,10 @@ def create_inventory_stock_request(
         require_project_permission(db, auth, company_id, payload.project_id, "inventory.requests.create")
     else:
         require_company_permission(db, auth, company_id, "inventory.requests.create")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.requested_by_employee_id, payload.requested_at.date(),
+        detail="The requesting employee must be employed on the stock request date.",
+    )
     stock_request = InventoryStockRequest(
         company_id=company_id,
         request_code=payload.request_code,
@@ -1992,8 +2027,9 @@ def create_inventory_stock_issue(
     if len(request_lines_by_id) != len(payload.lines):
         raise HTTPException(status_code=422, detail="Every issue line must refer to a line on this approved request.")
 
-    employee = _active_stock_issue_recipient(
-        db, company_id, payload.issued_to_employee_id
+    employee = _require_inventory_employee_on_date(
+        db, company_id, payload.issued_to_employee_id, payload.issued_at.date(),
+        detail="The receiving employee must be employed on the stock issue date.",
     )
 
     now = datetime.now(timezone.utc)
@@ -2610,22 +2646,13 @@ def create_inventory_stock_return(
         db, auth, company_id, location, "inventory.returns.receive"
     )
 
-    active_employees = db.execute(
-        text("""
-            SELECT count(*)
-            FROM employees
-            WHERE company_id=:company_id
-              AND id IN (:returner_id, :receiver_id)
-              AND is_active IS TRUE
-        """),
-        {
-            "company_id": company_id,
-            "returner_id": payload.returned_by_employee_id,
-            "receiver_id": payload.received_by_employee_id,
-        },
-    ).scalar_one()
-    if active_employees != 2:
-        raise HTTPException(status_code=422, detail="Returning and receiving employees must both be active in this company.")
+    _require_inventory_employees_on_date(
+        db,
+        company_id,
+        [payload.returned_by_employee_id, payload.received_by_employee_id],
+        payload.returned_at.date(),
+        detail="Returning and receiving employees must both be employed on the stock return date.",
+    )
 
     return_id = uuid4()
     transaction = InventoryStockTransaction(
@@ -3318,12 +3345,10 @@ def dispatch_inventory_stock_transfer(
     if source is None:
         raise HTTPException(status_code=409, detail="Transfer source location no longer exists.")
     _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.dispatch")
-    employee_count = db.execute(text("""
-        SELECT count(*) FROM employees
-        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
-    """), {"company_id": company_id, "employee_id": payload.dispatched_by_employee_id}).scalar_one()
-    if employee_count != 1:
-        raise HTTPException(status_code=422, detail="Dispatching employee must be active in this company.")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.dispatched_by_employee_id, payload.dispatched_at.date(),
+        detail="The dispatching employee must be employed on the stock transfer dispatch date.",
+    )
 
     lines = db.scalars(select(InventoryStockTransferLine).where(
         InventoryStockTransferLine.company_id == company_id,
@@ -3425,12 +3450,10 @@ def receive_inventory_stock_transfer(
     if destination is None:
         raise HTTPException(status_code=409, detail="Transfer destination is not active.")
     _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.receive")
-    employee_count = db.execute(text("""
-        SELECT count(*) FROM employees
-        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
-    """), {"company_id": company_id, "employee_id": payload.received_by_employee_id}).scalar_one()
-    if employee_count != 1:
-        raise HTTPException(status_code=422, detail="Receiving employee must be active in this company.")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.received_by_employee_id, payload.received_at.date(),
+        detail="The receiving employee must be employed on the stock transfer receipt date.",
+    )
 
     receipt_id = uuid4()
     transaction = InventoryStockTransaction(
@@ -3676,12 +3699,10 @@ def create_inventory_stock_count(
     if location is None:
         raise HTTPException(status_code=404, detail="Active stock count location not found.")
     _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.create")
-    employee_count = db.execute(text("""
-        SELECT count(*) FROM employees
-        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
-    """), {"company_id": company_id, "employee_id": payload.counted_by_employee_id}).scalar_one()
-    if employee_count != 1:
-        raise HTTPException(status_code=422, detail="Counting employee must be active in this company.")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.counted_by_employee_id, payload.counted_at.date(),
+        detail="The counting employee must be employed on the stock count date.",
+    )
 
     count = InventoryStockCount(
         company_id=company_id,
@@ -4158,12 +4179,10 @@ def create_inventory_stock_adjustment(
     if location is None:
         raise HTTPException(status_code=404, detail="Active stock adjustment location not found.")
     _require_inventory_location_permission(db, auth, company_id, location, "inventory.adjustments.create")
-    employee_count = db.execute(text("""
-        SELECT count(*) FROM employees
-        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
-    """), {"company_id": company_id, "employee_id": payload.requested_by_employee_id}).scalar_one()
-    if employee_count != 1:
-        raise HTTPException(status_code=422, detail="Requesting employee must be active in this company.")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.requested_by_employee_id, payload.adjusted_at.date(),
+        detail="The requesting employee must be employed on the stock adjustment date.",
+    )
 
     adjustment = InventoryStockAdjustment(
         company_id=company_id,
@@ -4815,12 +4834,10 @@ def create_inventory_stock_transfer_discrepancy(
     if destination is None:
         raise HTTPException(status_code=404, detail="Transfer destination location not found.")
     _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.discrepancy.report")
-    employee_count = db.execute(text("""
-        SELECT count(*) FROM employees
-        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
-    """), {"company_id": company_id, "employee_id": payload.reported_by_employee_id}).scalar_one()
-    if employee_count != 1:
-        raise HTTPException(status_code=422, detail="Reporting employee must be active in this company.")
+    _require_inventory_employee_on_date(
+        db, company_id, payload.reported_by_employee_id, payload.reported_at.date(),
+        detail="The reporting employee must be employed on the stock discrepancy date.",
+    )
 
     discrepancy = InventoryStockTransferDiscrepancy(
         company_id=company_id,
