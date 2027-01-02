@@ -165,3 +165,30 @@ def test_documented_append_only_histories_have_update_delete_and_truncate_guards
 
     assert set(guards) == set(tables)
     assert all(row_guard and truncate_guard for row_guard, truncate_guard in guards.values())
+
+
+def test_production_runtime_role_is_read_insert_only_for_append_only_histories():
+    backend_root = Path(__file__).resolve().parents[1]
+    role_script = (backend_root / "scripts" / "production_database_roles.sql").read_text()
+    tables = (
+        "machinery_lifecycle_events",
+        "machinery_location_events",
+        "machinery_operational_status_events",
+        "machinery_maintenance_labour_entries",
+        "machinery_meter_readings",
+        "machinery_repair_progress_events",
+        "employee_authorisation_events",
+        "employee_competency_assessments",
+        "employee_experience_events",
+        "employee_qualification_events",
+        "operational_task_assignment_history",
+        "operational_task_status_history",
+        "project_priority_history",
+        "project_status_history",
+        "training_participation_events",
+        "training_programme_events",
+    )
+
+    assert "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app" in role_script
+    assert "GRANT SELECT, INSERT ON TABLE public.%I TO campops_app" in role_script
+    assert all(f"'{table}'" in role_script for table in tables)
