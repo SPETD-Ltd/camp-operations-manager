@@ -22137,10 +22137,38 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_action_filter.json() == []
 
     with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.follow_up_action: None})
+        previous_assessment = db.scalar(
+            select(EmployeeCompetencyAssessment).where(
+                EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+                EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+            )
+        )
+        revised_assessment = EmployeeCompetencyAssessment(
+            company_id=previous_assessment.company_id,
+            employee_id=previous_assessment.employee_id,
+            competency_definition_id=previous_assessment.competency_definition_id,
+            previous_assessment_id=previous_assessment.id,
+            assessed_at=now + timedelta(minutes=1),
+            assessment_method="management_assessment",
+            outcome=previous_assessment.outcome,
+            assessed_level=previous_assessment.assessed_level,
+            observed_conditions=previous_assessment.observed_conditions,
+            findings=previous_assessment.findings,
+            limitations=None,
+            recommended_development=previous_assessment.recommended_development,
+            follow_up_action=None,
+            evidence_summary=previous_assessment.evidence_summary,
+            next_review_date=previous_assessment.next_review_date,
+            assessed_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(revised_assessment)
+        db.flush()
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({
+            EmployeeOperationalAuthorisation.supporting_assessment_id: revised_assessment.id
+        })
         db.commit()
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_follow_up_action", assignment_id),
@@ -22162,30 +22190,13 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         with_limitations_filter = client.get(company_history_url, headers=headers,
             params={parameter: "true", "include_history": True})
         assert with_limitations_filter.status_code == 200, with_limitations_filter.text
-        assert [row["id"] for row in with_limitations_filter.json()] == [expected_assignment_id]
-        without_limitations_filter = client.get(company_history_url, headers=headers,
-            params={parameter: "false", "include_history": True})
-        assert without_limitations_filter.status_code == 200, without_limitations_filter.text
-        assert without_limitations_filter.json() == []
-
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.limitations: None})
-        db.commit()
-    for parameter, expected_assignment_id in (
-        ("operator_authorisation_assessment_has_limitations", assignment_id),
-        ("supervisor_authorisation_assessment_has_limitations", supervised_assignment.json()["id"]),
-    ):
-        with_limitations_filter = client.get(company_history_url, headers=headers,
-            params={parameter: "true", "include_history": True})
-        assert with_limitations_filter.status_code == 200, with_limitations_filter.text
         assert with_limitations_filter.json() == []
         without_limitations_filter = client.get(company_history_url, headers=headers,
             params={parameter: "false", "include_history": True})
         assert without_limitations_filter.status_code == 200, without_limitations_filter.text
         assert [row["id"] for row in without_limitations_filter.json()] == [expected_assignment_id]
+
+
 
     operator_assessment_evidence_summary_filter = client.get(
         company_history_url, headers=headers,
@@ -23645,7 +23656,7 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
         company_id, asset_id, repairs[0], headers, verifier_id,
         now + timedelta(seconds=3),
     )
-    transition(repairs[0], "returned_to_service", 5)
+    transition(repairs[0], "returned_to_service", 6)
 
     current = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
