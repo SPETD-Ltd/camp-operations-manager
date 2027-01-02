@@ -51,6 +51,14 @@ APPEND_ONLY_TABLES = (
     "machinery_maintenance_findings",
     "machinery_repair_part_dispositions",
     "machinery_repair_labour_entries",
+    "document_versions",
+    "project_management_decisions",
+    "reference_data_item_versions",
+    "machinery_inspection_checklist_templates",
+    "machinery_meter_reading_corrections",
+    "machinery_external_service_records",
+    "safety_emergency_evacuation_arrangement_supersessions",
+    "safety_emergency_response_procedure_supersessions",
 )
 
 
