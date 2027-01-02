@@ -149,7 +149,7 @@ def create_project_team_appointment(
         select(Employee).where(
             Employee.id == payload.employee_id,
             Employee.company_id == company_id,
-        )
+        ).with_for_update()
     )
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found.")
