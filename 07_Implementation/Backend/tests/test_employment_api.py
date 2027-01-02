@@ -50,6 +50,10 @@ from app.models import (
     Site,
     User,
 )
+from app.services.employment_eligibility import (
+    employee_is_employed_for_interval,
+    employee_is_employed_on,
+)
 from app.schemas.employment import (
     EmploymentStatusClose,
     EmploymentStatusEventHistoryRead,
@@ -1326,3 +1330,61 @@ def test_employment_history_requires_dedicated_read_permission(
                 ids["employee_id"], 100, 0, db, _auth(ids["user_id"])
             )
         assert exc.value.status_code == 403
+
+
+def test_employment_eligibility_uses_inclusive_period_dates(employment_case):
+    ids = employment_case
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        assert employee_is_employed_on(db, employee, date(2019, 12, 31)) is False
+        assert employee_is_employed_on(db, employee, date(2020, 1, 1)) is True
+        assert employee_is_employed_for_interval(
+            db, employee, date(2020, 1, 1), date(2020, 1, 2)
+        ) is True
+
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        period.end_date = date(2026, 12, 31)
+        period.status = "resigned"
+        period.status_changed_at = datetime.now(timezone.utc)
+        period.status_changed_by_user_id = ids["user_id"]
+        period.status_reason = "Test-only historical closure"
+        employee.is_active = False
+        db.flush()
+
+        assert employee_is_employed_on(db, employee, date(2026, 12, 31)) is True
+        assert employee_is_employed_on(db, employee, date(2027, 1, 1)) is False
+        assert employee_is_employed_for_interval(
+            db, employee, date(2026, 12, 30), date(2026, 12, 31)
+        ) is True
+        assert employee_is_employed_for_interval(
+            db, employee, date(2026, 12, 30), date(2027, 1, 1)
+        ) is False
+        db.rollback()
+
+
+def test_unperioded_legacy_employee_fallback_does_not_infer_future_employment(
+    employment_case,
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        legacy_employee = Employee(
+            company_id=ids["company_id"],
+            employee_number=f"LEG-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Legacy",
+            last_name="Employee",
+            is_active=True,
+        )
+        db.add(legacy_employee)
+        db.flush()
+
+        assert employee_is_employed_on(db, legacy_employee, date.today()) is True
+        assert employee_is_employed_on(
+            db, legacy_employee, date.today() + timedelta(days=1)
+        ) is False
+        assert employee_is_employed_for_interval(
+            db, legacy_employee, date.today(), None
+        ) is True
+        assert employee_is_employed_for_interval(
+            db, legacy_employee, date.today() + timedelta(days=1), None
+        ) is False
+        db.rollback()
