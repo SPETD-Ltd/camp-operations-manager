@@ -2762,7 +2762,11 @@ def approve_safety_stop_work_resumption(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    approved_at = datetime.now(timezone.utc)
+    if "approved_at" in request.query_params:
+        raise HTTPException(
+            status_code=422,
+            detail="Management approval time is recorded by the server.",
+        )
     action = db.scalar(select(SafetyStopWorkAction).where(
         SafetyStopWorkAction.id == action_id,
         SafetyStopWorkAction.company_id == company_id,
@@ -2771,6 +2775,7 @@ def approve_safety_stop_work_resumption(
         raise HTTPException(status_code=404, detail="Stop-work action not found.")
     if action.status not in {"active", "review_pending"} or not action.management_approval_required:
         raise HTTPException(status_code=409, detail="This stop-work action is not awaiting management approval.")
+    approved_at = datetime.now(timezone.utc)
     if approved_at < action.stopped_at:
         raise HTTPException(status_code=422, detail="Management approval cannot predate the stop-work action.")
     action.management_approved_by_user_id = auth.user.id
