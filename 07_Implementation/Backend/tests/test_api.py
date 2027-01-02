@@ -496,7 +496,7 @@ def api_context():
         db.execute(text("DELETE FROM safety_hazard_assignment_events WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(text("ALTER TABLE safety_hazard_assignment_events ENABLE TRIGGER USER"))
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id))
-        db.execute(delete(MachineryMeterReadingCorrection).where(MachineryMeterReadingCorrection.company_id == company_id))
+        delete_guarded(MachineryMeterReadingCorrection, "machinery_meter_reading_corrections")
         delete_guarded(MachineryMeterReading, "machinery_meter_readings")
         delete_guarded(MachineryLifecycleEvent, "machinery_lifecycle_events")
         db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
