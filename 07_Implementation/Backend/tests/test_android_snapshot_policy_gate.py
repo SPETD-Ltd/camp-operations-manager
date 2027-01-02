@@ -39,21 +39,8 @@ def test_android_snapshot_routes_fail_closed_until_an_entity_policy_is_enabled(
     disabled = client.post(snapshot_url, headers=headers)
     assert disabled.status_code == 403, disabled.text
 
-    supported_scope_kinds = {
-        "employee",
-        "project",
-        "task",
-        "task_status_history",
-        "task_dependency",
-        "task_contributor",
-        "task_assignment_history",
-        "task_workforce_requirement",
-    }
-    entity_type, original_policy = next(
-        (entity_type, policy)
-        for entity_type, policy in SYNC_ENTITY_POLICIES.items()
-        if policy.scope_kind in supported_scope_kinds
-    )
+    entity_type = "project"
+    original_policy = SYNC_ENTITY_POLICIES[entity_type]
     monkeypatch.setitem(
         SYNC_ENTITY_POLICIES,
         entity_type,
