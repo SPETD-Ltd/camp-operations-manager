@@ -1330,3 +1330,8 @@ A task progress update cannot be recorded while an effective project-targeted `a
 ## Safety restriction interlock for task progress and accountable employees
 
 Recording a progress update must revalidate the task's accountable employee against effective safety restrictions at the server-recorded reporting time. An active or review-pending, company-scoped `employee_task_restricted` restriction targeting the task's accountable employee prevents the progress update, even when a different unrestricted employee is named as the reporter. The check is performed before allocating the update number or writing the progress record, audit event or sync event. Historical progress records remain readable. This is separate from the reporter-attribution restriction and the project-suspension interlock.
+
+
+## Planned task safety-restriction interval validation — 2 January 2027
+
+Task assignment evaluates employee and project safety restrictions over the task's planned start-to-completion interval, rather than checking only whether a restriction is active at the moment the assignment is entered. Cleared and expired restrictions still prevent an assignment when their effective interval overlapped the planned task period; restrictions cleared or expired before the task begins do not. Starting work continues to perform a point-in-time safety check at the actual start of work.
