@@ -406,6 +406,7 @@ def company_boundary_context():
         # Project creation records append-only status history. Remove only
         # this fixture's history while bypassing its guard for test cleanup.
         db.execute(text("ALTER TABLE project_status_history DISABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_priority_history DISABLE TRIGGER USER"))
         db.execute(
             text(
                 "DELETE FROM project_status_history "
@@ -418,10 +419,21 @@ def company_boundary_context():
         )
         # Keep the append-only guard disabled through the parent delete as
         # PostgreSQL may invoke the child-table trigger during FK cascades.
+        db.execute(
+            text(
+                "DELETE FROM project_priority_history "
+                "WHERE project_id IN (:project_a, :project_b)"
+            ),
+            {
+                "project_a": ids["project_a"],
+                "project_b": ids["project_b"],
+            },
+        )
         db.execute(delete(Project).where(
             Project.id.in_([ids["project_a"], ids["project_b"]])
         ))
         db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_priority_history ENABLE TRIGGER USER"))
         db.execute(delete(Department).where(
             Department.id.in_([
                 ids["department_a"], ids["department_b"]
@@ -1230,5 +1242,10 @@ def test_sync_project_scope_filters_in_database_and_requires_delivery_gate(
             delete(MembershipRole).where(MembershipRole.role_id == gate_role.id)
         )
         db.delete(gate_role)
+        db.execute(text("ALTER TABLE project_status_history DISABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_priority_history DISABLE TRIGGER USER"))
         db.delete(other_project)
+        db.flush()
+        db.execute(text("ALTER TABLE project_status_history ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE project_priority_history ENABLE TRIGGER USER"))
         db.commit()
