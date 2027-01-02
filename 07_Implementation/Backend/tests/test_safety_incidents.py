@@ -936,7 +936,7 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
     response = client.post(url, json={
         "replacement_finding_id": finding_ids[1],
         "reason": "Additional inspection evidence corrected the earlier observation.",
-        "event_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "event_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat(),
         "details": "Earlier finding superseded by the later recorded finding."
     }, headers=api_context["headers"])
     assert response.status_code == 201, response.text
@@ -947,7 +947,7 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
     assert len(listed.json()) == 1
     duplicate = client.post(url, json={
         "replacement_finding_id": finding_ids[1], "reason": "Duplicate supersession attempt.",
-        "event_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "details": "Must be rejected."
+        "event_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat(), "details": "Must be rejected."
     }, headers=api_context["headers"])
     assert duplicate.status_code == 409, duplicate.text
     with SessionLocal() as db:
