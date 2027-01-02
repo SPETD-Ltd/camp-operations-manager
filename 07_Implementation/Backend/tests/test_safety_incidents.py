@@ -426,7 +426,7 @@ def test_safety_incident_api_creates_scoped_record_and_initial_timeline(api_cont
 def test_safety_incident_lifecycle_requires_valid_order_and_resolution_evidence(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=15)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id, company_id=company_id,
@@ -903,7 +903,7 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
 def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=15)
     with SessionLocal() as db:
         db.add(Employee(id=employee_id, company_id=company_id,
             employee_number=f"SUP-{uuid.uuid4().hex[:10].upper()}",
@@ -6448,7 +6448,7 @@ def test_safety_hazard_reporting_api_is_company_scoped_and_supports_filtered_reg
 def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=15)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id, company_id=company_id,
@@ -6521,7 +6521,7 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
 def test_safety_hazard_status_lifecycle_requires_valid_transitions_and_resolution_evidence(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=15)
     with SessionLocal() as db:
         db.add(Employee(
             id=employee_id,
