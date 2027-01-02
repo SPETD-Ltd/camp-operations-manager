@@ -88,7 +88,10 @@ from app.schemas.safety_incident import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.employment_eligibility import require_employee_employment_on, require_employee_employment_interval
+from app.services.employment_eligibility import (
+    require_employee_employment_interval,
+    require_employee_employment_on,
+)
 from app.request_context import get_client_ip
 
 
