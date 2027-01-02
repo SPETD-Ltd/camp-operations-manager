@@ -6810,9 +6810,15 @@ def test_safety_stop_work_action_requires_management_approval_before_resumption(
     blocked = client.post(f"{base}/{action_id}/resume", json=resume_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
 
-    approved = client.post(
+    rejected_timestamp = client.post(
         f"{base}/{action_id}/management-approval",
         params={"approved_at": (now + timedelta(minutes=5)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert rejected_timestamp.status_code == 422, rejected_timestamp.text
+
+    approved = client.post(
+        f"{base}/{action_id}/management-approval",
         headers=api_context["headers"],
     )
     assert approved.status_code == 200, approved.text
@@ -6875,16 +6881,33 @@ def test_safety_operational_restriction_requires_management_approval_before_clea
     assert created.json()["status"] == "active"
     assert created.json()["targets"][0]["employee_id"] == str(employee_id)
 
-    clear_payload = {
+    claimed_clearance = {
         "cleared_at": (now + timedelta(hours=2)).isoformat(),
+        "clearance_notes": "The work restriction has been reviewed and the required controls verified.",
+    }
+    rejected_clearance_time = client.post(
+        f"{base}/{restriction_id}/clear",
+        json=claimed_clearance,
+        headers=api_context["headers"],
+    )
+    assert rejected_clearance_time.status_code == 422, rejected_clearance_time.text
+
+    clear_payload = {
         "clearance_notes": "The work restriction has been reviewed and the required controls verified.",
     }
     blocked = client.post(f"{base}/{restriction_id}/clear", json=clear_payload, headers=api_context["headers"])
     assert blocked.status_code == 409, blocked.text
 
-    approved = client.post(
+    rejected_approval_time = client.post(
         f"{base}/{restriction_id}/management-approval",
         json={"approved_at": (now + timedelta(hours=1)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert rejected_approval_time.status_code == 422, rejected_approval_time.text
+
+    approved = client.post(
+        f"{base}/{restriction_id}/management-approval",
+        json={},
         headers=api_context["headers"],
     )
     assert approved.status_code == 200, approved.text
