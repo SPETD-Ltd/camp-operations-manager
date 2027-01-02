@@ -18,6 +18,35 @@ from app.db_base import Base
 from app.models.core import TimestampMixin
 
 
+SAFETY_INCIDENT_EVENT_TYPES = (
+    "reported",
+    "acknowledged",
+    "investigation_started",
+    "status_changed",
+    "assignment_changed",
+    "note_added",
+    "evidence_linked",
+    "corrective_action_created",
+    "corrective_action_status_changed",
+    "corrective_action_completed",
+    "corrective_action_due_date_changed",
+    "corrective_action_verification_recorded",
+    "corrective_action_assignment_changed",
+    "corrective_action_progress_recorded",
+    "finding_recorded",
+    "finding_review_recorded",
+    "finding_superseded",
+    "emergency_contact_notified",
+    "emergency_action_recorded",
+    "emergency_evacuation_recorded",
+    "investigation_concluded",
+    "closure_review_recorded",
+    "reopened",
+    "resolved",
+    "closed",
+)
+
+
 class SafetyIncident(TimestampMixin, Base):
     """Company-scoped factual incident record, separate from clinical records."""
 
@@ -221,7 +250,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'emergency_contact_notified', 'emergency_action_recorded', 'emergency_evacuation_recorded', 'investigation_concluded', 'closure_review_recorded', 'reopened', 'resolved', 'closed')",
+            "event_type IN (" + ", ".join(f"'{event_type}'" for event_type in SAFETY_INCIDENT_EVENT_TYPES) + ")",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
