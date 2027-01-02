@@ -789,7 +789,7 @@ def test_sync_device_cannot_be_used_by_another_company_member(api_context):
 
     try:
         suffix = uuid.uuid4().hex[:12]
-        password = "Secondary-Test-Password-2026!"
+        password = secrets.token_urlsafe(32)
 
         with SessionLocal() as db:
             secondary_user = User(
