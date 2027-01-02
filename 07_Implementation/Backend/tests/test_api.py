@@ -658,7 +658,9 @@ def api_context():
         # Teardown operations above emit their own outbox rows; clear them last
         # so the company FK cascade never attempts to mutate append-only history.
         delete_guarded(SyncOutboxEvent, "sync_outbox_events")
+        db.execute(text("ALTER TABLE sync_outbox_events DISABLE TRIGGER USER"))
         db.execute(delete(Company).where(Company.id == company_id))
+        db.execute(text("ALTER TABLE sync_outbox_events ENABLE TRIGGER USER"))
         db.commit()
 
 
