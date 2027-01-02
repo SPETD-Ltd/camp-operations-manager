@@ -24,29 +24,46 @@ def authenticate_sync_device(
     device_credential: str | None,
     request: Request,
 ) -> SyncDevice:
-    device = db.scalar(
-        select(SyncDevice)
-        .where(SyncDevice.id == device_id)
-        .with_for_update()
+    device_company_id = db.scalar(
+        select(SyncDevice.company_id).where(SyncDevice.id == device_id)
     )
-
-    if device is None:
+    if device_company_id is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Device not found.",
         )
 
-    membership = require_company_permission(
-        db, auth, device.company_id, "sync.connect"
-    )
+    try:
+        membership = require_company_permission(
+            db, auth, device_company_id, "sync.connect"
+        )
+    except HTTPException as exc:
+        if exc.status_code in {
+            status.HTTP_403_FORBIDDEN,
+            status.HTTP_404_NOT_FOUND,
+        }:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Device not found.",
+            ) from exc
+        raise
 
+    device = db.scalar(
+        select(SyncDevice)
+        .where(
+            SyncDevice.id == device_id,
+            SyncDevice.company_id == device_company_id,
+        )
+        .with_for_update()
+    )
     if (
-        device.membership_id != membership.id
+        device is None
+        or device.membership_id != membership.id
         or device.revoked_at is not None
     ):
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Device is not authorised for this account.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found.",
         )
 
     if device_credential is None or not verify_sync_device_credential(
