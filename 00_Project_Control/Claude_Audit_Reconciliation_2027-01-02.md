@@ -15,7 +15,7 @@
 
 ## Integration baseline checked 2 January 2027
 
-- GitHub comparison: the audit branch is **3,787 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 195 changed files from the merge base.
+- GitHub comparison at code checkpoint `250b0b08`: the audit branch is **3,792 commits ahead** of current `main` and **12 commits behind** it; the accumulated branch comparison reports 195 changed files from the merge base.
 - The 12 commits on `main` since the branch point affect only `00_Project_Control/Development_Workflow.md` and `00_Project_Control/Progress/Progress_Log.md`. No code-file changes were found in those 12 commits.
 - Preserve the current `main` workflow file exactly: blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines). The audit branch carries a separate 966-line historical copy (blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`). Treat this as an add/add integration conflict and retain the `main` copy. Do not replace or rewrite it.
 - Preserve the current `main` progress log and reconcile any useful branch-only entries separately; do not replace the newer main-side entries with the accumulated branch copy.
@@ -94,4 +94,6 @@ Gemini's pasted response did not inspect the Git bundle's binary contents and is
 - Consolidated focused regression run at the same code commit: **36 passed, 371 deselected in 114.62s**. It covered all 22 test cases that had failed in the prior full-suite baseline, the associated role-isolation and safety teardown-error scenarios, and the inventory/sync authorization regressions. No failures or teardown errors remained in this selected set.
 - Migration integrity run after the schema correction: **9 passed in 4.71s**. This verified one Alembic head (`a4d9e2f7c1b6`), 25-event model/database constraint parity, the breakdown-event composite unique constraint, UPDATE/DELETE/TRUNCATE rejection across all 16 protected histories, runtime-role revokes, and the single-head migration script.
 - After applying the guarded migration script to the isolated test database, `alembic check` reported **No new upgrade operations detected**.
+- Latest guarded validation at `250b0b08c835178540c2f6f9a6c501640ea170d7`: **36 passed, 371 deselected in 108.41s** across the consolidated regression set covering all 22 prior full-suite failures and associated fixture teardown scenarios.
+- Additional guarded validation at the same code checkpoint: **11 passed, 251 deselected in 33.75s**, including task-completion restriction checks at claimed and server-acceptance times, rejection of timezone-naive completion timestamps, the machinery accepted-risk restriction-expiry regression, and the migration-integrity tests.
 - Every test/migration run passed the database safety check for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No full-suite pass is claimed. No CI result is claimed.
