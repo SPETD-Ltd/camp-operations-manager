@@ -14,6 +14,9 @@ from app.models import (
     Company,
     CompanyMembership,
     Employee,
+    AuthorisationDefinition,
+    EmployeeOperationalAuthorisation,
+    EmployeeAuthorisationEvent,
     EmploymentAssignment,
     EmploymentPeriod,
     EmploymentStatusEvent,
@@ -188,6 +191,23 @@ def employment_case():
         ))
         db.execute(delete(TrainingProgram).where(
             TrainingProgram.company_id == ids["company_id"]
+        ))
+        db.execute(text(
+            "ALTER TABLE employee_authorisation_events DISABLE TRIGGER USER"
+        ))
+        try:
+            db.execute(delete(EmployeeAuthorisationEvent).where(
+                EmployeeAuthorisationEvent.company_id == ids["company_id"]
+            ))
+        finally:
+            db.execute(text(
+                "ALTER TABLE employee_authorisation_events ENABLE TRIGGER USER"
+            ))
+        db.execute(delete(EmployeeOperationalAuthorisation).where(
+            EmployeeOperationalAuthorisation.company_id == ids["company_id"]
+        ))
+        db.execute(delete(AuthorisationDefinition).where(
+            AuthorisationDefinition.company_id == ids["company_id"]
         ))
         db.execute(delete(SafetyIncidentAction).where(
             SafetyIncidentAction.company_id == ids["company_id"]
@@ -883,6 +903,64 @@ def test_close_employment_period_refuses_issued_tool_in_employee_custody(
         assert exc.value.status_code == 409
         assert "recorded custodian" in exc.value.detail.lower()
         db.rollback()
+
+
+def test_close_employment_period_suspends_active_operational_authorisations(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        definition = AuthorisationDefinition(
+            company_id=ids["company_id"],
+            code=f"LIF-AUTH-{uuid.uuid4().hex[:8].upper()}",
+            name="Lifecycle Test Equipment Authorisation",
+            scope_type="activity",
+            description="Employment closure regression",
+        )
+        db.add(definition)
+        db.flush()
+        authorisation = EmployeeOperationalAuthorisation(
+            company_id=ids["company_id"],
+            employee_id=ids["employee_id"],
+            authorisation_definition_id=definition.id,
+            scope_type="activity",
+            scope_code="LIFECYCLE_TEST",
+            authorisation_level="operator",
+            effective_start_date=date(2020, 1, 1),
+            grant_reason="Regression test grant",
+            granted_at=now - timedelta(days=30),
+            granted_by_user_id=ids["user_id"],
+            status="active",
+        )
+        db.add(authorisation)
+        db.commit()
+        authorisation_id = authorisation.id
+
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status="resigned",
+                effective_date=date.today(),
+                reason="Resignation",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+        db.refresh(authorisation)
+        assert authorisation.status == "suspended"
+        events = db.scalars(
+            select(EmployeeAuthorisationEvent).where(
+                EmployeeAuthorisationEvent.company_id == ids["company_id"],
+                EmployeeAuthorisationEvent.authorisation_id == authorisation_id,
+            )
+        ).all()
+        assert len(events) == 1
+        assert events[0].event_type == "suspended"
+        assert events[0].effective_date == date.today()
+        assert "employment ended" in events[0].reason.lower()
 
 
 def test_close_employment_period_requires_dedicated_permission(
