@@ -121,7 +121,6 @@ APPEND_ONLY_HISTORY_TABLES = (
     "machinery_maintenance_findings",
     "machinery_repair_part_dispositions",
     "machinery_repair_labour_entries",
-    "document_versions",
     "project_management_decisions",
     "reference_data_item_versions",
     "machinery_inspection_checklist_templates",
@@ -137,6 +136,36 @@ APPEND_ONLY_HISTORY_TABLES = (
     "safety_emergency_evacuation_arrangement_verification_events",
     "safety_emergency_instruction_events",
 )
+
+LIFECYCLE_GUARDED_TABLES = ("document_versions",)
+
+
+def test_document_versions_have_lifecycle_guard_and_truncate_protection():
+    with engine.connect() as connection:
+        triggers = connection.execute(
+            text(
+                """
+                SELECT tgname, pg_get_triggerdef(oid)
+                FROM pg_trigger
+                WHERE tgrelid = 'public.document_versions'::regclass
+                  AND NOT tgisinternal
+                """
+            )
+        ).all()
+
+    assert any(name == "trg_document_versions_lifecycle_guard" for name, _ in triggers)
+    assert any("TRUNCATE" in definition.upper() for _, definition in triggers)
+
+
+def test_document_version_runtime_role_has_only_upload_lifecycle_update_columns():
+    role_script = (BACKEND_DIR / "scripts" / "production_database_roles.sql").read_text()
+    assert "REVOKE UPDATE, DELETE, TRUNCATE" in role_script
+    assert "ON TABLE public.document_versions FROM PUBLIC, campops_app;" in role_script
+    assert (
+        "GRANT UPDATE (\n            mime_type,\n            file_size_bytes,\n            sha256_checksum,\n            upload_status,\n            uploaded_at,\n            uploaded_by_user_id\n        ) ON TABLE public.document_versions TO campops_app;"
+        in role_script
+    )
+    assert "GRANT UPDATE ON TABLE public.document_versions TO campops_app" not in role_script
 
 
 def test_append_only_history_trigger_names_fit_postgresql_identifier_limit():
