@@ -1,9 +1,12 @@
 import re
+
+import pytest
 from pathlib import Path
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import DBAPIError
 
 from app.database import engine
 from app.models.safety_incident import SAFETY_INCIDENT_EVENT_TYPES
@@ -16,7 +19,7 @@ def test_alembic_revision_history_has_one_head():
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["f6a9c2d8e4b1"]
+    assert script.get_heads() == ["c3a7f9d2e6b1"]
 
 
 def test_safety_incident_event_type_model_and_database_constraints_match():
@@ -32,3 +35,38 @@ def test_safety_incident_event_type_model_and_database_constraints_match():
 
     database_event_types = set(re.findall(r"'([^']+)'", constraints[0]["sqltext"]))
     assert database_event_types == set(SAFETY_INCIDENT_EVENT_TYPES)
+
+APPEND_ONLY_HISTORY_TABLES = (
+    "employee_authorisation_events",
+    "employee_competency_assessments",
+    "employee_experience_events",
+    "employee_qualification_events",
+    "machinery_lifecycle_events",
+    "machinery_location_events",
+    "machinery_maintenance_labour_entries",
+    "machinery_meter_readings",
+    "machinery_repair_progress_events",
+    "machinery_operational_status_events",
+    "operational_task_assignment_history",
+    "operational_task_status_history",
+    "project_priority_history",
+    "project_status_history",
+    "training_participation_events",
+    "training_programme_events",
+)
+
+
+def test_append_only_history_tables_reject_update_delete_and_truncate():
+    with engine.connect() as connection:
+        for table in APPEND_ONLY_HISTORY_TABLES:
+            statements = (
+                f"UPDATE {table} SET id = id WHERE false",
+                f"DELETE FROM {table} WHERE false",
+                f"TRUNCATE TABLE {table}",
+            )
+            for statement in statements:
+                with connection.begin_nested():
+                    with pytest.raises(DBAPIError) as error:
+                        connection.execute(text(statement))
+                    assert "append-only" in str(error.value).lower()
+
