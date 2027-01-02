@@ -771,10 +771,10 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
     assert created.status_code == 201, created.text
     incident_id = uuid.UUID(created.json()["id"])
     transitions = f"{base}/{incident_id}/transitions"
-    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
+    for status_value, minute in [("acknowledged", 10), ("under_investigation", 15)]:
         response = client.post(transitions, json={
             "new_status": status_value,
-            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "event_at": (now + timedelta(seconds=minute)).isoformat(),
             "details": f"Incident {status_value}.",
         }, headers=api_context["headers"])
         assert response.status_code == 200, response.text
@@ -930,8 +930,8 @@ def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_
     created = client.post(base, json={"incident_code": f"INC-CON-{uuid.uuid4().hex[:8]}", "occurred_at": now.isoformat(), "reported_at": (now+timedelta(seconds=5)).isoformat(), "reported_by_employee_id": str(employee_id), "category": "machinery", "severity": "moderate", "description": "Investigation conclusion regression."}, headers=api_context["headers"])
     assert created.status_code == 201, created.text
     incident_id = uuid.UUID(created.json()["id"])
-    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
-        response=client.post(f"{base}/{incident_id}/transitions",json={"new_status":status_value,"event_at":(now+timedelta(minutes=minute)).isoformat(),"details":f"Incident {status_value}."},headers=api_context["headers"])
+    for status_value, minute in [("acknowledged", 10), ("under_investigation", 15)]:
+        response=client.post(f"{base}/{incident_id}/transitions",json={"new_status":status_value,"event_at":(now+timedelta(seconds=minute)).isoformat(),"details":f"Incident {status_value}."},headers=api_context["headers"])
         assert response.status_code==200,response.text
     url=f"{base}/{incident_id}/investigation-conclusion"
     payload={"conclusion_type":"partially_substantiated","summary":"The reported equipment failure was partially substantiated.","basis":"Inspection records and witness statements support part of the reported sequence.","limitations":"The equipment was moved before all physical evidence could be recorded.","event_at":(now+timedelta(seconds=20)).isoformat()}
@@ -1466,9 +1466,9 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     }, headers=api_context["headers"])
     assert action.status_code == 201, action.text
     action_id = uuid.UUID(action.json()["id"])
-    for status_name, minute in [("acknowledged", 3), ("under_investigation", 4), ("monitoring", 5)]:
+    for status_name, minute in [("acknowledged", 15), ("under_investigation", 20), ("monitoring", 25)]:
         changed = client.post(f"{base}/{incident_id}/transitions", json={
-            "new_status": status_name, "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "new_status": status_name, "event_at": (now + timedelta(seconds=minute)).isoformat(),
             "details": f"Move incident to {status_name}.",
         }, headers=api_context["headers"])
         assert changed.status_code == 200, changed.text
@@ -1555,10 +1555,10 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
     assert created.status_code == 201, created.text
     incident_id = uuid.UUID(created.json()["id"])
 
-    for status_name, minute in [("acknowledged", 2), ("under_investigation", 3), ("monitoring", 4)]:
+    for status_name, minute in [("acknowledged", 10), ("under_investigation", 15), ("monitoring", 20)]:
         changed = client.post(f"{base}/{incident_id}/transitions", json={
             "new_status": status_name,
-            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "event_at": (now + timedelta(seconds=minute)).isoformat(),
             "details": f"Move incident to {status_name}.",
         }, headers=api_context["headers"])
         assert changed.status_code == 200, changed.text
@@ -1640,10 +1640,10 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     assert created.status_code == 201, created.text
     incident_id = uuid.UUID(created.json()["id"])
 
-    for status_name, minute in [("acknowledged", 2), ("under_investigation", 3), ("monitoring", 4)]:
+    for status_name, minute in [("acknowledged", 10), ("under_investigation", 15), ("monitoring", 20)]:
         changed = client.post(f"{base}/{incident_id}/transitions", json={
             "new_status": status_name,
-            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "event_at": (now + timedelta(seconds=minute)).isoformat(),
             "details": f"Move incident to {status_name}.",
         }, headers=api_context["headers"])
         assert changed.status_code == 200, changed.text
