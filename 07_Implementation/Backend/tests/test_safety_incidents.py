@@ -602,6 +602,7 @@ def test_safety_incident_corrective_actions_are_scoped_and_require_completion_ev
         "event_at": (now + timedelta(minutes=4)).isoformat(),
         "details": "Guard installation inspected.",
         "completion_notes": "Guard fitted, secure and verified during inspection.",
+        "completed_by_employee_id": str(employee_id),
     }, headers=api_context["headers"])
     assert completed.status_code == 200, completed.text
     assert completed.json()["status"] == "completed"
@@ -990,6 +991,7 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
     completed = client.post(f"{actions_url}/{action_id}/transitions", json={
         "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
         "details": "Repair completed.", "completion_notes": "Replacement guard fitted and fasteners secured.",
+        "completed_by_employee_id": str(assignee_id),
     }, headers=api_context["headers"])
     assert completed.status_code == 200, completed.text
     self_verification = client.post(verify_url, json={
@@ -3757,10 +3759,18 @@ def test_safety_emergency_evacuation_arrangement_status_exposes_expiry_and_revie
     assert all(item["as_of_date"] == today.isoformat() for item in by_id.values())
 
     with SessionLocal() as db:
-        db.execute(delete(SafetyEmergencyEvacuationArrangement).where(
-            SafetyEmergencyEvacuationArrangement.id.in_(
-                [uuid.UUID(value) for value in arrangement_ids.values()]
+        arrangement_uuids = [uuid.UUID(value) for value in arrangement_ids.values()]
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
+        db.execute(
+            text(
+                "DELETE FROM safety_emergency_evacuation_arrangement_verification_events "
+                "WHERE company_id = :company_id AND arrangement_id = ANY(:arrangement_ids)"
             ),
+            {"company_id": company_id, "arrangement_ids": arrangement_uuids},
+        )
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyEmergencyEvacuationArrangement).where(
+            SafetyEmergencyEvacuationArrangement.id.in_(arrangement_uuids),
             SafetyEmergencyEvacuationArrangement.company_id == company_id,
         ))
         db.commit()
@@ -6370,7 +6380,7 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
               AND entity_id = :entity_id
               AND action = 'safety_hazard.status_changed'
             ORDER BY created_at
-        """), {"company_id": company_id, "entity_id": uuid.UUID(hazard["id"])}).all()
+        """), {"company_id": company_id, "entity_id": str(hazard["id"])}).all()
         assert len(events) == 6
         db.execute(delete(SafetyHazard).where(SafetyHazard.id == uuid.UUID(hazard["id"]), SafetyHazard.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
