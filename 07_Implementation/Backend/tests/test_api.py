@@ -427,7 +427,7 @@ def api_context():
         db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.execute(delete(SafetyRestrictionTarget).where(SafetyRestrictionTarget.company_id == company_id))
         db.execute(delete(SafetyStopWorkTarget).where(SafetyStopWorkTarget.company_id == company_id))
-        db.execute(delete(MachineryOperationalStatusEvent).where(MachineryOperationalStatusEvent.company_id == company_id))
+        delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
         db.execute(delete(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id))
         db.execute(delete(SafetyStopWorkAction).where(SafetyStopWorkAction.company_id == company_id))
         # Risk assessment and assignment histories are immutable in normal operation;
@@ -527,6 +527,8 @@ def api_context():
         db.execute(delete(OperationalPlan).where(OperationalPlan.company_id == company_id))
         db.execute(delete(ProjectManagementDecision).where(ProjectManagementDecision.company_id == company_id))
         delete_guarded(ProjectPriorityHistory, "project_priority_history")
+        from app.models import ProjectStatusHistory
+        delete_guarded(ProjectStatusHistory, "project_status_history")
         db.execute(delete(ProjectTeamAppointment).where(ProjectTeamAppointment.company_id == company_id))
         db.execute(delete(ProjectLocationAssignment).where(ProjectLocationAssignment.company_id == company_id))
         db.execute(delete(ProjectLocation).where(ProjectLocation.company_id == company_id))
