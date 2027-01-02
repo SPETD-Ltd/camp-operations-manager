@@ -30,7 +30,7 @@
 |---|---|---|
 | CLAUDE-001 | **Remediated** | Added merge revision `f6a9c2d8e4b1` joining all seven accumulated heads and rebuilding `ck_safety_incident_event_type` with all 25 emitted event types. Centralized the model vocabulary in `SAFETY_INCIDENT_EVENT_TYPES`. Added model/database parity and all-event insert tests. |
 | CLAUDE-002 | **Remediated** | The new merge revision produces one Alembic head. `migrate_test_database.sh` now uses `alembic upgrade head`. Added a `ScriptDirectory` single-head regression test. CI remains untouched. |
-| CLAUDE-003 | **Partly remediated; append-only subset hardened and remaining candidates classified** | The 16 clearly append-only operational histories have statement-level UPDATE/DELETE/TRUNCATE guards. Four legacy histories (`sync_outbox_events`, `attendance_review_events`, `overtime_review_events`, `document_scan_attempts`) already had row-level UPDATE/DELETE guards; the new `f2b8d4a6c910` migration adds their missing TRUNCATE guards. `production_database_roles.sql` revokes UPDATE/DELETE/TRUNCATE on all 20 protected histories. Submitted operational-plan revisions retain conditional immutability while drafts and management decisions remain editable. Other workflow-mutable records, including attendance work entries, maintenance event records and sync delivery/revision state, are not blanket-locked and remain subject to separate classification. |
+| CLAUDE-003 | **Append-only protections expanded; full schema inventory still requires validation** | The automated append-only integrity inventory now covers 38 histories. The original 16 operational histories retain statement-level UPDATE/DELETE/TRUNCATE guards. The new `d9f4a6c2e810` migration adds statement-level UPDATE/DELETE guards and missing TRUNCATE guards to 20 additional histories across employment, machinery, safety incidents, sync and document scanning; four existing TRUNCATE guards from `f2b8d4a6c910` are reused rather than duplicated. `production_database_roles.sql` revokes UPDATE/DELETE/TRUNCATE on the 38 listed histories. The two safety-hazard history tables already have both guards. Submitted operational-plan revisions retain conditional immutability; they are deliberately excluded from blanket append-only protection so draft and management-decision changes remain possible. Other workflow-mutable records, including attendance work entries and maintenance event records, remain separately classified. |
 | CLAUDE-004 | **Deferred to integration** | The accumulated branch stack and off-chain branches still require a deliberate oldest-first integration plan. No branch was merged into `main`. The stale workflow/progress-log copies are deliberately left alone. |
 
 ### Integration sequence to preserve for the later main merge
@@ -79,11 +79,12 @@
 - Sync delivery-ledger integrity constraints: `f1a7c9d3e620`.
 - Legacy append-only TRUNCATE guards: `f2b8d4a6c910`.
 - Legacy employment compatibility marker: `c7e9a1b3d5f0`.
+- Additional append-only history guards: `d9f4a6c2e810`.
 - Shared safety restriction evaluation: `app/services/safety_restrictions.py`.
 - Shared company-administrator membership policy: `app/services/membership_admin.py`.
 - Submitted operational-plan revision protection: `e4b1d7c9a6f2`
 - Breakdown lifecycle identity constraint parity: `a4d9e2f7c1b6`
-- Final Alembic head on this branch: `c7e9a1b3d5f0`
+- Final Alembic head on this branch: `d9f4a6c2e810`
 - The seven original heads are joined by the merge revision; subsequent remediation migrations form a single chain.
 
 ### Append-only classification
