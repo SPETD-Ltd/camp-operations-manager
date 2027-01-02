@@ -7175,6 +7175,28 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert approved.json()["status"] == "approved"
     assert approved.json()["decision_by_user_id"] == api_context["user_id"]
 
+    with SessionLocal() as db:
+        submitted_revision = db.get(
+            OperationalPlanRevision, uuid.UUID(first["id"])
+        )
+        submitted_revision.title = "Attempted post-submission alteration"
+        with pytest.raises(
+            DBAPIError,
+            match="submitted operational plan revision content is immutable",
+        ):
+            db.flush()
+        db.rollback()
+
+    with SessionLocal() as db:
+        with pytest.raises(
+            DBAPIError,
+            match="submitted operational plan revisions cannot be deleted",
+        ):
+            db.execute(delete(OperationalPlanRevision).where(
+                OperationalPlanRevision.id == uuid.UUID(first["id"])
+            ))
+        db.rollback()
+
     tasks_url = f"{base}/tasks"
     task = client.post(
         tasks_url,
