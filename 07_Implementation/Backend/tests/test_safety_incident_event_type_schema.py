@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import CheckConstraint, func, inspect, select
+from sqlalchemy import CheckConstraint, func, inspect, select, text
 
 pytest_plugins = ("test_api",)
 
@@ -105,3 +105,39 @@ def test_database_accepts_every_safety_incident_event_type(api_context):
         )
 
     assert persisted_count == len(SAFETY_INCIDENT_EVENT_TYPES)
+
+
+def test_documented_machinery_histories_have_update_delete_and_truncate_guards():
+    tables = (
+        "machinery_lifecycle_events",
+        "machinery_location_events",
+        "machinery_operational_status_events",
+        "machinery_meter_readings",
+    )
+    statement = text("""
+        SELECT
+            relation.relname,
+            bool_or((trigger.tgtype & 27) = 27) AS row_mutation_guard,
+            bool_or((trigger.tgtype & 34) = 34) AS truncate_guard
+        FROM pg_trigger AS trigger
+        JOIN pg_class AS relation ON relation.oid = trigger.tgrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'public'
+          AND relation.relname IN (
+              'machinery_lifecycle_events',
+              'machinery_location_events',
+              'machinery_operational_status_events',
+              'machinery_meter_readings'
+          )
+          AND NOT trigger.tgisinternal
+        GROUP BY relation.relname
+    """)
+
+    with engine.connect() as connection:
+        guards = {
+            row.relname: (row.row_mutation_guard, row.truncate_guard)
+            for row in connection.execute(statement)
+        }
+
+    assert set(guards) == set(tables)
+    assert all(row_guard and truncate_guard for row_guard, truncate_guard in guards.values())
