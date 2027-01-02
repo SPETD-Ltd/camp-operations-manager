@@ -5859,6 +5859,19 @@ def test_project_team_appointments_are_date_ranged_and_audited(
             is_active=True,
         )
         db.add_all([leader, clerk])
+        db.flush()
+        db.add_all([
+            EmploymentPeriod(
+                company_id=uuid.UUID(test_company["id"]),
+                employee_id=leader.id,
+                start_date=today,
+            ),
+            EmploymentPeriod(
+                company_id=uuid.UUID(test_company["id"]),
+                employee_id=clerk.id,
+                start_date=today,
+            ),
+        ])
         db.commit()
         leader_id = str(leader.id)
         clerk_id = str(clerk.id)
@@ -6685,6 +6698,19 @@ def test_project_team_handover_is_atomic_audited_and_acknowledged(api_context):
             is_active=True,
         )
         db.add_all([outgoing_employee, incoming_employee])
+        db.flush()
+        db.add_all([
+            EmploymentPeriod(
+                company_id=uuid.UUID(company_id),
+                employee_id=outgoing_employee.id,
+                start_date=today,
+            ),
+            EmploymentPeriod(
+                company_id=uuid.UUID(company_id),
+                employee_id=incoming_employee.id,
+                start_date=today,
+            ),
+        ])
         db.commit()
         outgoing_employee_id = str(outgoing_employee.id)
         incoming_employee_id = str(incoming_employee.id)
