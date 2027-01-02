@@ -70,11 +70,27 @@ BEGIN
         'sync_outbox_events',
         'attendance_review_events',
         'overtime_review_events',
-        'document_scan_attempts'
+        'document_scan_attempts',
+        'employee_authorisation_events',
+        'employee_competency_assessments',
+        'employee_experience_events',
+        'employee_qualification_events',
+        'machinery_lifecycle_events',
+        'machinery_location_events',
+        'machinery_maintenance_labour_entries',
+        'machinery_meter_readings',
+        'machinery_repair_progress_events',
+        'machinery_operational_status_events',
+        'operational_task_assignment_history',
+        'operational_task_status_history',
+        'project_priority_history',
+        'project_status_history',
+        'training_participation_events',
+        'training_programme_events'
     ] LOOP
         IF to_regclass('public.' || table_name) IS NOT NULL THEN
             EXECUTE format(
-                'REVOKE UPDATE, DELETE ON TABLE public.%I FROM PUBLIC, campops_app',
+                'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app',
                 table_name
             );
             EXECUTE format(
