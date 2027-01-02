@@ -22,7 +22,7 @@ class SyncEntityPolicy:
     delivery_fields: frozenset[str]
     delivery_schema_version: int = 1
     android_enabled: bool = False
-    inbound_enabled: bool = True
+    inbound_enabled: bool = False
 
 
 SYNC_ENTITY_POLICIES = {
@@ -697,6 +697,7 @@ SYNC_ENTITY_POLICIES = {
             "id", "company_id", "employee_number", "first_name",
             "last_name", "preferred_name", "is_active",
         }),
+        inbound_enabled=True,
     ),
     "project": SyncEntityPolicy(
         entity_type="project",
@@ -729,6 +730,7 @@ SYNC_ENTITY_POLICIES = {
             "id", "company_id", "code", "name", "description",
             "start_date", "end_date", "status", "priority", "is_active",
         }),
+        inbound_enabled=True,
     ),
     "task": SyncEntityPolicy(
         entity_type="task",
