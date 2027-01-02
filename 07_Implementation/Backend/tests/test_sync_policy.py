@@ -2042,6 +2042,14 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
     )
     from app.services.sync_outbox import record_sync_outbox_event
 
+    # This test exercises the enabled delivery path; initial registry policy
+    # deliberately keeps every Android entity disabled.
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+
     auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
     company_id = uuid.UUID(api_context["company"]["id"])
     with SessionLocal() as db:
@@ -2091,7 +2099,8 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
         db.commit()
 
 
-def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snapshot(api_context):
+def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snapshot(api_context, monkeypatch):
+    from dataclasses import replace
     from types import SimpleNamespace
 
     from sqlalchemy import select
@@ -3747,7 +3756,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     from sqlalchemy import select
 
     from app.database import SessionLocal
-    from app.models import Position, Site, SyncOutboxEvent
+    from app.models import EmploymentPeriod, Position, Site, SyncOutboxEvent
     from tests.test_api import client
 
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -3788,6 +3797,19 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     )
     assert created.status_code == 201, created.text
     employee_id = created.json()["id"]
+
+    # Assignment creation now requires a recorded employment period. Seed the
+    # period directly because this test is focused on assignment scope-refresh
+    # events, not the onboarding endpoint.
+    with SessionLocal() as db:
+        db.add(
+            EmploymentPeriod(
+                company_id=company_id,
+                employee_id=uuid.UUID(employee_id),
+                start_date=date.today(),
+            )
+        )
+        db.commit()
 
     updated = client.patch(
         f"/api/v1/employees/{employee_id}",
