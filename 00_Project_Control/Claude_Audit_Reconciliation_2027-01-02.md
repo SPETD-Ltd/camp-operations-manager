@@ -50,6 +50,16 @@
 | CLAUDE-010 | **Remediated** | Sync-device company scope is checked before the device row is locked; unauthorized, revoked or mismatched devices return the same not-found response. Inventory goods-receipt posting and stock-count-line correction now authorize location scope before taking mutation locks and normalize denied record access to not-found. |
 | CLAUDE-011 | **Already addressed at audit baseline** | `update_inventory_stock_count_line` already writes `inventory.stock_count_line_corrected` with before/after quantities and variance. The existing regression test asserts those audit details. No duplicate audit event was added. |
 
+## Grok follow-up review
+
+| Observation | Result | Reconciliation |
+|---|---|---|
+| Client-supplied task completion time could be backdated to bypass a restriction active at submission | **Remediated** | Completion timestamps must be timezone-aware, and the API checks restrictions at both the claimed completion instant and server acceptance time. The latest guarded task-completion regression covers both the naive-timestamp rejection and backdated-report rejection. |
+| A missing accountable employee could bypass employee-specific restrictions | **Not reproducible for active tasks** | The database constraint `ck_operational_task_owner_required` requires an accountable employee for assigned, acknowledged, in-progress, blocked, suspended, completed and verified tasks. The model/schema comparison is clean. The nullable owner is therefore limited to pre-execution states; the active progress/completion routes cannot reach the null-owner case through a valid persisted task. |
+| Machinery restrictions could be checked only against a client-supplied event time | **Code hardened; partial focused coverage** | Defect acceptance/closure, repair return-to-service and operational-status recording now require the same formal restriction to be effective at the event time and server acceptance time. A new guarded regression verifies that a restriction cannot be backdated into effect and that a restricted machine cannot be marked available. A dedicated restricted repair-return regression remains outstanding. |
+| Restriction checks are duplicated across task and machinery modules | **Maintainability follow-up** | The policy checks remain module-specific. No functional defect was established by duplication alone; avoid a broad helper refactor during this remediation unless a concrete behavioural inconsistency is found. |
+| Forwarded client-address headers and trusted proxy configuration | **Deployment review outstanding** | The source review did not identify direct application trust of arbitrary forwarded headers. Production deployment must still restrict trusted proxy handling to the known proxy chain and must not trust client-supplied forwarding headers directly. |
+
 ## Important implementation details
 
 ### Migration and event vocabulary
