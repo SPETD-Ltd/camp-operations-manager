@@ -3757,7 +3757,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     from sqlalchemy import select
 
     from app.database import SessionLocal
-    from app.models import Position, Site, SyncOutboxEvent
+    from app.models import Permission, Position, RolePermission, Site, SyncOutboxEvent
     from tests.test_api import _establish_test_employment, client
 
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -3778,6 +3778,16 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
             name="Sync position",
         )
         db.add_all([first_site, second_site, position])
+        employment_manage_id = db.scalar(
+            select(Permission.id).where(Permission.code == "employment.manage")
+        )
+        assert employment_manage_id is not None
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=employment_manage_id,
+            )
+        )
         db.commit()
         first_site_id = first_site.id
         second_site_id = second_site.id
