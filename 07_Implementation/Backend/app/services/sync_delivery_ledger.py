@@ -642,6 +642,8 @@ def record_device_delivery(
     if getattr(record, "id", None) != event.entity_id or getattr(record, "company_id", None) != state.company_id:
         raise ValueError("Resolved record does not match the outbox event identity.")
     policy = get_sync_entity_policy(event.entity_type)
+    if not policy.android_enabled:
+        raise ValueError("Android delivery is not enabled for this entity type.")
     context = None
     if event.entity_type == "task":
         if auth is None:
