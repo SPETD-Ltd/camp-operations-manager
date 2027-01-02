@@ -27762,3 +27762,58 @@ def test_operational_plan_requires_team_leader_appointment_for_full_period_and_r
         headers=headers,
     )
     assert submitted.status_code == 409, submitted.text
+
+
+def test_project_location_site_cannot_change_after_assignment_history_exists(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    with SessionLocal() as db:
+        original_site = Site(
+            company_id=company_id,
+            code=f"LOC-SITE-A-{suffix}",
+            name="Original location site",
+        )
+        replacement_site = Site(
+            company_id=company_id,
+            code=f"LOC-SITE-B-{suffix}",
+            name="Replacement location site",
+        )
+        project = Project(
+            company_id=company_id,
+            code=f"LOC-PROJECT-{suffix}",
+            name="Location history project",
+        )
+        db.add_all([original_site, replacement_site, project])
+        db.flush()
+
+        location = ProjectLocation(
+            company_id=company_id,
+            code=f"LOC-HISTORY-{suffix}",
+            name="Assigned historical location",
+            site_id=original_site.id,
+            recorded_by_user_id=user_id,
+        )
+        db.add(location)
+        db.flush()
+        db.add(
+            ProjectLocationAssignment(
+                company_id=company_id,
+                project_id=project.id,
+                location_id=location.id,
+                relationship_type="main_work_site",
+                start_date=date.today(),
+                assigned_by_user_id=user_id,
+            )
+        )
+        db.commit()
+        location_id = location.id
+        replacement_site_id = replacement_site.id
+
+    response = client.patch(
+        f"/api/v1/companies/{company_id}/project-locations/{location_id}",
+        headers=api_context["headers"],
+        json={"site_id": str(replacement_site_id)},
+    )
+    assert response.status_code == 409, response.text
