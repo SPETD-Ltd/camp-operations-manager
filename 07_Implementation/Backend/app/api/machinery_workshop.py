@@ -1030,6 +1030,26 @@ def transition_repair(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     repair = _lock_repair_for_mutation(db, company_id, repair_id)
+    employee = _employee(
+        db, company_id, payload.recorded_by_employee_id,
+        effective_date=payload.recorded_at.date(),
+    )
+    if payload.status in {"in_progress", "testing", "completed", "returned_to_service"}:
+        _require_no_employee_task_restriction(
+            db, company_id, employee.id, payload.recorded_at,
+            detail="An effective employee safety restriction prevents this machinery repair work or release action.",
+        )
+    allowed = {
+        "reported": {"assessed", "cancelled"},
+        "assessed": {"awaiting_parts", "awaiting_external_assistance", "in_progress", "cancelled"},
+        "awaiting_parts": {"in_progress", "awaiting_external_assistance", "cancelled"},
+        "awaiting_external_assistance": {"in_progress", "awaiting_parts", "cancelled"},
+        "in_progress": {"awaiting_parts", "awaiting_external_assistance", "testing", "completed", "cancelled"},
+        "testing": {"in_progress", "completed", "cancelled"},
+        "completed": {"in_progress", "returned_to_service"},
+    }
+    if payload.status not in allowed.get(repair.status, set()):
+        raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
     if payload.status == "completed":
         asset_meter = db.execute(
             select(MachineryAsset, MachineryType.meter_type)
