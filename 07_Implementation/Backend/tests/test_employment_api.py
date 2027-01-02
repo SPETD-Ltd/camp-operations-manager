@@ -23,6 +23,9 @@ from app.models import (
     MachineryOperatorAssignment,
     MachineryRepair,
     MachineryRepairAssignment,
+    OperationalTask,
+    Project,
+    ProjectTeamAppointment,
     SyncOutboxEvent,
     Position,
     Site,
@@ -141,6 +144,15 @@ def employment_case():
         ))
         db.execute(delete(MachineryRepair).where(
             MachineryRepair.company_id == ids["company_id"]
+        ))
+        db.execute(delete(ProjectTeamAppointment).where(
+            ProjectTeamAppointment.company_id == ids["company_id"]
+        ))
+        db.execute(delete(OperationalTask).where(
+            OperationalTask.company_id == ids["company_id"]
+        ))
+        db.execute(delete(Project).where(
+            Project.company_id == ids["company_id"]
         ))
         db.execute(delete(EmploymentAssignment).where(
             EmploymentAssignment.company_id == ids["company_id"]
@@ -370,6 +382,102 @@ def test_close_employment_period_refuses_open_machinery_repair_assignment(
             )
         assert exc.value.status_code == 409
         assert "machinery repair assignment" in exc.value.detail.lower()
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+def test_close_employment_period_refuses_open_project_team_appointment(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        project = Project(
+            company_id=ids["company_id"],
+            code=f"LIF-PROJ-{uuid.uuid4().hex[:8].upper()}",
+            name="Employment Lifecycle Project Team Test",
+        )
+        db.add(project)
+        db.flush()
+        db.add(
+            ProjectTeamAppointment(
+                company_id=ids["company_id"],
+                project_id=project.id,
+                employee_id=ids["employee_id"],
+                responsibility="team_clerk",
+                start_date=date.today(),
+                assigned_by_user_id=ids["user_id"],
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "project-team appointment" in exc.value.detail.lower()
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+def test_close_employment_period_refuses_open_accountable_task(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        project = Project(
+            company_id=ids["company_id"],
+            code=f"LIF-TASK-{uuid.uuid4().hex[:8].upper()}",
+            name="Employment Lifecycle Task Test",
+        )
+        db.add(project)
+        db.flush()
+        task = OperationalTask(
+            company_id=ids["company_id"],
+            project_id=project.id,
+            task_code=f"LIF-TASK-{uuid.uuid4().hex[:8].upper()}",
+            title="Resolve employee accountability before separation",
+            category_code="GENERAL",
+            responsible_employee_id=ids["employee_id"],
+            issuing_authority_user_id=ids["user_id"],
+            created_by_user_id=ids["user_id"],
+            status="assigned",
+        )
+        db.add(task)
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        assert "open operational task" in exc.value.detail.lower()
         db.rollback()
 
     with SessionLocal() as db:
