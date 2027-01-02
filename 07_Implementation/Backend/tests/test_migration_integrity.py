@@ -131,4 +131,3 @@ def test_submitted_operational_plan_revisions_reject_truncate():
             assert "cannot be truncated" in str(error.value).lower()
         finally:
             savepoint.rollback()
-
