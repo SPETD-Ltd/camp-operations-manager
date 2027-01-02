@@ -7284,3 +7284,27 @@ def test_safety_incident_database_accepts_every_supported_event_type(api_context
             Employee.company_id == company_id,
         ))
         db.commit()
+
+def test_safety_event_time_guard_covers_incident_and_hazard_mutations():
+    from inspect import getsource
+
+    from app.api import safety_incidents as safety_api
+
+    guarded_routes = (
+        "create_safety_incident",
+        "assign_safety_incident",
+        "record_safety_incident_evacuation_activation",
+        "transition_safety_incident",
+        "create_safety_incident_action",
+        "reassign_safety_incident_action",
+        "create_safety_incident_finding",
+        "supersede_safety_incident_finding",
+        "create_safety_hazard",
+        "transition_safety_hazard",
+        "change_safety_hazard_status",
+        "change_safety_hazard_assignment",
+    )
+    for route_name in guarded_routes:
+        route = getattr(safety_api, route_name)
+        assert "require_safety_event_time_not_future" in getsource(route), route_name
+
