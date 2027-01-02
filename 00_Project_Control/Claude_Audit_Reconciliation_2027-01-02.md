@@ -421,3 +421,12 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - A repository-wide search of the isolated audit worktree found the low-level `record_sync_outbox_event` writer used only by the central producer service (apart from its own implementation). API producers call the typed helpers from organisation/reference-data, employment/workforce, project/team, operational-task and inventory route modules. This keeps payload construction centralised and makes each event transactional with the calling mutation.
 - This is a producer/call-site inventory, not yet proof that every state-changing branch emits exactly one event. The next source-review pass remains route-by-route, concentrating on less-common corrections, cancellations, terminal transitions and secondary effects, then comparing those paths with their outbox regressions. No additional code change was justified by this inventory alone.
 
+
+
+### Deliberate non-replicated reporting and notes
+
+- Reconciled the apparent write routes without a direct event-helper call against the existing design decisions. Employee activation/deactivation delegates to the shared `_set_employee_active` helper, which emits the employee `is_active` update in the same transaction; it was a parser false positive, not a missing producer.
+- `OperationalTaskProgressUpdate` is intentionally excluded from sync under section 13.14 of `Sync_Parent_Child_Visibility_and_Cache_Purge_Design_20261202.md`. Its free-text fields can contain personnel, medical, safety or disciplinary information; a stripped projection would be operationally hollow. Do not add a raw progress-update event.
+- `OperationalTaskCompletionReport` is likewise intentionally excluded as a report body. The task's status/completion transition is emitted, but a future narrow completion-decision aggregate remains a separate design item requiring explicit create and verify/return transition events without narrative, evidence or actor identity. Task status history is not a substitute for that aggregate.
+- Inventory tool investigation progress notes are intentionally not replicated under the tool lifecycle design. They remain server-side notes, not missing sync entities.
+- No unexpected missing event producer was confirmed in the reviewed write routes. The route-by-route inventory still needs to be completed across the wider backend before claiming complete mutation coverage for the GM stream.
