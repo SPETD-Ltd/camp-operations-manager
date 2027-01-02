@@ -1285,12 +1285,17 @@ def test_employee_from_another_company_is_not_visible(
         )
     finally:
         with SessionLocal() as db:
+            # The temporary company owns append-only sync outbox events.
+            # Disable that trigger only for this isolated test cleanup.
+            db.execute(text("ALTER TABLE sync_outbox_events DISABLE TRIGGER USER"))
             db.execute(
                 delete(Employee).where(Employee.company_id == other_company_id)
             )
             db.execute(
                 delete(Company).where(Company.id == other_company_id)
             )
+            db.execute(text("ALTER TABLE sync_outbox_events ENABLE TRIGGER USER"))
+            db.commit()
             db.commit()
 
 
