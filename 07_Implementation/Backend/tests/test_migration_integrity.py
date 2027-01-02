@@ -81,9 +81,16 @@ def test_append_only_history_tables_reject_update_delete_and_truncate():
             for statement in statements:
                 savepoint = connection.begin_nested()
                 try:
-                    with pytest.raises(DBAPIError) as error:
+                    try:
                         connection.execute(text(statement))
-                    assert "append-only" in str(error.value).lower()
+                    except DBAPIError as error:
+                        assert "append-only" in str(error).lower(), (
+                            f"{table} rejected {statement!r} for an unexpected reason: {error}"
+                        )
+                    else:
+                        pytest.fail(
+                            f"{table} allowed a forbidden append-only mutation: {statement}"
+                        )
                 finally:
                     savepoint.rollback()
 
