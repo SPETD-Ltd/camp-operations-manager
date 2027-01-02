@@ -28,6 +28,7 @@ from app.schemas.operational_plans import (
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 from app.request_context import get_client_ip
+from app.services.employment_eligibility import require_employee_employment_interval
 
 
 router = APIRouter(
@@ -153,41 +154,64 @@ def _validate_plan_references(
             )
 
     if responsible_team_leader_appointment_id is not None:
-        appointment = db.scalar(
-            select(ProjectTeamAppointment).where(
-                ProjectTeamAppointment.id == responsible_team_leader_appointment_id,
-                ProjectTeamAppointment.company_id == company_id,
-                ProjectTeamAppointment.project_id == project_id,
-                ProjectTeamAppointment.responsibility == "team_leader",
-            )
+        appointment_statement = select(ProjectTeamAppointment).where(
+            ProjectTeamAppointment.id == responsible_team_leader_appointment_id,
+            ProjectTeamAppointment.company_id == company_id,
+            ProjectTeamAppointment.project_id == project_id,
+            ProjectTeamAppointment.responsibility == "team_leader",
         )
+        appointment = db.scalar(appointment_statement)
         if appointment is None:
             raise HTTPException(
                 status_code=404,
                 detail="The selected Team Leader appointment does not belong to this project.",
             )
+
+        # Project-team workflows lock project, employee, then appointment.
+        # The caller holds the project lock; preserve the remaining lock order.
+        employee = db.scalar(
+            select(Employee)
+            .where(
+                Employee.id == appointment.employee_id,
+                Employee.company_id == company_id,
+            )
+            .with_for_update()
+        )
+        if employee is None:
+            raise HTTPException(
+                status_code=409,
+                detail="The selected Team Leader employee was not found in this company.",
+            )
+        appointment = db.scalar(appointment_statement.with_for_update())
+        if appointment is None:
+            raise HTTPException(
+                status_code=404,
+                detail="The selected Team Leader appointment does not belong to this project.",
+            )
+
         if (
             appointment.start_date > target_start
             or (
                 appointment.end_date is not None
                 and appointment.end_date < target_start
             )
+            or (
+                planned_completion_date is not None
+                and appointment.end_date is not None
+                and appointment.end_date < planned_completion_date
+            )
         ):
             raise HTTPException(
                 status_code=409,
-                detail="The selected Team Leader appointment does not cover the planned start date.",
+                detail="The selected Team Leader appointment does not cover the full planned period.",
             )
-        employee = db.scalar(
-            select(Employee).where(
-                Employee.id == appointment.employee_id,
-                Employee.company_id == company_id,
-            )
+        require_employee_employment_interval(
+            db,
+            employee,
+            target_start,
+            planned_completion_date,
+            detail="The selected Team Leader must be employed throughout the planned period.",
         )
-        if employee is None or not employee.is_active:
-            raise HTTPException(
-                status_code=409,
-                detail="The selected Team Leader is not an active employee.",
-            )
 
 
 def _revision_values(payload):
@@ -429,8 +453,12 @@ def update_operational_plan_draft(
     require_project_permission(
         db, auth, company_id, project_id, "operational_plans.propose"
     )
-    _get_project(db, company_id, project_id)
-    _get_plan(db, company_id, project_id, plan_id, lock=True)
+    project = _get_project(db, company_id, project_id, lock=True)
+    if not project.is_active or project.status in {"completed", "abandoned"}:
+        raise HTTPException(status_code=409, detail="This project cannot receive plan changes.")
+    plan = _get_plan(db, company_id, project_id, plan_id, lock=True)
+    if not plan.is_active:
+        raise HTTPException(status_code=409, detail="This operational plan is inactive.")
     revision = _get_revision(
         db, company_id, project_id, plan_id, revision_id, lock=True
     )
@@ -515,13 +543,26 @@ def submit_operational_plan_revision(
     require_project_permission(
         db, auth, company_id, project_id, "operational_plans.propose"
     )
-    _get_project(db, company_id, project_id)
-    _get_plan(db, company_id, project_id, plan_id, lock=True)
+    project = _get_project(db, company_id, project_id, lock=True)
+    if not project.is_active or project.status in {"completed", "abandoned"}:
+        raise HTTPException(status_code=409, detail="This project cannot receive plan submissions.")
+    plan = _get_plan(db, company_id, project_id, plan_id, lock=True)
+    if not plan.is_active:
+        raise HTTPException(status_code=409, detail="This operational plan is inactive.")
     revision = _get_revision(
         db, company_id, project_id, plan_id, revision_id, lock=True
     )
     if revision.status != "draft":
         raise HTTPException(status_code=409, detail="Only a draft plan revision can be submitted.")
+    _validate_plan_references(
+        db,
+        company_id,
+        project_id,
+        project_location_id=revision.project_location_id,
+        responsible_team_leader_appointment_id=revision.responsible_team_leader_appointment_id,
+        planned_start_date=revision.planned_start_date,
+        planned_completion_date=revision.planned_completion_date,
+    )
 
     now = datetime.now(timezone.utc)
     revision.status = "proposed"
@@ -561,8 +602,12 @@ def decide_operational_plan_revision(
     require_project_permission(
         db, auth, company_id, project_id, "operational_plans.approve"
     )
-    _get_project(db, company_id, project_id)
-    _get_plan(db, company_id, project_id, plan_id, lock=True)
+    project = _get_project(db, company_id, project_id, lock=True)
+    if not project.is_active or project.status in {"completed", "abandoned"}:
+        raise HTTPException(status_code=409, detail="This project cannot receive plan decisions.")
+    plan = _get_plan(db, company_id, project_id, plan_id, lock=True)
+    if not plan.is_active:
+        raise HTTPException(status_code=409, detail="This operational plan is inactive.")
     revision = _get_revision(
         db, company_id, project_id, plan_id, revision_id, lock=True
     )
@@ -571,6 +616,15 @@ def decide_operational_plan_revision(
             status_code=409,
             detail="Only a submitted plan revision can receive a management decision.",
         )
+    _validate_plan_references(
+        db,
+        company_id,
+        project_id,
+        project_location_id=revision.project_location_id,
+        responsible_team_leader_appointment_id=revision.responsible_team_leader_appointment_id,
+        planned_start_date=revision.planned_start_date,
+        planned_completion_date=revision.planned_completion_date,
+    )
 
     now = datetime.now(timezone.utc)
     revision.status = "approved" if payload.decision == "approve" else "rejected"
