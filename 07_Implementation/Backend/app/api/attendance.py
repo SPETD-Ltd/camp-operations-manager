@@ -33,6 +33,7 @@ from app.schemas.attendance import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 from app.services.pay_rates import PayRateNotFoundError, resolve_pay_rate
 from app.request_context import get_client_ip
 
@@ -43,8 +44,11 @@ router = APIRouter(
 )
 
 
-def _get_employee(db: Session, employee_id: UUID) -> Employee:
-    employee = db.get(Employee, employee_id)
+def _get_employee(db: Session, employee_id: UUID, *, lock=False) -> Employee:
+    statement = select(Employee).where(Employee.id == employee_id)
+    if lock:
+        statement = statement.with_for_update()
+    employee = db.scalar(statement)
     if employee is None:
         raise HTTPException(status_code=404, detail="Employee not found.")
     return employee
@@ -173,6 +177,12 @@ def _validate_company_reference(
 def _validate_work_entry(
     db, employee, work_date, entry, allow_inactive=False
 ):
+    require_employee_employment_on(
+        db,
+        employee,
+        work_date,
+        detail="The employee must be employed on the recorded attendance date.",
+    )
     assignment = db.scalar(
         select(EmploymentAssignment).where(
             EmploymentAssignment.id == entry.assignment_id,
@@ -280,7 +290,7 @@ def create_attendance(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    employee = _get_employee(db, employee_id)
+    employee = _get_employee(db, employee_id, lock=True)
     _require_entries_permission(
         db, auth, employee.company_id, payload.work_entries, "attendance.manage"
     )
@@ -358,7 +368,7 @@ def update_attendance_draft(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    employee = _get_employee(db, employee_id)
+    employee = _get_employee(db, employee_id, lock=True)
     record = _locked_record(db, employee_id, employee.company_id, record_id)
 
     _require_record_permission(db, auth, record, "attendance.manage")
