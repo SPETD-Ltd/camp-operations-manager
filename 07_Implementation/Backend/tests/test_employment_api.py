@@ -1379,6 +1379,7 @@ def test_unperioded_legacy_employee_fallback_does_not_infer_future_employment(
             first_name="Legacy",
             last_name="Employee",
             is_active=True,
+            employment_legacy_compatibility=True,
         )
         db.add(legacy_employee)
         db.flush()
@@ -1392,5 +1393,28 @@ def test_unperioded_legacy_employee_fallback_does_not_infer_future_employment(
         ) is True
         assert employee_is_employed_for_interval(
             db, legacy_employee, date.today() + timedelta(days=1), None
+        ) is False
+        db.rollback()
+
+
+def test_unperioded_new_employee_identity_is_not_employment_eligible(
+    employment_case,
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=ids["company_id"],
+            employee_number=f"NEW-{uuid.uuid4().hex[:10].upper()}",
+            first_name="New",
+            last_name="Identity",
+            is_active=True,
+            employment_legacy_compatibility=False,
+        )
+        db.add(employee)
+        db.flush()
+
+        assert employee_is_employed_on(db, employee, date.today()) is False
+        assert employee_is_employed_for_interval(
+            db, employee, date.today(), None
         ) is False
         db.rollback()
