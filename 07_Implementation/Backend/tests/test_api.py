@@ -19866,6 +19866,99 @@ def test_machinery_maintenance_completion_records_meter_and_next_due(api_context
     assert readings.json()[0]["source"] == "service_report"
 
 
+def test_machinery_maintenance_completion_rejects_employee_safety_restriction(api_context):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import delete, select
+    from app.database import SessionLocal
+    from app.models import (
+        Employee, MachineryMaintenanceEvent,
+        SafetyOperationalRestriction, SafetyRestrictionTarget,
+    )
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "EXEC-RESTRICT-01", "name": "Restricted Maintenance Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={"due_meter_type": "hour_meter", "due_meter_value": "1250"},
+    )
+    assert event.status_code == 201, event.text
+    event_id = event.json()["id"]
+
+    started_at = datetime.now(timezone.utc)
+    started = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/start",
+        headers=headers,
+        json={"started_at": started_at.isoformat()},
+    )
+    assert started.status_code == 200, started.text
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number="MAINT-RESTRICT-01",
+            first_name="Workshop",
+            last_name="Restricted",
+        )
+        db.add(employee)
+        db.flush()
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"MAINT-RESTRICT-{uuid.uuid4().hex[:8].upper()}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="active",
+            reason="Temporary safety restriction for maintenance completion test.",
+            imposed_at=started_at,
+            imposed_by_employee_id=employee.id,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=restriction.id,
+            target_type="employee",
+            employee_id=employee.id,
+        ))
+        employee_id = str(employee.id)
+        restriction_id = restriction.id
+        db.commit()
+
+    completed_at = started_at + timedelta(minutes=90)
+    completed = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/complete",
+        headers=headers,
+        json={
+            "performed_at": completed_at.isoformat(),
+            "performed_by_employee_id": employee_id,
+            "performed_meter_value": "1254.5",
+            "next_due_meter_value": "1504.5",
+            "maintenance_reference": "WO-RESTRICTED-01",
+        },
+    )
+    assert completed.status_code == 409, completed.text
+    assert "safety restriction" in completed.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        persisted_event = db.get(MachineryMaintenanceEvent, uuid.UUID(event_id))
+        assert persisted_event.status == "in_progress"
+        db.execute(delete(SafetyRestrictionTarget).where(
+            SafetyRestrictionTarget.restriction_id == restriction_id
+        ))
+        db.delete(db.get(SafetyOperationalRestriction, restriction_id))
+        db.commit()
+
+
 def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(api_context):
     from datetime import datetime, timedelta, timezone
 
