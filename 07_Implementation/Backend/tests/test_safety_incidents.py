@@ -6505,7 +6505,7 @@ def test_safety_hazard_status_lifecycle_is_ordered_and_audited(api_context):
             assert current["resolved_at"] is None
             assert current["resolution_notes"] is None
     assert current["resolved_at"] is not None
-    assert current["resolution_notes"] == "Hose replaced and area cleaned; safe condition verified."
+    assert current["resolution_notes"] == "Replacement hose fitted and pressure test passed."
 
     with SessionLocal() as db:
         events = db.execute(text("""
