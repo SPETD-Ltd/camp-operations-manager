@@ -4,7 +4,6 @@ import uuid
 import pytest
 from pathlib import Path
 
-from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError
@@ -17,7 +16,6 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 def test_alembic_revision_history_has_one_head():
-    config = Config(str(BACKEND_DIR / "alembic.ini"))
     script = ScriptDirectory(str(BACKEND_DIR / "migrations"))
 
     assert script.get_heads() == ["e4b1d7c9a6f2"]
