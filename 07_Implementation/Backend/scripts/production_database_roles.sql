@@ -101,3 +101,7 @@ BEGIN
     END LOOP;
 END
 $$;
+
+
+-- Submitted operational plan revision content is protected by database triggers.
+REVOKE TRUNCATE ON TABLE public.operational_plan_revisions FROM PUBLIC, campops_app;
