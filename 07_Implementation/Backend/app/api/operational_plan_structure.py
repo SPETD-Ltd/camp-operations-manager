@@ -32,6 +32,7 @@ from app.schemas.operational_work import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_interval
 from app.request_context import get_client_ip
 
 
@@ -163,7 +164,13 @@ def _validate_dates(
             raise HTTPException(status_code=422, detail="Work cannot finish after its parent stage.")
 
 
-def _validate_employee(db: Session, company_id: UUID, employee_id: UUID | None):
+def _validate_employee(
+    db: Session,
+    company_id: UUID,
+    employee_id: UUID | None,
+    start_date: date,
+    end_date: date | None = None,
+):
     if employee_id is None:
         return
     employee = db.scalar(
@@ -176,6 +183,13 @@ def _validate_employee(db: Session, company_id: UUID, employee_id: UUID | None):
         raise HTTPException(status_code=404, detail="Responsible employee not found.")
     if not employee.is_active:
         raise HTTPException(status_code=409, detail="An inactive employee cannot be made responsible for planned work.")
+    require_employee_employment_interval(
+        db,
+        employee,
+        start_date,
+        end_date,
+        detail="The planned work dates must fall within the responsible employee's recorded employment period.",
+    )
 
 
 def _validate_location(
@@ -343,7 +357,11 @@ def create_work_stage(
         db, company_id, project_id, plan_id, revision_id, write=True
     )
     _validate_dates(revision, payload.planned_start_date, payload.planned_completion_date)
-    _validate_employee(db, company_id, payload.responsible_employee_id)
+    _validate_employee(
+        db, company_id, payload.responsible_employee_id,
+        payload.planned_start_date or revision.planned_start_date or date.today(),
+        payload.planned_completion_date or revision.planned_completion_date,
+    )
     _validate_location(
         db, company_id, project_id, revision, payload.project_location_id,
         payload.planned_start_date, payload.planned_completion_date,
@@ -400,7 +418,9 @@ def update_work_stage(
     }
     _validate_dates(revision, merged["planned_start_date"], merged["planned_completion_date"])
     _validate_employee(
-        db, company_id, changes.get("responsible_employee_id", stage.responsible_employee_id)
+        db, company_id, changes.get("responsible_employee_id", stage.responsible_employee_id),
+        merged["planned_start_date"] or revision.planned_start_date or date.today(),
+        merged["planned_completion_date"] or revision.planned_completion_date,
     )
     _validate_location(
         db, company_id, project_id, revision,
@@ -550,7 +570,13 @@ def create_activity(
         parent_start=stage.planned_start_date if stage else None,
         parent_completion=stage.planned_completion_date if stage else None,
     )
-    _validate_employee(db, company_id, payload.responsible_employee_id)
+    _validate_employee(
+        db, company_id, payload.responsible_employee_id,
+        payload.planned_start_date or (stage.planned_start_date if stage else None)
+        or revision.planned_start_date or date.today(),
+        payload.planned_completion_date or (stage.planned_completion_date if stage else None)
+        or revision.planned_completion_date,
+    )
     _validate_location(
         db, company_id, project_id, revision, payload.project_location_id,
         payload.planned_start_date, payload.planned_completion_date,
@@ -624,7 +650,11 @@ def update_activity(
         parent_completion=stage.planned_completion_date if stage else None,
     )
     _validate_employee(
-        db, company_id, changes.get("responsible_employee_id", activity.responsible_employee_id)
+        db, company_id, changes.get("responsible_employee_id", activity.responsible_employee_id),
+        planned_start or (stage.planned_start_date if stage else None)
+        or revision.planned_start_date or date.today(),
+        planned_completion or (stage.planned_completion_date if stage else None)
+        or revision.planned_completion_date,
     )
     _validate_location(
         db, company_id, project_id, revision,
@@ -765,7 +795,13 @@ def create_milestone(
         if activity and activity.planned_completion_date and payload.planned_date > activity.planned_completion_date:
             raise HTTPException(status_code=422, detail="Milestone cannot follow its activity.")
 
-    _validate_employee(db, company_id, payload.responsible_employee_id)
+    _validate_employee(
+        db, company_id, payload.responsible_employee_id,
+        payload.planned_date or (activity.planned_start_date if activity else None)
+        or (stage.planned_start_date if stage else None)
+        or revision.planned_start_date or date.today(),
+        payload.planned_date,
+    )
     milestone = OperationalMilestone(
         company_id=company_id,
         project_id=project_id,
@@ -853,7 +889,11 @@ def update_milestone(
             raise HTTPException(status_code=422, detail="Milestone cannot follow its activity.")
 
     _validate_employee(
-        db, company_id, changes.get("responsible_employee_id", milestone.responsible_employee_id)
+        db, company_id, changes.get("responsible_employee_id", milestone.responsible_employee_id),
+        planned_date or (activity.planned_start_date if activity else None)
+        or (stage.planned_start_date if stage else None)
+        or revision.planned_start_date or date.today(),
+        planned_date,
     )
     changes["stage_id"] = stage_id
     changes["activity_id"] = activity_id
