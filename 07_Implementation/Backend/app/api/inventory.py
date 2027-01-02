@@ -676,6 +676,11 @@ def create_inventory_tool_custody_handover(
             db, person, today,
             detail="Both custodians must be employed today for a tool custody handover.",
         )
+    for person in people:
+        require_employee_employment_on(
+            db, person, today,
+            detail="Both custodians must be employed today for a tool custody handover.",
+        )
     outgoing_team_clerk_appointment = db.scalar(
         select(ProjectTeamAppointment.id)
         .where(
@@ -820,6 +825,11 @@ def acknowledge_inventory_tool_custody_handover(
         or not custodians_by_id[handover.incoming_employee_id].is_active
     ):
         raise HTTPException(status_code=409, detail="Both outgoing and incoming custodians must remain active employees until the handover is acknowledged.")
+    for person in custodians_by_id.values():
+        require_employee_employment_on(
+            db, person, date.today(),
+            detail="Both custodians must be employed today to acknowledge a tool custody handover.",
+        )
     for person in custodians_by_id.values():
         require_employee_employment_on(
             db, person, date.today(),
