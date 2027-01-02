@@ -236,8 +236,26 @@ def create_safety_incident(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
-    _require_company_reference(db, Employee, payload.reported_by_employee_id, company_id, "Reporting employee")
-    _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
+    employee_ids = {payload.reported_by_employee_id}
+    if payload.assigned_to_employee_id is not None:
+        employee_ids.add(payload.assigned_to_employee_id)
+    locked_employees = db.scalars(
+        select(Employee)
+        .where(Employee.company_id == company_id, Employee.id.in_(employee_ids))
+        .order_by(Employee.id)
+        .with_for_update()
+    ).all()
+    employees_by_id = {employee.id: employee for employee in locked_employees}
+    if (
+        payload.reported_by_employee_id not in employees_by_id
+        or not employees_by_id[payload.reported_by_employee_id].is_active
+    ):
+        raise HTTPException(status_code=404, detail="Active reporting employee not found in this company.")
+    if payload.assigned_to_employee_id is not None and (
+        payload.assigned_to_employee_id not in employees_by_id
+        or not employees_by_id[payload.assigned_to_employee_id].is_active
+    ):
+        raise HTTPException(status_code=404, detail="Active assigned employee not found in this company.")
     _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
     _require_company_reference(db, Project, payload.project_id, company_id, "Project")
     _require_company_reference(db, ProjectLocation, payload.project_location_id, company_id, "Project location")
@@ -643,7 +661,16 @@ def assign_safety_incident(
     )
     if payload.event_at < max(incident.reported_at, latest_event_at or incident.reported_at):
         raise HTTPException(status_code=422, detail="Assignment event cannot precede the latest incident timeline event.")
-    _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
+    if payload.assigned_to_employee_id is not None:
+        assignee = db.scalar(
+            select(Employee).where(
+                Employee.id == payload.assigned_to_employee_id,
+                Employee.company_id == company_id,
+                Employee.is_active.is_(True),
+            ).with_for_update()
+        )
+        if assignee is None:
+            raise HTTPException(status_code=404, detail="Active assigned employee not found in this company.")
     previous_assignee_id = incident.assigned_to_employee_id
     if previous_assignee_id == payload.assigned_to_employee_id:
         raise HTTPException(status_code=409, detail="The incident is already assigned to this employee.")
@@ -1106,7 +1133,15 @@ def create_safety_incident_action(
     if payload.event_at < incident.reported_at:
         raise HTTPException(status_code=422, detail="Corrective action event cannot precede the incident report.")
     if payload.assigned_to_employee_id is not None:
-        _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
+        assignee = db.scalar(
+            select(Employee).where(
+                Employee.id == payload.assigned_to_employee_id,
+                Employee.company_id == company_id,
+                Employee.is_active.is_(True),
+            ).with_for_update()
+        )
+        if assignee is None:
+            raise HTTPException(status_code=404, detail="Active assigned employee not found in this company.")
     latest_event_at = db.scalar(
         select(SafetyIncidentEvent.event_at).where(
             SafetyIncidentEvent.company_id == company_id,
