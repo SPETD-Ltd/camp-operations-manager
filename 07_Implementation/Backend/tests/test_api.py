@@ -17426,6 +17426,11 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
             f"quarantine/{company_id}/{session.id}/source.blob"
         )
         session.quarantined_at = datetime.now(timezone.utc)
+        version.mime_type = "application/pdf"
+        version.file_size_bytes = 10
+        version.sha256_checksum = "c" * 64
+        version.uploaded_at = session.quarantined_at
+        version.uploaded_by_user_id = user_id
         version.upload_status = "quarantined"
         db.commit()
 
