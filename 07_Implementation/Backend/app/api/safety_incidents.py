@@ -2480,7 +2480,7 @@ def change_safety_hazard_status(
                 new_employee_id=assignee, event_at=payload.event_at,
                 details=payload.notes, recorded_by_user_id=auth.user.id,
             ))
-        hazard.assigned_to_employee_id = assignee
+        hazard.assigned_to_employee_id = assignee.id
     elif payload.assigned_to_employee_id is not None:
         raise HTTPException(status_code=422, detail="An assignee can only be changed when assigning the hazard.")
     previous_status = hazard.status
