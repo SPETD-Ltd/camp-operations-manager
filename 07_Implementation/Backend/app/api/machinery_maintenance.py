@@ -41,6 +41,7 @@ from app.schemas.machinery_maintenance import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_on
 from app.services.safety_restrictions import get_effective_safety_restrictions
 
 
@@ -818,10 +819,13 @@ def complete_maintenance_event(
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.performed_by_employee_id,
         Employee.company_id == company_id,
-        Employee.is_active.is_(True),
     ).with_for_update())
     if employee is None:
-        raise HTTPException(status_code=404, detail="Active performing employee not found.")
+        raise HTTPException(status_code=404, detail="Performing employee not found.")
+    require_employee_employment_on(
+        db, employee, payload.performed_at.date(),
+        detail="The performing employee must be employed on the recorded maintenance date.",
+    )
     _require_no_employee_task_restriction(
         db, company_id, employee.id, payload.performed_at,
         detail="An effective employee safety restriction prevents this machinery maintenance work.",
