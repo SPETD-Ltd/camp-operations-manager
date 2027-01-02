@@ -472,6 +472,13 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 ## 2 January 2027 latest audit checkpoint
 
-- Latest GitHub comparison: `audit/claude-findings-remediation` is **4,144 commits ahead and 12 behind** `main`, with **219 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge candidate.
+- Latest GitHub comparison: `audit/claude-findings-remediation` is **4,145 commits ahead and 12 behind** `main`, with **219 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge candidate.
 - `main`'s authoritative `00_Project_Control/Development_Workflow.md` remains 97 lines, blob `d562239d4a2394c4da30dc2039f55201a4122232`. The audit branch's historical copy remains 966 lines, blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`. Preserve the main copy byte-for-byte during integration.
 - The test database is aligned with the audit branch's single Alembic head `b8d2f4a6c910`; `alembic check` reports no model/schema drift. No pull request, CI workflow, rebase or merge was initiated.
+
+
+## Consolidated verification checkpoint
+
+- Final focused consolidation after the machine restriction, repair labour, inventory return, migration-lineage, hazard assignment and event-time corrections: **22 passed in 65.03s**. The run covered 16 safety/hazard cases (including the route-level future-time guard inventory), four machinery lifecycle cases and two inventory/fuel cases.
+- The same guarded run confirmed the test database at `b8d2f4a6c910` (single Alembic head), `alembic check` returned **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No PR, CI, rebase or merge was initiated.
+- Latest comparison: **4,145 ahead / 12 behind**, 219 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. `main`'s workflow remains blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines); preserve it unchanged during integration.
