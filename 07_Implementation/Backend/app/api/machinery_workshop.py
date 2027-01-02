@@ -1993,6 +1993,13 @@ def acknowledge_repair_handover(
 ):
     """Record the receiving operator's independent acknowledgement of a released machine."""
     require_company_permission(db, auth, company_id, "machinery.manage")
+    asset_id = db.scalar(select(MachineryRepair.machinery_asset_id).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ))
+    if asset_id is None:
+        raise HTTPException(404, "Repair work order not found.")
+    _asset(db, company_id, asset_id, active=False, for_update=True)
     repair = db.scalar(select(MachineryRepair).where(
         MachineryRepair.id == repair_id,
         MachineryRepair.company_id == company_id,
