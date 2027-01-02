@@ -26,6 +26,10 @@ from app.schemas.training import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import (
+    require_employee_employment_interval,
+    require_employee_employment_on,
+)
 from app.request_context import get_client_ip
 
 
@@ -188,7 +192,14 @@ def create_training_session(
     start = payload.starts_at.astimezone(timezone.utc)
     end = payload.ends_at.astimezone(timezone.utc)
     if payload.trainer_employee_id is not None:
-        _employee(db, company_id, payload.trainer_employee_id, active=True, lock=True)
+        trainer = _employee(db, company_id, payload.trainer_employee_id, active=True, lock=True)
+        require_employee_employment_interval(
+            db,
+            trainer,
+            start.date(),
+            end.date(),
+            detail="The trainer must be employed for the full training session.",
+        )
     session = TrainingSession(
         company_id=company_id,
         programme_id=programme_id,
@@ -258,6 +269,12 @@ def create_training_participation(
     if programme.status in ("completed", "cancelled"):
         raise HTTPException(status_code=409, detail="Participants cannot be added to a completed or cancelled programme.")
     employee = _employee(db, company_id, payload.employee_id, active=True, lock=True)
+    require_employee_employment_on(
+        db,
+        employee,
+        payload.enrolled_on,
+        detail="The participant must be employed on the enrolment date.",
+    )
     if payload.practical_assessment_id is not None:
         assessment = db.scalar(select(EmployeeCompetencyAssessment).where(
             EmployeeCompetencyAssessment.id == payload.practical_assessment_id,
