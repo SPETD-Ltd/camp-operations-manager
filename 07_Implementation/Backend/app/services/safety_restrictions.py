@@ -82,3 +82,81 @@ def get_effective_safety_restrictions(
         statement = statement.with_for_update(of=SafetyOperationalRestriction)
 
     return list(db.scalars(statement).all())
+
+
+def get_overlapping_safety_restrictions(
+    db: Session,
+    company_id: UUID,
+    start_at: datetime,
+    end_at: datetime | None,
+    *,
+    target_restriction_types: Iterable[tuple[str, UUID | None, Iterable[str]]],
+    scope_code: str | None = None,
+    for_update: bool = False,
+    limit: int | None = None,
+) -> list[SafetyOperationalRestriction]:
+    """Return active restrictions whose effective interval overlaps a work period.
+
+    Each typed target is paired with the restriction types that apply to it.
+    This keeps assignment-period overlap semantics centralised alongside the
+    single-instant evaluator used by task and workshop workflows.
+    """
+    if start_at.tzinfo is None or start_at.utcoffset() is None:
+        raise ValueError("Safety restriction evaluation requires a timezone-aware start timestamp.")
+    if end_at is not None:
+        if end_at.tzinfo is None or end_at.utcoffset() is None:
+            raise ValueError("Safety restriction evaluation requires a timezone-aware end timestamp.")
+        if end_at < start_at:
+            raise ValueError("Safety restriction evaluation end timestamp precedes its start.")
+
+    period_end = end_at or start_at
+    target_predicates = []
+    for target_type, target_id, applicable_types in target_restriction_types:
+        if target_id is None:
+            continue
+        target_column = _TARGET_ID_COLUMNS.get(target_type)
+        if target_column is None:
+            raise ValueError(f"Unsupported safety restriction target type: {target_type!r}")
+        restriction_types = tuple(applicable_types)
+        if not restriction_types:
+            continue
+        target_predicates.append(
+            and_(
+                SafetyRestrictionTarget.target_type == target_type,
+                target_column == target_id,
+                SafetyOperationalRestriction.restriction_type.in_(restriction_types),
+            )
+        )
+
+    if not target_predicates:
+        return []
+
+    matching_target_ids = select(SafetyRestrictionTarget.restriction_id).where(
+        SafetyRestrictionTarget.company_id == company_id,
+        or_(*target_predicates),
+    )
+    statement = select(SafetyOperationalRestriction).where(
+        SafetyOperationalRestriction.company_id == company_id,
+        SafetyOperationalRestriction.id.in_(matching_target_ids),
+        SafetyOperationalRestriction.status.in_(EFFECTIVE_RESTRICTION_STATUSES),
+        SafetyOperationalRestriction.imposed_at <= period_end,
+        or_(
+            SafetyOperationalRestriction.expires_at.is_(None),
+            SafetyOperationalRestriction.expires_at >= start_at,
+        ),
+    )
+    if scope_code is not None:
+        statement = statement.where(
+            or_(
+                SafetyOperationalRestriction.scope_code.is_(None),
+                SafetyOperationalRestriction.scope_code == scope_code,
+            )
+        )
+    if limit is not None:
+        statement = statement.limit(limit)
+    if for_update:
+        statement = statement.with_for_update(of=SafetyOperationalRestriction)
+    return list(db.scalars(statement.order_by(
+        SafetyOperationalRestriction.imposed_at,
+        SafetyOperationalRestriction.id,
+    )).all())
