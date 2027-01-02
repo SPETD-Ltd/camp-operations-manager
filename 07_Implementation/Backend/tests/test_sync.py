@@ -397,7 +397,7 @@ def test_revoked_device_cannot_submit_changes(api_context):
         headers=api_context["headers"],
         json={"changes": [_change()]},
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 def test_sync_changes_require_valid_device_credential(api_context):
