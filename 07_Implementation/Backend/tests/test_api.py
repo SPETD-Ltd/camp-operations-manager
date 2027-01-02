@@ -27497,3 +27497,89 @@ def test_machinery_repair_creation_preserves_active_defect_state_and_records_lif
         ("repair_planned", "in_repair"),
     ]
     assert final_history.json()[1]["recorded_by_employee_id"] == employee_id
+
+
+def test_task_assignment_rejects_historical_safety_restriction_overlap(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = datetime.now(timezone.utc).date()
+    work_date = today - timedelta(days=1)
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"SAFE-TASK-{suffix}", "name": "Safety interval task project"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    task = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/tasks",
+        headers=headers,
+        json={
+            "task_code": f"SAFE-TASK-{suffix}",
+            "title": "Task overlapping a cleared safety restriction",
+            "category_code": "GENERAL",
+            "approval_required": False,
+            "planned_start_date": work_date.isoformat(),
+            "target_completion_date": work_date.isoformat(),
+        },
+    )
+    assert task.status_code == 201, task.text
+
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"SAFE-TASK-EMP-{suffix}",
+            "first_name": "Safety",
+            "last_name": "Restricted",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+    _establish_test_employment(company_id, employee_id, today - timedelta(days=30))
+
+    work_start = datetime.combine(work_date, datetime.min.time(), tzinfo=timezone.utc)
+    work_end = datetime.combine(work_date, datetime.max.time(), tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"SAFE-TASK-REST-{suffix}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="cleared",
+            management_approval_required=False,
+            reason="The employee was restricted during the planned task period.",
+            controls="Do not allocate the employee during the restriction period.",
+            imposed_at=work_start - timedelta(hours=1),
+            review_due_at=work_start + timedelta(days=1),
+            cleared_at=work_end + timedelta(hours=1),
+            clearance_notes="The restriction was cleared after the planned task period.",
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            cleared_by_user_id=uuid.UUID(api_context["user_id"]),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        db.add(
+            SafetyRestrictionTarget(
+                company_id=uuid.UUID(company_id),
+                restriction_id=restriction.id,
+                target_type="employee",
+                employee_id=uuid.UUID(employee_id),
+            )
+        )
+        db.commit()
+
+    assignment = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/tasks/{task.json()['id']}/assign",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "reason": "Attempted assignment during a historically restricted task period.",
+        },
+    )
+    assert assignment.status_code == 409, assignment.text
