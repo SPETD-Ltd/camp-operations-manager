@@ -20051,8 +20051,8 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
 
     # A restriction effective at the claimed return-to-service event must not
     # be bypassed merely because it has expired by server acceptance time.
-    restriction_expires_at = datetime.now(timezone.utc) - timedelta(milliseconds=10)
-    restriction_at_event = restriction_expires_at - timedelta(milliseconds=1)
+    restriction_expires_at = release_at + timedelta(milliseconds=500)
+    restriction_at_event = release_at
     with SessionLocal() as db:
         restriction = SafetyOperationalRestriction(
             company_id=uuid.UUID(company_id),
@@ -20063,7 +20063,7 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
             management_approval_required=False,
             reason="Temporary test restriction on return to service.",
             controls="Keep the machine isolated.",
-            imposed_at=restriction_at_event - timedelta(seconds=1),
+            imposed_at=datetime.now(timezone.utc) - timedelta(seconds=1),
             expires_at=restriction_expires_at,
             imposed_by_employee_id=uuid.UUID(employee_id),
             created_by_user_id=uuid.UUID(api_context["user_id"]),
@@ -20077,6 +20077,13 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
             machinery_asset_id=uuid.UUID(asset_id),
         ))
         db.commit()
+
+    # Wait until the restriction has expired at acceptance time while keeping
+    # the claimed return event inside its effective period.
+    import time as time_module
+    time_module.sleep(
+        max(0, (restriction_expires_at - datetime.now(timezone.utc)).total_seconds() + 0.05)
+    )
 
     restricted_return = client.post(
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
