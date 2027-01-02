@@ -495,6 +495,53 @@ def archive_document(
         raise HTTPException(status_code=409, detail="The document is no longer active.")
     document.status = payload.status
     try:
+        cancelled_uploads = db.scalars(
+            select(DocumentUploadSession)
+            .where(
+                DocumentUploadSession.company_id == company_id,
+                DocumentUploadSession.document_id == document.id,
+                DocumentUploadSession.status.in_(("open", "assembling")),
+            )
+            .order_by(DocumentUploadSession.id)
+            .with_for_update()
+        ).all()
+        for upload_session in cancelled_uploads:
+            version = db.scalar(
+                select(DocumentVersion)
+                .where(
+                    DocumentVersion.id == upload_session.document_version_id,
+                    DocumentVersion.company_id == company_id,
+                    DocumentVersion.document_id == document.id,
+                )
+                .with_for_update()
+            )
+            if version is None:
+                raise HTTPException(status_code=404, detail="Document version not found.")
+            if version.upload_status == "uploading":
+                version.upload_status = "failed"
+            elif version.upload_status != "failed":
+                raise HTTPException(
+                    status_code=409,
+                    detail="The open upload session and document version states are inconsistent.",
+                )
+            previous_upload_status = upload_session.status
+            upload_session.status = "failed"
+            _audit(
+                db,
+                auth,
+                request,
+                company_id,
+                "document.upload_session_cancelled",
+                "document_upload_session",
+                upload_session.id,
+                {
+                    "document_id": str(document.id),
+                    "document_version_id": str(version.id),
+                    "previous_status": previous_upload_status,
+                    "reason": "The document was archived or withdrawn.",
+                },
+            )
+
         _audit(
             db,
             auth,
@@ -503,7 +550,10 @@ def archive_document(
             f"document.{payload.status}",
             "document",
             document.id,
-            {"reason": payload.reason},
+            {
+                "reason": payload.reason,
+                "cancelled_upload_sessions": len(cancelled_uploads),
+            },
         )
         db.commit()
         db.refresh(document)
@@ -878,17 +928,32 @@ def _get_upload_session(
     *,
     lock=False,
 ):
-    statement = select(DocumentUploadSession).where(
-        DocumentUploadSession.id == session_id,
-        DocumentUploadSession.company_id == company_id,
+    session = db.scalar(
+        select(DocumentUploadSession).where(
+            DocumentUploadSession.id == session_id,
+            DocumentUploadSession.company_id == company_id,
+        )
     )
-    if lock:
-        statement = statement.with_for_update()
-    session = db.scalar(statement)
     if session is None:
         raise HTTPException(status_code=404, detail="Upload session not found.")
 
-    document = _get_document(db, company_id, session.document_id)
+    # All upload mutations lock in document -> session -> version order. The
+    # initial read only discovers the document key; re-read the session under
+    # lock after acquiring its parent document lock.
+    document = _get_document(db, company_id, session.document_id, lock=lock)
+    if lock:
+        session = db.scalar(
+            select(DocumentUploadSession)
+            .where(
+                DocumentUploadSession.id == session_id,
+                DocumentUploadSession.company_id == company_id,
+                DocumentUploadSession.document_id == document.id,
+            )
+            .with_for_update()
+        )
+        if session is None:
+            raise HTTPException(status_code=404, detail="Upload session not found.")
+
     _require_visible_document(db, auth, document)
     require_company_permission(db, auth, company_id, "documents.upload")
     if (
@@ -957,18 +1022,6 @@ def create_document_upload_session(
             status_code=409,
             detail="Archived or withdrawn documents cannot receive uploads.",
         )
-    version = db.scalar(
-        select(DocumentVersion)
-        .where(
-            DocumentVersion.id == version_id,
-            DocumentVersion.company_id == company_id,
-            DocumentVersion.document_id == document_id,
-        )
-        .with_for_update()
-    )
-    if version is None:
-        raise HTTPException(status_code=404, detail="Document version not found.")
-
     now = datetime.now(timezone.utc)
     existing = db.scalar(
         select(DocumentUploadSession)
@@ -982,6 +1035,17 @@ def create_document_upload_session(
         .with_for_update()
     )
     if existing is not None and existing.status == "open" and now >= existing.expires_at:
+        version = db.scalar(
+            select(DocumentVersion)
+            .where(
+                DocumentVersion.id == version_id,
+                DocumentVersion.company_id == company_id,
+                DocumentVersion.document_id == document_id,
+            )
+            .with_for_update()
+        )
+        if version is None:
+            raise HTTPException(status_code=404, detail="Document version not found.")
         existing.status = "expired"
         version.upload_status = "failed"
         _audit(
@@ -1011,6 +1075,18 @@ def create_document_upload_session(
             status_code=409,
             detail="This document version already has an active upload session.",
         )
+
+    version = db.scalar(
+        select(DocumentVersion)
+        .where(
+            DocumentVersion.id == version_id,
+            DocumentVersion.company_id == company_id,
+            DocumentVersion.document_id == document_id,
+        )
+        .with_for_update()
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Document version not found.")
 
     if version.upload_status not in {"pending_upload", "failed", "uploading"}:
         raise HTTPException(
@@ -1097,6 +1173,11 @@ async def put_document_upload_chunk(
     session, document, _ = _get_upload_session(
         db, auth, company_id, session_id, lock=True
     )
+    if document.status != "active":
+        raise HTTPException(
+            status_code=409,
+            detail="Archived or withdrawn documents cannot receive upload chunks.",
+        )
     start, end, total, declared_size = _parse_content_range(
         request.headers.get("content-range", "")
     )
@@ -1218,6 +1299,11 @@ def finalize_document_upload(
     session, document, _ = _get_upload_session(
         db, auth, company_id, session_id, lock=True
     )
+    if document.status != "active" and session.status not in {"quarantined", "verified"}:
+        raise HTTPException(
+            status_code=409,
+            detail="An archived or withdrawn document cannot finalise an incomplete upload.",
+        )
     storage = _document_storage()
     try:
         completed = complete_document_upload_session(
