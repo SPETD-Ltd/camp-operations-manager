@@ -26,6 +26,7 @@ from app.schemas.assignment import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_interval
 from app.services.sync_events import (
     record_employee_scope_refresh_event,
     record_employment_assignment_sync_event,
@@ -180,6 +181,13 @@ def create_assignment(
             detail="An inactive employee cannot receive a new assignment.",
         )
 
+    require_employee_employment_interval(
+        db,
+        employee,
+        values["start_date"],
+        values.get("end_date"),
+        detail="The assignment dates must fall within the employee's recorded employment period.",
+    )
     _validate_references(db, employee.company_id, values)
 
     assignment = EmploymentAssignment(
@@ -346,6 +354,14 @@ def update_assignment(
     if not changed:
         return assignment
 
+    require_employee_employment_interval(
+        db,
+        employee,
+        changes.get("start_date", assignment.start_date),
+        assignment.end_date,
+        detail="The updated assignment must remain within the employee's recorded employment period.",
+    )
+
     defining_fields = {
         "site_id", "department_id", "project_id", "position_id", "start_date"
     }
@@ -421,6 +437,14 @@ def end_assignment(
             status_code=422,
             detail="End date cannot be before the assignment start date.",
         )
+
+    require_employee_employment_interval(
+        db,
+        employee,
+        assignment.start_date,
+        payload.end_date,
+        detail="The assignment end date must fall within the employee's recorded employment period.",
+    )
 
     has_history, latest_work_date = _assignment_usage(db, assignment)
     if has_history and payload.end_date < latest_work_date:
