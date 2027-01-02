@@ -3691,3 +3691,16 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k operational_plan_revisions_preserve_proposals_and_management_decisions -q` — **1 passed, 252 deselected in 13.60s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No CI run. Draft only; no merge. Green checkpoint accepted; no retest required.
+
+
+## 2 January 2027 — Backend audit remediation: cross-module temporal and lifecycle integrity
+
+- Branch: `fix/stock-issue-employment-eligibility-test`; continued from the Claude audit reconciliation branch. The development workflow document remains unchanged. No CI was triggered and no merge to `main` was attempted.
+- Corrected training/supervised-work validation to evaluate supervisor authorisation event history at the actual work interval, lock trainee/supervisor employees in stable ID order, and check both people against overlapping safety restrictions. Cleared/expired restrictions remain relevant to historical work when their effective interval overlaps it.
+- Operational task assignment now evaluates employee/project safety restrictions over the full planned task interval rather than only at assignment time. Added regression coverage for a cleared restriction overlapping the planned interval.
+- Corrected the `document_versions` protection model. The table is no longer incorrectly treated as strictly append-only while the upload pipeline needs controlled state transitions. A dedicated database guard preserves version identity and original metadata, permits only valid upload lifecycle transitions, and allows the six upload-provenance columns to change only during quarantine. DELETE and TRUNCATE remain blocked. The production role script grants column-level UPDATE only for those lifecycle fields.
+- Operational plans now require the responsible Team Leader appointment and the employee's employment period to cover the full planned interval. References are revalidated at draft update, submission and management decision, with project/employee/appointment locking aligned to project-team mutation order.
+- Project-location site association is now immutable after any project assignment history exists. A new location record is required to preserve historical site context; coordinate corrections remain supported.
+- Added regressions for historical authorisation/restriction intervals, deterministic employee lock order, task assignment safety intervals, document lifecycle and immutable metadata, plan appointment coverage/revalidation, and project-location site identity.
+- Guarded local validation: migration-integrity suite **10 passed**; document API selection **29 passed**, with the corrected upload state-ledger test subsequently passing **1/1**; training/restriction batch **7 passed**; task/training/restriction batch **4 passed**; operational-plan appointment test **1 passed**; project-plan/location batch **2 passed**. All local test runs confirmed `DATABASE SAFETY CHECK PASSED` against `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Full backend suite and final cross-module audit remain pending. No production database was used. No CI run; no PR or merge initiated.
