@@ -48,6 +48,21 @@ def test_machine_safety_target_locks_are_company_scoped_and_stably_ordered():
     assert "machinery_assets.company_id" in sql
     assert set(compiled.params["id_1"]) == {first_asset_id, second_asset_id}
 
+    from app.api.machinery_workshop import _asset
+
+    class _ScalarSession:
+        statement = None
+
+        def scalar(self, statement):
+            self.statement = statement
+            return object()
+
+    asset_db = _ScalarSession()
+    _asset(asset_db, company_id, first_asset_id, active=False, for_update=True)
+    asset_sql = str(asset_db.statement.compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE" in asset_sql
+    assert "machinery_assets.company_id" in asset_sql
+
 
 def _delete_action_history_for_test(db, incident_id):
     """Remove append-only corrective-action children for isolated test cleanup."""
