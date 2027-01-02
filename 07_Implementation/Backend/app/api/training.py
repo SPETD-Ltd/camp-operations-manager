@@ -361,15 +361,17 @@ def record_training_session_attendance(
     ).with_for_update())
     if session is None:
         raise HTTPException(status_code=404, detail="Training session not found.")
+    # Lock the participation before checking its lifecycle state. This serialises
+    # attendance against a concurrent final-outcome or withdrawal transition.
     participation = db.scalar(select(TrainingParticipation).where(
         TrainingParticipation.id == payload.participation_id,
         TrainingParticipation.company_id == company_id,
         TrainingParticipation.programme_id == session.programme_id,
-    ))
+    ).with_for_update())
     if participation is None:
         raise HTTPException(status_code=422, detail="The participant must be enrolled in this session's programme.")
-    if participation.participation_status == "withdrawn":
-        raise HTTPException(status_code=409, detail="A withdrawn participant cannot receive session attendance.")
+    if participation.participation_status != "enrolled":
+        raise HTTPException(status_code=409, detail="Only an enrolled participant can receive session attendance.")
     participant = _employee(
         db, company_id, participation.employee_id, active=False, lock=True
     )
