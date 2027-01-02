@@ -41,6 +41,7 @@ from app.schemas.machinery_maintenance import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_restrictions import get_effective_safety_restrictions
 
 
 router = APIRouter(
@@ -61,6 +62,22 @@ def _audit(db, auth, request, company_id, entity_type, entity_id, action, detail
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
+
+
+def _require_no_employee_task_restriction(db, company_id, employee_id, at, *, detail):
+    now = datetime.now(timezone.utc)
+    for evaluation_at in (at, now):
+        restrictions = get_effective_safety_restrictions(
+            db,
+            company_id,
+            evaluation_at,
+            targets=[("employee", employee_id)],
+            restriction_types={"employee_task_restricted", "activity_suspended"},
+            for_update=True,
+            limit=1,
+        )
+        if restrictions:
+            raise HTTPException(status_code=409, detail=detail)
 
 
 @router.get("/maintenance-plans", response_model=list[MachineryMaintenancePlanRead])
@@ -802,9 +819,13 @@ def complete_maintenance_event(
         Employee.id == payload.performed_by_employee_id,
         Employee.company_id == company_id,
         Employee.is_active.is_(True),
-    ))
+    ).with_for_update())
     if employee is None:
         raise HTTPException(status_code=404, detail="Active performing employee not found.")
+    _require_no_employee_task_restriction(
+        db, company_id, employee.id, payload.performed_at,
+        detail="An effective employee safety restriction prevents this machinery maintenance work.",
+    )
     asset = db.scalar(select(MachineryAsset).where(
         MachineryAsset.id == event.machinery_asset_id,
         MachineryAsset.company_id == company_id,
