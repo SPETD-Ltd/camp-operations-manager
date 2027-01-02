@@ -529,3 +529,15 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - Extended the `/transitions` lifecycle regression to reopen after resolution, resolve again, close, and assert that the first resolution remains present in the reopening audit record.
 - GitHub source/test commits: `00f313727e7b80640eca5a1af51c69155576f93b` and `6d59e9f3076bafe6b3fbe2a470db9150ee7f27f4`.
 - **Local PostgreSQL validation is pending.** This is a targeted code correction and regression addition, not a claim that the test has passed. Run the focused guarded safety lifecycle test before treating CLAUDE-016 as fully remediated.
+
+
+## Audit continuation checkpoint — after combined Phases 1–5 review
+
+- The consolidated Claude report is based on the older bundle tip `d65afbe4ce70516b9150d4656f23ce2a392e09b3`. Findings have been checked against the current audit branch, not accepted as instructions to redesign the product.
+- **CLAUDE-016:** the current branch already had row locks on both hazard status mutation routes. The remaining difference in reopen behaviour has now been corrected on `/transitions` to match the approved lifecycle specification: reopening from resolved to under assessment clears only the current resolution fields and preserves the prior resolution in the audit event. Regression coverage was added; local PostgreSQL validation remains pending.
+- **CLAUDE-017:** no operating-timezone implementation was introduced. The repository has no recorded authoritative company/site time-zone decision, and choosing one would change business-date semantics across multiple modules. Added `Q-ARC-010` to the Open Questions Register for an explicit decision before implementation.
+- **CLAUDE-006:** added `Q-SEC-001` to record the need for an operation-by-operation separation-of-duties policy. Existing independent-actor controls remain in place; no blanket rule was invented.
+- **Training cancellation:** added `Q-TRN-001` because programme cancellation can strand enrolled participants, and the correct withdrawal/outcome policy is not established.
+- **Rehire pay-rate continuity:** added `Q-PAY-006` because the intended carry-forward rule across employment gaps is not established.
+- The audit branch now compares as **4,165 commits ahead / 12 behind** `main`, with **220 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge-readiness signal.
+- Desktop Commander allowance remains at **83%**. No local test, PR, CI, rebase or merge was initiated during this continuation.
