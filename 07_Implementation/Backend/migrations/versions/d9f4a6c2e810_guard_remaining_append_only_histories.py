@@ -36,6 +36,13 @@ APPEND_ONLY_TABLES = (
     "safety_incident_action_assignment_events",
     "safety_incident_action_due_date_revisions",
     "safety_incident_closure_reviews",
+    "inventory_reorder_alert_events",
+    "inventory_tool_events",
+    "inventory_tool_missing_investigation_notes",
+    "operational_task_progress_updates",
+    "safety_emergency_landing_zone_verification_events",
+    "safety_emergency_evacuation_arrangement_verification_events",
+    "safety_emergency_instruction_events",
 )
 
 
