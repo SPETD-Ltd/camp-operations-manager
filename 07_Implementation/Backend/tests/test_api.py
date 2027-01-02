@@ -7082,6 +7082,19 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
             is_active=True,
         )
         db.add(position)
+        db.flush()
+        db.add_all([
+            EmploymentPeriod(
+                company_id=uuid.UUID(company_id),
+                employee_id=employee.id,
+                start_date=today,
+            ),
+            EmploymentPeriod(
+                company_id=uuid.UUID(company_id),
+                employee_id=support_employee.id,
+                start_date=today,
+            ),
+        ])
         db.commit()
         employee_id = str(employee.id)
         support_employee_id = str(support_employee.id)
@@ -16285,6 +16298,19 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
             is_active=True,
         )
         db.add(position)
+        db.flush()
+        db.add_all([
+            EmploymentPeriod(
+                company_id=uuid.UUID(company_id),
+                employee_id=employee.id,
+                start_date=date.today(),
+            ),
+            EmploymentPeriod(
+                company_id=uuid.UUID(company_id),
+                employee_id=support_employee.id,
+                start_date=date.today(),
+            ),
+        ])
         db.commit()
         employee_id = str(employee.id)
         support_employee_id = str(support_employee.id)
