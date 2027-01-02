@@ -129,7 +129,7 @@ def test_documented_append_only_histories_have_update_delete_and_truncate_guards
     statement = text("""
         SELECT
             relation.relname,
-            bool_or((trigger.tgtype & 27) = 27) AS row_mutation_guard,
+            bool_or((trigger.tgtype & 26) = 26) AS mutation_guard,
             bool_or((trigger.tgtype & 34) = 34) AS truncate_guard
         FROM pg_trigger AS trigger
         JOIN pg_class AS relation ON relation.oid = trigger.tgrelid
@@ -159,12 +159,12 @@ def test_documented_append_only_histories_have_update_delete_and_truncate_guards
 
     with engine.connect() as connection:
         guards = {
-            row.relname: (row.row_mutation_guard, row.truncate_guard)
+            row.relname: (row.mutation_guard, row.truncate_guard)
             for row in connection.execute(statement)
         }
 
     assert set(guards) == set(tables)
-    assert all(row_guard and truncate_guard for row_guard, truncate_guard in guards.values())
+    assert all(mutation_guard and truncate_guard for mutation_guard, truncate_guard in guards.values())
 
 
 def test_production_runtime_role_is_read_insert_only_for_append_only_histories():
