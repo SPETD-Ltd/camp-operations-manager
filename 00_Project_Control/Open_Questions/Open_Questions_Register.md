@@ -678,6 +678,70 @@ Questions:
 - Confirm account, role and device management at larger scale.
 - Ensure new camps and areas do not require fundamental database restructuring.
 
+## 11A. Cross-module policy and operating rules
+
+### Q-ARC-010 — Authoritative operating time zone
+
+**Priority:** Normal  
+**Status:** Open
+
+The backend currently derives some operational dates from the server or database local date. This can affect overdue reviews, verification currency, employment defaults, authorisation expiry and assignment scope around midnight.
+
+Questions:
+
+- Confirm the authoritative operating time zone for the company.
+- Confirm whether one company-wide time zone is sufficient for all camps and projects, or whether a site-specific time zone is required.
+- Confirm how historical records and date-only business rules should behave if the operating time zone is changed.
+- Ensure application and database calculations use the same explicit rule rather than server-local defaults.
+
+No implementation default should be selected until this operating rule is confirmed.
+
+### Q-SEC-001 — Separation of duties for approvals and verification
+
+**Priority:** High  
+**Status:** Open
+
+Several workflows already require an independent actor, but there is no complete company-wide policy defining which actions require a different person from the creator, assignee, completer or original approver.
+
+Questions:
+
+- Identify the operations that require independent approval or verification.
+- Define the prohibited actor combinations for each operation.
+- Confirm any operational exceptions and who may authorise them.
+- Ensure the rule is reflected consistently in API validation, audit history and user permissions.
+
+Do not impose a blanket independence rule without an approved operation-by-operation policy.
+
+### Q-TRN-001 — Cancellation of training programmes with enrolled participants
+
+**Priority:** Normal  
+**Status:** Open
+
+A programme can currently be cancelled while participants remain enrolled, after which participant transitions are blocked. This can leave enrolled participants without a final outcome.
+
+Questions:
+
+- Should cancellation be blocked until every participant has an explicit outcome or withdrawal?
+- Alternatively, should cancellation atomically withdraw all enrolled participants with a recorded cancellation reason and attributable actor?
+- What should happen to attendance already recorded and any supervised-work records?
+
+No automatic withdrawal or synthetic participant outcome should be introduced without this decision.
+
+### Q-PAY-006 — Pay-rate continuity across rehire periods
+
+**Priority:** Normal  
+**Status:** Open
+
+Employee-position pay rates are effective-dated, while employment periods represent distinct periods of service. The intended treatment of a prior rate after a gap in employment is not yet explicit.
+
+Questions:
+
+- Does a previous employee-position rate carry forward automatically into a later rehire period?
+- Or must a new effective-dated rate be recorded for every new employment period?
+- If rates carry forward, should the system require explicit confirmation when the rehire period begins?
+
+Do not silently apply either interpretation.
+
 ## 12. Questions deliberately not reopened
 
 The following matters are established working decisions and should not be treated as unanswered merely because implementation details remain to be completed.
