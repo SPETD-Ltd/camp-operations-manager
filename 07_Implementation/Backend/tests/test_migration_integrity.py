@@ -18,7 +18,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 def test_alembic_revision_history_has_one_head():
     script = ScriptDirectory(str(BACKEND_DIR / "migrations"))
 
-    assert script.get_heads() == ["c7e9a1b3d5f0"]
+    assert script.get_heads() == ["d9f4a6c2e810"]
 
 
 
@@ -76,6 +76,24 @@ APPEND_ONLY_HISTORY_TABLES = (
     "project_status_history",
     "training_participation_events",
     "training_programme_events",
+    "employment_status_events",
+    "machinery_breakdown_lifecycle_events",
+    "machinery_repair_assignment_events",
+    "machinery_repair_labour_approval_events",
+    "machinery_defect_lifecycle_events",
+    "machinery_defect_assignment_events",
+    "safety_incident_events",
+    "safety_incident_findings",
+    "safety_incident_finding_reviews",
+    "safety_incident_finding_supersessions",
+    "safety_incident_investigation_conclusions",
+    "safety_incident_action_verifications",
+    "safety_incident_action_progress_updates",
+    "safety_incident_action_assignment_events",
+    "safety_incident_action_due_date_revisions",
+    "safety_incident_closure_reviews",
+    "safety_hazard_risk_assessment_events",
+    "safety_hazard_assignment_events",
 )
 
 
