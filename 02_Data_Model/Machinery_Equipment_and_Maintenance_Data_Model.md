@@ -2207,3 +2207,14 @@ The company-wide machinery operator assignment roster supports separate exact `o
 ### Machinery operator roster authorisation grant-reason presence filters
 
 The company-wide machinery operator assignment roster supports separate `operator_authorisation_has_grant_reason` and `supervisor_authorisation_has_grant_reason` boolean filters. True matches a linked authorisation grant whose current `grant_reason` contains non-whitespace text; false matches a linked grant whose reason is null, empty or whitespace-only. The existing database check constraint requires a non-empty reason on valid grants, so false ordinarily returns no rows; the regression verifies this invariant. Assignments without a linked grant for the corresponding role do not match either value. These filters report current stored grant metadata, including for historical assignment results, and do not assess the quality or sufficiency of the recorded rationale. No schema or migration change is required.
+
+
+## Repair-linked defect lifecycle and immutable checklist versions — 2 January 2027
+
+A repair work order can move a linked defect from `open` or `assessed` to `repair_planned`. This is a manager/user-initiated state transition, not an employee-performed action. The append-only `MachineryDefectLifecycleEvent` therefore records the authenticated `created_by_user_id`, while `recorded_by_employee_id` is nullable for this system-attributed transition. Employee-performed transitions continue to record the responsible employee. The corresponding migration is `a9d3e7c1f5b2`; downgrade is refused if system-attributed events exist, rather than inventing employee attribution.
+
+Creating an additional repair for a defect already in `in_repair` must preserve that state. A new work order must not downgrade the defect to `repair_planned` while another linked repair remains active. The lifecycle stream records only actual status changes, not the creation of a second work order when the defect state is unchanged.
+
+Repair mutation paths use a consistent lock order: linked breakdown rows in ascending ID order, linked defect rows in ascending ID order, the repair row, and then repair child records such as assignments and labour entries. Defect transitions lock the defect before linked repair rows in ascending ID order. Repair creation locks breakdowns before defects. These parent-first, deterministic orders avoid the previous repair/defect and assignment/repair lock inversions.
+
+Machinery inspection checklist versions are immutable records. Creating a new version does not update the prior version's row; the active version is derived from the highest version number for the company and template code. The API exposes the computed active flag and rejects attempts to use an older version for a new inspection. Inspection records retain the selected template ID and version so their checklist snapshot remains stable.
