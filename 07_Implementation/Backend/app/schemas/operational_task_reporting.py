@@ -62,6 +62,13 @@ class OperationalTaskCompletionReportCreate(BaseModel):
     completion_comments: str | None = Field(default=None, max_length=10000)
     evidence_summary: str | None = Field(default=None, max_length=10000)
 
+    @field_validator("actual_completion_at")
+    @classmethod
+    def actual_completion_timestamp_aware(cls, value):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Actual completion timestamp must include a timezone.")
+        return value
+
     @field_validator("work_performed", "outstanding_items", "completion_comments", "evidence_summary")
     @classmethod
     def clean_text(cls, value):
