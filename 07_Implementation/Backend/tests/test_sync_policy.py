@@ -2091,12 +2091,22 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
         db.commit()
 
 
-def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snapshot(api_context):
+def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snapshot(api_context, monkeypatch):
+    from dataclasses import replace
     from types import SimpleNamespace
 
     from sqlalchemy import select
 
     from app.database import SessionLocal
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    # This test exercises epoch retirement after a previously entitled delivery.
+    # Enable the project policy locally without changing production defaults.
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
     from app.models import (
         Permission,
         RolePermission,
@@ -2862,7 +2872,7 @@ def test_android_snapshot_http_workflow_revalidates_and_commits_each_stage(
     from app.models import Permission, Project, RolePermission, SyncDevice
     from app.security import hash_sync_device_credential
     from app.sync_policy import SYNC_ENTITY_POLICIES
-    from tests.test_api import client
+    from tests.test_api import _establish_test_employment, client
 
     monkeypatch.setitem(
         SYNC_ENTITY_POLICIES,
@@ -3788,6 +3798,7 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
     )
     assert created.status_code == 201, created.text
     employee_id = created.json()["id"]
+    _establish_test_employment(str(company_id), employee_id, date.today())
 
     updated = client.patch(
         f"/api/v1/employees/{employee_id}",
