@@ -1344,7 +1344,7 @@ def test_safety_incident_corrective_action_completion_requires_active_company_em
         "details": "Attempt completion with inactive employee.", "completion_notes": "Guardrail replaced and inspected.",
         "completed_by_employee_id": str(inactive_employee_id),
     }, headers=api_context["headers"])
-    assert inactive_actor.status_code == 404, inactive_actor.text
+    assert inactive_actor.status_code == 409, inactive_actor.text
     completed = client.post(transition_url, json={
         "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
         "details": "Complete guardrail replacement.", "completion_notes": "Guardrail replaced, fasteners torqued and area inspected.",
