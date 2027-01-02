@@ -3824,3 +3824,9 @@ Validation confirms initial approval and reapproval audit events retain their re
 - `Development_Workflow.md`: current main's 97-line blob is the authoritative read-only workflow. The audit branch carries a separate 966-line older copy. The integration plan is to preserve main's exact blob `d562239d4a2394c4da30dc2039f55201a4122232`; do not overwrite it with the branch copy.
 - `Progress_Log.md`: all 31 unique nonblank lines added on main since the merge base are present in the audit-branch log. However, the branch log omits substantial historical content from main and adds 1,125 unique nonblank lines of later work, with some duplicate dated entries. The integration plan is main's full log as the historical base plus chronological, deduplicated branch-only entries.
 - No control file was overwritten, no rebase or merge was performed.
+
+## 2 January 2027 — Historical safety-event correction policy recorded
+
+- The shared future-time guard blocks new far-future safety events, but an erroneous historical hazard assessment already committed before the guard cannot be corrected without a defined supersession workflow.
+- Added `Q-SAF-004` to the Open Questions Register to capture permitted event types, immutable correction/supersession semantics, actor approval, register treatment and the boundary with hazard reopening.
+- No correction endpoint or data-model change was invented pending the user's policy decision.
