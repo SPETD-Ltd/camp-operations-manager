@@ -9923,6 +9923,60 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     assert supervised_response.json()["supervisor_authorisation_id"] == supervisor_authorisation_id
     assert supervised_response.json()["direct_supervision_confirmed"] is True
 
+    # A later suspension must not invalidate work completed before its effective
+    # date, but work during the suspension must not be accepted.
+    with SessionLocal() as db:
+        authorisation = db.get(
+            EmployeeOperationalAuthorisation, uuid.UUID(supervisor_authorisation_id)
+        )
+        assert authorisation is not None
+        authorisation.status = "suspended"
+        db.add(EmployeeAuthorisationEvent(
+            company_id=uuid.UUID(company_id),
+            authorisation_id=uuid.UUID(supervisor_authorisation_id),
+            employee_id=uuid.UUID(supervisor_id),
+            event_type="suspended",
+            event_at=now - timedelta(hours=2),
+            effective_date=today,
+            reason="Synthetic historical suspension boundary for interval validation.",
+            actor_user_id=uuid.UUID(api_context["user_id"]),
+        ))
+        db.commit()
+
+    historical_supervised_response = client.post(
+        f"/api/v1/companies/{company_id}/supervised-work",
+        headers=headers,
+        json={"trainee_employee_id": trainee_id,
+              "supervisor_employee_id": supervisor_id,
+              "supervisor_authorisation_id": supervisor_authorisation_id,
+              "activity_code": "GRADER_OPERATION",
+              "activity_description": "Work completed before the later suspension",
+              "programme_id": programme_id, "participation_id": participation_id,
+              "competency_definition_id": competency_id,
+              "starts_at": (now - timedelta(days=1, hours=4)).isoformat(),
+              "ends_at": (now - timedelta(days=1, hours=3)).isoformat(),
+              "duration_minutes": 60, "direct_supervision_confirmed": True,
+              "work_performed": "Completed practical work while the authorisation was active.",
+              "training_outcome": "in_progress"},
+    )
+    assert historical_supervised_response.status_code == 201, historical_supervised_response.text
+
+    suspended_period_response = client.post(
+        f"/api/v1/companies/{company_id}/supervised-work",
+        headers=headers,
+        json={"trainee_employee_id": trainee_id,
+              "supervisor_employee_id": supervisor_id,
+              "supervisor_authorisation_id": supervisor_authorisation_id,
+              "activity_code": "GRADER_OPERATION",
+              "activity_description": "Work during the suspension period",
+              "starts_at": (now - timedelta(hours=1)).isoformat(),
+              "ends_at": (now - timedelta(minutes=30)).isoformat(),
+              "duration_minutes": 30, "direct_supervision_confirmed": True,
+              "work_performed": "This must not be accepted during a suspended authorisation.",
+              "training_outcome": "in_progress"},
+    )
+    assert suspended_period_response.status_code == 409, suspended_period_response.text
+
     wrong_supervisor_authorisation = client.post(
         f"/api/v1/companies/{company_id}/supervised-work",
         headers=headers,
@@ -9957,7 +10011,7 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
     assert listed_programmes.status_code == 200 and len(listed_programmes.json()) == 1
     assert listed_sessions.status_code == 200 and len(listed_sessions.json()) == 2
     assert listed_participations.status_code == 200 and len(listed_participations.json()) == 1
-    assert listed_supervised.status_code == 200 and len(listed_supervised.json()) == 1
+    assert listed_supervised.status_code == 200 and len(listed_supervised.json()) == 2
 
     programme_status_url = f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/status"
     started_programme = client.post(
@@ -10042,7 +10096,7 @@ def test_training_programmes_sessions_participation_and_supervised_work(api_cont
                                       "training_participation", "training_session_attendance",
                                       "supervised_work_record")),
         )).all()
-    assert len(actions) == 9
+    assert len(actions) == 10
 
 
 # DM-017: company-scoped reference values use stable identities and
