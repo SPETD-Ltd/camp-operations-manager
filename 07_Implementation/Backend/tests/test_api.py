@@ -27585,3 +27585,50 @@ def test_task_assignment_rejects_historical_safety_restriction_overlap(api_conte
         },
     )
     assert assignment.status_code == 409, assignment.text
+
+
+def test_document_attachment_permission_is_checked_before_document_lookup(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    headers = api_context["headers"]
+    created = client.post(
+        f"/api/v1/companies/{company_id}/documents",
+        headers=headers,
+        json={
+            "title": "Attachment authority probe",
+            "original_filename": "attachment-authority.pdf",
+            "change_reason": "Test document attachment authority ordering.",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "documents.attach")
+        )
+        assert permission_id is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    payload = {
+        "document_version_id": str(uuid.uuid4()),
+        "target_record_type": "project",
+        "target_record_id": str(uuid.uuid4()),
+        "attachment_purpose": "project_evidence",
+    }
+    existing_document = client.post(
+        f"/api/v1/companies/{company_id}/documents/{created.json()['id']}/attachments",
+        headers=headers,
+        json=payload,
+    )
+    missing_document = client.post(
+        f"/api/v1/companies/{company_id}/documents/{uuid.uuid4()}/attachments",
+        headers=headers,
+        json=payload,
+    )
+    assert existing_document.status_code == 403
+    assert missing_document.status_code == 403
