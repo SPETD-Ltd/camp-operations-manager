@@ -206,6 +206,19 @@ def _require_inventory_location_permission(db, auth, company_id, location, permi
     return membership
 
 
+def _require_inventory_location_permission_or_404(
+    db, auth, company_id, location, permission_code, not_found_detail
+):
+    try:
+        return _require_inventory_location_permission(
+            db, auth, company_id, location, permission_code
+        )
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            raise HTTPException(status_code=404, detail=not_found_detail) from exc
+        raise
+
+
 def _filter_inventory_records_by_location(
     db, auth, company_id, statement, location_id_column,
     permission_code, limit, offset,
@@ -1543,6 +1556,23 @@ def post_inventory_goods_receipt(
     receipt = db.scalar(select(InventoryGoodsReceipt).where(
         InventoryGoodsReceipt.id == receipt_id,
         InventoryGoodsReceipt.company_id == company_id,
+    ))
+    if receipt is None:
+        raise HTTPException(status_code=404, detail="Goods receipt not found.")
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == receipt.location_id,
+        InventoryLocation.company_id == company_id,
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Goods receipt not found.")
+    _require_inventory_location_permission_or_404(
+        db, auth, company_id, location, "inventory.receipts.receive",
+        "Goods receipt not found.",
+    )
+
+    receipt = db.scalar(select(InventoryGoodsReceipt).where(
+        InventoryGoodsReceipt.id == receipt_id,
+        InventoryGoodsReceipt.company_id == company_id,
     ).with_for_update())
     if receipt is None:
         raise HTTPException(status_code=404, detail="Goods receipt not found.")
@@ -1551,8 +1581,11 @@ def post_inventory_goods_receipt(
         InventoryLocation.company_id == company_id,
     ))
     if location is None:
-        raise HTTPException(status_code=404, detail="Goods receipt location not found.")
-    _require_inventory_location_permission(db, auth, company_id, location, "inventory.receipts.receive")
+        raise HTTPException(status_code=404, detail="Goods receipt not found.")
+    _require_inventory_location_permission_or_404(
+        db, auth, company_id, location, "inventory.receipts.receive",
+        "Goods receipt not found.",
+    )
     if receipt.status != "draft":
         raise HTTPException(status_code=409, detail="Only a draft goods receipt can be posted.")
     lines = db.scalars(select(InventoryGoodsReceiptLine).where(
@@ -3707,11 +3740,15 @@ def update_inventory_stock_count_line(
     ))
     if count is None:
         raise HTTPException(status_code=404, detail="Stock count not found.")
-    location = db.get(InventoryLocation, count.location_id)
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == count.location_id,
+        InventoryLocation.company_id == company_id,
+    ))
     if location is None:
-        raise HTTPException(status_code=404, detail="Stock count location not found.")
-    _require_inventory_location_permission(
-        db, auth, company_id, location, "inventory.counts.create"
+        raise HTTPException(status_code=404, detail="Stock count not found.")
+    _require_inventory_location_permission_or_404(
+        db, auth, company_id, location, "inventory.counts.create",
+        "Stock count not found.",
     )
 
     try:
@@ -3721,6 +3758,16 @@ def update_inventory_stock_count_line(
         ).with_for_update())
         if count is None:
             raise HTTPException(status_code=404, detail="Stock count not found.")
+        location = db.scalar(select(InventoryLocation).where(
+            InventoryLocation.id == count.location_id,
+            InventoryLocation.company_id == company_id,
+        ))
+        if location is None:
+            raise HTTPException(status_code=404, detail="Stock count not found.")
+        _require_inventory_location_permission_or_404(
+            db, auth, company_id, location, "inventory.counts.create",
+            "Stock count not found.",
+        )
         if count.status != "draft":
             raise HTTPException(status_code=409, detail="Only draft count quantities can be corrected.")
         line = db.scalar(select(InventoryStockCountLine).where(
