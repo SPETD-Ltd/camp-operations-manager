@@ -1,7 +1,7 @@
 """Close remaining mutation and TRUNCATE gaps in append-only histories.
 
 Revision ID: d9f4a6c2e810
-Revises: f6a9c2d8e4b1, c7e9a1b3d5f0
+Revises: c3a7f9d2e6b1, c7e9a1b3d5f0
 """
 
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 revision: str = "d9f4a6c2e810"
 down_revision: Union[str, Sequence[str], None] = (
-    "f6a9c2d8e4b1",
+    "c3a7f9d2e6b1",
     "c7e9a1b3d5f0",
 )
 branch_labels: Union[str, Sequence[str], None] = None
