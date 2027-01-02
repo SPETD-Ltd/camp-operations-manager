@@ -656,7 +656,7 @@ def assign_safety_incident(
         recorded_by_user_id=auth.user.id,
         previous_assigned_to_employee_id=previous_assignee_id,
         new_assigned_to_employee_id=payload.assigned_to_employee_id,
-        details=(f"{payload.details} Reopening reason: {payload.reopening_reason}" if previous_status == "closed" else payload.details),
+        details=payload.details,
     ))
     record_audit_event(
         db,
