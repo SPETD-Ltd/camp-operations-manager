@@ -35,6 +35,7 @@ from app.schemas.operational_tasks import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.employment_eligibility import require_employee_employment_interval, require_employee_employment_on
 from app.services.safety_restrictions import get_effective_safety_restrictions
 from app.services.task_read_access import (
     serialize_task_read_record,
@@ -614,6 +615,13 @@ def assign_task(
             detail="Only an approved or currently assigned task can be assigned or reassigned.",
         )
     employee = _validate_employee(db, company_id, payload.employee_id)
+    require_employee_employment_interval(
+        db,
+        employee,
+        task.planned_start_date or date.today(),
+        task.target_completion_date,
+        detail="The task's planned dates must fall within the employee's recorded employment period.",
+    )
     _require_no_task_assignment_safety_restriction(
         db, company_id, project_id, employee.id, datetime.now(timezone.utc)
     )
@@ -774,6 +782,12 @@ def change_task_status(
                     status_code=409,
                     detail="The accountable employee is no longer active. Reassign the task before starting work.",
                 )
+            require_employee_employment_on(
+                db,
+                accountable_employee,
+                datetime.now(timezone.utc).date(),
+                detail="The accountable employee is not employed today. Reassign the task before starting work.",
+            )
         _require_no_task_assignment_safety_restriction(
             db, company_id, project_id, task.responsible_employee_id,
             datetime.now(timezone.utc),
