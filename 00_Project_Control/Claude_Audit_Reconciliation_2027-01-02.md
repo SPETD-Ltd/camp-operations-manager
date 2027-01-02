@@ -333,7 +333,7 @@ The first combined run exposed fixture-cleanup gaps and test timelines that exce
 
 ## Integration checkpoint and protected control documents
 
-At the latest comparison checkpoint, `audit/claude-findings-remediation` is **4,089 commits ahead and 12 behind** `main`, with 216 changed paths relative to the current main tree. This remains an accumulated branch stack, not a merge candidate.
+At the latest comparison checkpoint, `audit/claude-findings-remediation` is **4,159 commits ahead and 12 behind** `main`, with 216 changed paths relative to the current main tree. This remains an accumulated branch stack, not a merge candidate.
 
 The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is 97 lines, blob `d562239d4a2394c4da30dc2039f55201a4122232`. The audit branch contains a separate 966-line historical copy, blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`. Neither copy was edited. During eventual integration, explicitly retain the current 97-line `main` copy; do not allow the historical branch copy to replace it. Apply the same caution to the branch's historical `Progress_Log.md` copy. No PR, CI run or merge was initiated.
 
@@ -472,7 +472,7 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 ## 2 January 2027 latest audit checkpoint
 
-- Latest GitHub comparison: `audit/claude-findings-remediation` is **4,153 commits ahead and 12 behind** `main`, with **219 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge candidate.
+- Latest GitHub comparison: `audit/claude-findings-remediation` is **4,159 commits ahead and 12 behind** `main`, with **219 changed paths** from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. This remains an accumulated branch stack, not a merge candidate.
 - `main`'s authoritative `00_Project_Control/Development_Workflow.md` remains 97 lines, blob `d562239d4a2394c4da30dc2039f55201a4122232`. The audit branch's historical copy remains 966 lines, blob `7d2c1730e41e9fdd2b47c0fe625daead9724a9c6`. Preserve the main copy byte-for-byte during integration.
 - The test database is aligned with the audit branch's single Alembic head `b8d2f4a6c910`; `alembic check` reports no model/schema drift. No pull request, CI workflow, rebase or merge was initiated.
 
@@ -481,7 +481,7 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 
 - Final focused consolidation after the machine restriction, repair labour, inventory return, migration-lineage, hazard assignment and event-time corrections: **22 passed in 65.03s**. The run covered 16 safety/hazard cases (including the route-level future-time guard inventory), four machinery lifecycle cases and two inventory/fuel cases.
 - The same guarded run confirmed the test database at `b8d2f4a6c910` (single Alembic head), `alembic check` returned **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No PR, CI, rebase or merge was initiated.
-- Latest comparison: **4,153 ahead / 12 behind**, 219 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. `main`'s workflow remains blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines); preserve it unchanged during integration.
+- Latest comparison: **4,159 ahead / 12 behind**, 219 changed paths from merge base `20bf32e90d3cb2b786c04d52433dd1d5780f635d`. `main`'s workflow remains blob `d562239d4a2394c4da30dc2039f55201a4122232` (97 lines); preserve it unchanged during integration.
 
 
 ### Training attendance final-state and concurrency correction — 2 January 2027
@@ -502,3 +502,20 @@ The authoritative `main` copy of `00_Project_Control/Development_Workflow.md` is
 - Guarded local validation passed: **1 passed in 10.85s**. The run printed **DATABASE SAFETY CHECK PASSED** for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; `alembic upgrade head` completed, `alembic check` reported **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No migration was required.
 - Source/test commits: `11f2f763ed49d35d1f99cda73ce585cab770468d`, `0fbe3c114f9cfbb73632ea64b8b5d80fdfd4fd14` and `19309f1cb12c5d53832ffcc6376f41ca3d52d774`.
 - This corrects the supervised-work historical check only. Other consumers of operational authorisations still require a separate review of whether they need current-state or historical-state evaluation.
+
+
+### Document archive and resumable-upload lifecycle correction — 2 January 2027
+
+- The document API review found that an upload session created while a document was active could remain open after the document was archived or withdrawn. Chunk uploads and finalisation did not re-check the parent document lifecycle, so an incomplete upload could continue against a terminal document.
+- Archiving/withdrawing a document now locks and fails its open/assembling upload sessions, transitions the corresponding uploading versions to failed, and records a per-session audit event. Quarantined/verified sessions are deliberately preserved so idempotent finalisation can still recover or re-enqueue malware scanning after archival.
+- Upload mutations now acquire locks in a consistent document → session → version order. Session lookup first discovers the parent document, locks it, then re-reads and locks the session. New-session creation now uses the same order, avoiding the previous version/session lock inversion with concurrent chunk/finalise/archive operations.
+- Added a regression proving that an incomplete upload is cancelled when its document is archived, later chunks/finalisation are rejected, and no scan job is created. The existing quarantine test now archives the document before retrying finalisation, proving quarantined scan recovery remains idempotent.
+- Guarded local validation passed: **4 passed in 22.63s**. The run printed **DATABASE SAFETY CHECK PASSED** for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`; `alembic upgrade head` completed, `alembic check` reported **No new upgrade operations detected**, and `compileall` plus `git diff --check` passed. No migration was required.
+- Test fixture cleanup now bypasses the append-only DocumentVersion guard only for isolated test-company teardown; the database guard remains enabled in application operation. The direct upload-ledger fixture now supplies complete quarantine provenance before attempting the protected transition.
+- Source/test commits: `0f7d18206d85570581178b22baf5ed7619b1783f`, `c34dde0e11da681fb51539a3081695b3ef9dce63`, `4e50281e910ace6fc1b217ef515f54d0983f2d11` and `58e350b1b5b2c5b73264373b3ec0f8e630f508cc`.
+
+
+### Open training lifecycle policy decision — 2 January 2027
+
+- `transition_training_programme` currently permits cancellation while participation rows remain enrolled, but `transition_training_participation` rejects further changes once the programme is cancelled. This can leave enrolled participants permanently stranded on a terminal programme.
+- No automatic participant withdrawal has been introduced because that would create an unapproved actor/reason/outcome policy. Before this area is merge-ready, decide whether cancellation must be blocked until every participant has an explicit final outcome/withdrawal, or cancellation should atomically withdraw all enrolled participants with an auditable cancellation reason. The current behaviour remains unchanged pending that policy decision.
