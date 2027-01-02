@@ -17706,6 +17706,15 @@ def test_document_upload_api_resumes_chunks_and_finalizes_to_quarantine(
         with pytest.raises(FileNotFoundError):
             storage.inspect(key)
 
+    archived = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/archive",
+        headers=api_context["headers"],
+        json={"status": "archived", "reason": "The document was archived after quarantine."},
+    )
+    assert archived.status_code == 200, archived.text
+
+    # Quarantined uploads remain eligible for idempotent scan-queue recovery
+    # even after the logical document is archived.
     retry_finalize = client.post(
         f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
         headers=api_context["headers"],
@@ -17719,6 +17728,79 @@ def test_document_upload_api_resumes_chunks_and_finalizes_to_quarantine(
                 DocumentScanJob.document_version_id == uuid.UUID(version_id),
             )
         ) == 1
+
+
+def test_archiving_document_cancels_incomplete_upload_sessions(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(lambda cls: cls(tmp_path)),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(
+        api_context, filename="cancelled-upload.pdf"
+    )
+    session = _start_document_upload(
+        api_context, document_id, version_id, b"%PDF-1.7\n" + b"A" * (4 * 1024 * 1024 + 5)
+    )
+    session_id = session["id"]
+    chunk_size = session["max_chunk_size_bytes"]
+    content = b"%PDF-1.7\n" + b"A" * (4 * 1024 * 1024 + 5)
+    first = content[:chunk_size]
+    second = content[chunk_size:]
+
+    first_response = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(first) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(first).hexdigest(),
+        },
+        content=first,
+    )
+    assert first_response.status_code == 200, first_response.text
+
+    archived = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/archive",
+        headers=api_context["headers"],
+        json={"status": "archived", "reason": "The document was archived during upload."},
+    )
+    assert archived.status_code == 200, archived.text
+
+    with SessionLocal() as db:
+        upload_session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        assert upload_session.status == "failed"
+        assert version.upload_status == "failed"
+        assert db.scalar(
+            select(func.count(DocumentScanJob.id)).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 0
+
+    second_response = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/1",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes {len(first)}-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(second).hexdigest(),
+        },
+        content=second,
+    )
+    assert second_response.status_code == 409
+
+    finalize_response = client.post(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
+        headers=api_context["headers"],
+    )
+    assert finalize_response.status_code == 409
 
 
 def test_document_upload_rejects_bad_chunk_and_full_file_checksums(
