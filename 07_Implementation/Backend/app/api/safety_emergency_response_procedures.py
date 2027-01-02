@@ -22,6 +22,7 @@ from app.schemas.safety_emergency import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.safety_event_time import require_safety_event_time_not_future
 from app.request_context import get_client_ip
 
 
@@ -145,6 +146,9 @@ def require_emergency_response_procedure_review(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.review_required_at, label="Emergency-response procedure review timestamp"
+    )
     record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
         SafetyEmergencyResponseProcedure.id == procedure_id,
         SafetyEmergencyResponseProcedure.company_id == company_id,
@@ -187,6 +191,9 @@ def retire_emergency_response_procedure(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.retired_at, label="Emergency-response procedure retirement timestamp"
+    )
     record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
         SafetyEmergencyResponseProcedure.id == procedure_id,
         SafetyEmergencyResponseProcedure.company_id == company_id,
@@ -232,6 +239,9 @@ def supersede_emergency_response_procedure(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.superseded_at, label="Emergency-response procedure supersession timestamp"
+    )
     old_record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
         SafetyEmergencyResponseProcedure.id == procedure_id,
         SafetyEmergencyResponseProcedure.company_id == company_id,
@@ -410,6 +420,9 @@ def approve_emergency_response_procedure(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    require_safety_event_time_not_future(
+        payload.approved_at, label="Emergency-response procedure approval timestamp"
+    )
     record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
         SafetyEmergencyResponseProcedure.id == procedure_id,
         SafetyEmergencyResponseProcedure.company_id == company_id,
