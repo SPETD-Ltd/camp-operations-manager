@@ -1936,3 +1936,10 @@ Creating a machinery operator assignment now checks the asset's latest recorded 
 ## Implementation Addendum — Operational task assignment interlock (31 December 2026)
 
 The operational task API now enforces formal employee-targeted task restrictions and project-targeted activity suspensions when assigning an accountable task owner. Active and review-pending restrictions are evaluated at the assignment timestamp, with company-scoped typed targets. The control prevents new assignment; it does not rewrite existing task history or independently resume suspended work.
+
+
+## Historical restriction overlap semantics — 2 January 2027
+
+Restriction validation for a recorded work interval must consider the restriction's effective interval, not only its current status. Active and review-pending restrictions block overlapping work; cleared restrictions continue to block historical work that occurred before clearance; expired restrictions continue to block historical work that occurred before expiry. A restriction cleared or expired before the work interval began does not block later work. Cancelled restrictions are not treated as effective.
+
+Creating an employee-target restriction locks the imposing employee and all employee targets together in ascending employee-ID order. Work-recording workflows that lock the same employee rows use the same order, serialising restriction imposition against supervised work and preventing reciprocal employee-lock deadlocks.
