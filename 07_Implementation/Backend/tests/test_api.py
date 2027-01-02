@@ -20051,7 +20051,7 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
 
     # A restriction effective at the claimed return-to-service event must not
     # be bypassed merely because it has expired by server acceptance time.
-    restriction_expires_at = release_at + timedelta(milliseconds=500)
+    restriction_expires_at = release_at
     restriction_at_event = release_at
     with SessionLocal() as db:
         restriction = SafetyOperationalRestriction(
