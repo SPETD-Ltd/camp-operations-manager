@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from app.access_control_catalogue import seed_access_control
 from app.database import SessionLocal
 from app.main import app
+from app.api import assignments as assignments_api
 from app.models import (
     AuditLog,
     AttendanceRecord,
@@ -2346,11 +2347,19 @@ def assignment_records(api_context):
 
 
 def test_employment_assignment_lifecycle_and_audit(
-    api_context, assignment_records
+    api_context, assignment_records, monkeypatch
 ):
     headers = api_context["headers"]
     records = assignment_records
     base = f"/api/v1/employees/{records['employee_id']}/assignments"
+    employee_lookup_locks = []
+    original_get_employee = assignments_api._get_employee
+
+    def track_employee_lookup(db, employee_id, *, lock=False):
+        employee_lookup_locks.append(lock)
+        return original_get_employee(db, employee_id, lock=lock)
+
+    monkeypatch.setattr(assignments_api, "_get_employee", track_employee_lookup)
 
     created = client.post(
         base,
@@ -2490,6 +2499,9 @@ def test_employment_assignment_lifecycle_and_audit(
     assert "assignment.created" in actions
     assert "assignment.updated" in actions
     assert "assignment.ended" in actions
+    assert employee_lookup_locks == [
+        True, False, False, True, True, True, True, True
+    ]
 
 
 def test_assignment_rejects_inactive_new_references(
