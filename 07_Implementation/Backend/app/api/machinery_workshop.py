@@ -1639,7 +1639,7 @@ def record_repair_labour(
         MachineryRepairAssignment.assigned_at <= payload.worked_at,
         (MachineryRepairAssignment.unassigned_at.is_(None)
          | (MachineryRepairAssignment.unassigned_at >= payload.worked_at)),
-    ).order_by(MachineryRepairAssignment.assigned_at.desc()).limit(1))
+    ).order_by(MachineryRepairAssignment.assigned_at.desc()).limit(1).with_for_update())
     if assignment is None:
         raise HTTPException(
             409, "The mechanic must have an assignment covering the recorded work time."
@@ -1928,24 +1928,38 @@ def end_repair_assignment(
     request: Request, db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
-    assignment = db.scalar(select(MachineryRepairAssignment).where(
-        MachineryRepairAssignment.id == assignment_id,
-        MachineryRepairAssignment.repair_id == repair_id,
-        MachineryRepairAssignment.company_id == company_id,
-    ).with_for_update())
-    if assignment is None:
-        raise HTTPException(404, "Repair assignment not found.")
     repair = db.scalar(select(MachineryRepair).where(
         MachineryRepair.id == repair_id,
         MachineryRepair.company_id == company_id,
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    assignment = db.scalar(select(MachineryRepairAssignment).where(
+        MachineryRepairAssignment.id == assignment_id,
+        MachineryRepairAssignment.repair_id == repair.id,
+        MachineryRepairAssignment.company_id == company_id,
+    ).with_for_update())
+    if assignment is None:
+        raise HTTPException(404, "Repair assignment not found.")
     _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if assignment.unassigned_at is not None:
         raise HTTPException(409, "Repair assignment has already ended.")
     if payload.unassigned_at < assignment.assigned_at:
         raise HTTPException(422, "Assignment end time cannot precede its start time.")
+    labour_entries = db.scalars(select(MachineryRepairLabourEntry).where(
+        MachineryRepairLabourEntry.company_id == company_id,
+        MachineryRepairLabourEntry.repair_id == repair.id,
+        MachineryRepairLabourEntry.employee_id == assignment.employee_id,
+        MachineryRepairLabourEntry.worked_at >= assignment.assigned_at,
+    )).all()
+    if any(
+        entry.worked_at + timedelta(minutes=entry.minutes_spent) > payload.unassigned_at
+        for entry in labour_entries
+    ):
+        raise HTTPException(
+            409,
+            "A repair assignment cannot end before its recorded labour intervals finish.",
+        )
     assignment.unassigned_at = payload.unassigned_at
     db.add(MachineryRepairAssignmentEvent(
         company_id=company_id, repair_id=repair_id, assignment_id=assignment.id,
