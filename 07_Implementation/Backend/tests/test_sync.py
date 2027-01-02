@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import DBAPIError
 
 from app.database import SessionLocal
 from app.models import (
@@ -1825,3 +1826,60 @@ def test_employment_history_outbox_events_exclude_private_hr_fields(api_context)
         assert "status_changed_by_user_id" not in row.payload
     assert rows[0].payload["employee_id"] == str(employee.id)
     assert rows[2].payload["employment_period_id"] == str(period.id)
+
+
+
+def test_sync_snapshot_serialization_conflict_retries_once():
+    from app.api.sync import _retry_sync_snapshot_serialization
+
+    attempts = {"count": 0}
+    db = SimpleNamespace(rollback_count=0)
+
+    def rollback():
+        db.rollback_count += 1
+
+    db.rollback = rollback
+
+    @_retry_sync_snapshot_serialization
+    def operation(*, db):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise DBAPIError(
+                "SELECT FOR UPDATE",
+                {},
+                SimpleNamespace(sqlstate="40001"),
+            )
+        return "snapshot-ready"
+
+    assert operation(db=db) == "snapshot-ready"
+    assert attempts["count"] == 2
+    assert db.rollback_count == 1
+
+
+def test_sync_snapshot_serialization_conflict_returns_retryable_503_after_second_failure():
+    from app.api.sync import _retry_sync_snapshot_serialization
+    from fastapi import HTTPException
+
+    attempts = {"count": 0}
+    db = SimpleNamespace(rollback_count=0)
+
+    def rollback():
+        db.rollback_count += 1
+
+    db.rollback = rollback
+
+    @_retry_sync_snapshot_serialization
+    def operation(*, db):
+        attempts["count"] += 1
+        raise DBAPIError(
+            "SELECT FOR UPDATE",
+            {},
+            SimpleNamespace(pgcode="40001"),
+        )
+
+    with pytest.raises(HTTPException) as error:
+        operation(db=db)
+    assert error.value.status_code == 503
+    assert "Retry the request" in error.value.detail
+    assert attempts["count"] == 2
+    assert db.rollback_count == 2
