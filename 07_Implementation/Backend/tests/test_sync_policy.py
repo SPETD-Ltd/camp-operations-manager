@@ -3060,17 +3060,34 @@ def test_android_snapshot_creation_stays_closed_while_all_entities_are_disabled(
         db.commit()
         device_id = device.id
 
+    headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": credential,
+    }
     response = client.post(
         f"/api/v1/sync/devices/{device_id}/snapshots",
-        headers={
-            **api_context["headers"],
-            "X-Sync-Device-Token": credential,
-        },
+        headers=headers,
     )
-    assert response.status_code == 409
-    assert "No Android synchronisation entity types are enabled" in response.text
+    assert response.status_code == 403
+    assert "Android snapshot creation is not enabled" in response.text
 
-    # The failed request must not leave behind a half-created delivery state.
+    snapshot_id = uuid.uuid4()
+    page = client.get(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot_id}/pages",
+        headers=headers,
+    )
+    assert page.status_code == 403
+    assert "Android snapshot page delivery is not enabled" in page.text
+
+    acknowledgement = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot_id}/acknowledge",
+        json={"item_count": 0, "manifest_sha256": "a" * 64},
+        headers=headers,
+    )
+    assert acknowledgement.status_code == 403
+    assert "Android snapshot acknowledgement is not enabled" in acknowledgement.text
+
+    # Rejected snapshot routes must not leave behind a half-created delivery state.
     with SessionLocal() as db:
         assert db.scalar(
             select(SyncDeviceDeliveryState.device_id).where(
