@@ -18,7 +18,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 def test_alembic_revision_history_has_one_head():
     config = Config(str(BACKEND_DIR / "alembic.ini"))
-    script = ScriptDirectory.from_config(config)
+    script = ScriptDirectory(str(BACKEND_DIR / "migrations"))
 
     assert script.get_heads() == ["e4b1d7c9a6f2"]
 
@@ -63,7 +63,7 @@ def test_append_only_history_tables_reject_update_delete_and_truncate():
             statements = (
                 f"UPDATE {table} SET id = id WHERE false",
                 f"DELETE FROM {table} WHERE false",
-                f"TRUNCATE TABLE {table}",
+                f"TRUNCATE TABLE {table} CASCADE",
             )
             for statement in statements:
                 savepoint = connection.begin_nested()
@@ -75,12 +75,13 @@ def test_append_only_history_tables_reject_update_delete_and_truncate():
                     savepoint.rollback()
 
 def test_sync_device_authorization_precedes_row_lock_and_hides_existence(monkeypatch):
+    import importlib
     from types import SimpleNamespace
     from unittest.mock import Mock
 
     from fastapi import HTTPException
 
-    import app.services.sync_auth as sync_auth
+    sync_auth = importlib.import_module("app.services.sync_auth")
 
     company_id = uuid.uuid4()
     device_id = uuid.uuid4()
@@ -104,9 +105,10 @@ def test_sync_device_authorization_precedes_row_lock_and_hides_existence(monkeyp
 
 
 def test_inventory_location_scope_denial_is_normalized_to_not_found(monkeypatch):
+    import importlib
     from fastapi import HTTPException
 
-    import app.api.inventory as inventory_api
+    inventory_api = importlib.import_module("app.api.inventory")
 
     def deny_location_access(*args, **kwargs):
         raise HTTPException(status_code=403, detail="Not authorised")
@@ -127,7 +129,7 @@ def test_submitted_operational_plan_revisions_reject_truncate():
         savepoint = connection.begin_nested()
         try:
             with pytest.raises(DBAPIError) as error:
-                connection.execute(text("TRUNCATE TABLE operational_plan_revisions"))
+                connection.execute(text("TRUNCATE TABLE operational_plan_revisions CASCADE"))
             assert "cannot be truncated" in str(error.value).lower()
         finally:
             savepoint.rollback()
